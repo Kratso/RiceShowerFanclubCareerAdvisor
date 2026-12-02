@@ -1,0 +1,208 @@
+{
+  "_comment": "Hand-made: Classic Late Nov, full Red anchor tree (slots 1 and 5 Red), Wisdom ready two turns before the WBC anchor (turn 48). Expect 'hold RED'.",
+  "turn": 46,
+  "stats": {
+    "speed": 780,
+    "stamina": 560,
+    "power": 620,
+    "guts": 330,
+    "wit": 560
+  },
+  "energy": 58,
+  "mood": 5,
+  "skill_pts": 690,
+  "bursts_done": 7,
+  "goddess_levels": {
+    "blue": 3,
+    "red": 2,
+    "yellow": 2
+  },
+  "tree": [
+    {
+      "color": "red",
+      "type": "speed"
+    },
+    {
+      "color": "blue",
+      "type": "power"
+    },
+    {
+      "color": "red",
+      "type": "stamina"
+    },
+    {
+      "color": "yellow",
+      "type": "wit"
+    },
+    {
+      "color": "red",
+      "type": "power"
+    },
+    {
+      "color": "red",
+      "type": "skill_pts"
+    },
+    {
+      "color": "blue",
+      "type": "speed"
+    },
+    {
+      "color": "red",
+      "type": "guts"
+    }
+  ],
+  "crystals": [
+    {
+      "color": "red",
+      "type": "speed",
+      "bonus": 3
+    },
+    {
+      "color": "red",
+      "type": "stamina",
+      "bonus": 3
+    },
+    {
+      "color": "red",
+      "type": "power",
+      "bonus": 2
+    },
+    {
+      "color": "blue",
+      "type": "guts",
+      "bonus": 3
+    }
+  ],
+  "wisdom_ready": true,
+  "commands": [
+    {
+      "id": "speed",
+      "kind": "train",
+      "gains": {
+        "speed": 38,
+        "power": 12
+      },
+      "sp": 10,
+      "energy": -22,
+      "fail_rate": 0.04,
+      "supports": [
+        {
+          "card_id": 1,
+          "bond": 100,
+          "card_type": "speed",
+          "is_friendship": true
+        },
+        {
+          "card_id": 3,
+          "bond": 90,
+          "card_type": "wit"
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "speed"
+      }
+    },
+    {
+      "id": "stamina",
+      "kind": "train",
+      "gains": {
+        "stamina": 31,
+        "guts": 10
+      },
+      "sp": 8,
+      "energy": -21,
+      "fail_rate": 0.05,
+      "supports": [
+        {
+          "card_id": 7,
+          "bond": 100,
+          "card_type": "stamina",
+          "is_friendship": true
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "stamina"
+      }
+    },
+    {
+      "id": "power",
+      "kind": "train",
+      "gains": {
+        "stamina": 9,
+        "power": 27
+      },
+      "sp": 8,
+      "energy": -22,
+      "fail_rate": 0.05,
+      "supports": [
+        {
+          "card_id": 4,
+          "bond": 100,
+          "card_type": "power",
+          "has_hint": true
+        }
+      ],
+      "fragment": {
+        "color": "red",
+        "type": "power"
+      }
+    },
+    {
+      "id": "guts",
+      "kind": "train",
+      "gains": {
+        "speed": 6,
+        "power": 7,
+        "guts": 22
+      },
+      "sp": 7,
+      "energy": -22,
+      "fail_rate": 0.06,
+      "supports": [],
+      "fragment": {
+        "color": "yellow",
+        "type": "guts"
+      }
+    },
+    {
+      "id": "wit",
+      "kind": "train",
+      "gains": {
+        "speed": 7,
+        "wit": 24
+      },
+      "sp": 10,
+      "energy": 5,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 5,
+          "bond": 100,
+          "card_type": "wit",
+          "is_friendship": true
+        },
+        {
+          "card_id": 2,
+          "bond": 100,
+          "card_type": "speed"
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "wit"
+      }
+    },
+    {
+      "id": "rest",
+      "kind": "rest",
+      "energy": 50
+    },
+    {
+      "id": "outing",
+      "kind": "outing",
+      "energy": 10
+    }
+  ]
+}

@@ -1,0 +1,157 @@
+{
+  "_comment": "Hand-made: Junior Early Feb, first shard in the tree, no Wisdoms yet; Ancestors on Guts with a low bond.",
+  "turn": 3,
+  "stats": {
+    "speed": 105,
+    "stamina": 98,
+    "power": 92,
+    "guts": 95,
+    "wit": 110
+  },
+  "energy": 88,
+  "mood": 3,
+  "skill_pts": 120,
+  "bursts_done": 0,
+  "goddess_levels": {
+    "blue": 0,
+    "red": 0,
+    "yellow": 0
+  },
+  "tree": [
+    {
+      "color": "blue",
+      "type": "speed"
+    }
+  ],
+  "commands": [
+    {
+      "id": "speed",
+      "kind": "train",
+      "gains": {
+        "speed": 12,
+        "power": 4
+      },
+      "sp": 2,
+      "energy": -19,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 1,
+          "bond": 20,
+          "card_type": "speed"
+        },
+        {
+          "card_id": 2,
+          "bond": 15,
+          "card_type": "speed",
+          "has_hint": true
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "speed"
+      }
+    },
+    {
+      "id": "stamina",
+      "kind": "train",
+      "gains": {
+        "stamina": 10,
+        "guts": 4
+      },
+      "sp": 2,
+      "energy": -20,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 7,
+          "bond": 10,
+          "card_type": "stamina"
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "stamina",
+        "count": 2
+      }
+    },
+    {
+      "id": "power",
+      "kind": "train",
+      "gains": {
+        "stamina": 4,
+        "power": 10
+      },
+      "sp": 2,
+      "energy": -20,
+      "fail_rate": 0.0,
+      "supports": [],
+      "fragment": {
+        "color": "red",
+        "type": "power"
+      }
+    },
+    {
+      "id": "guts",
+      "kind": "train",
+      "gains": {
+        "speed": 3,
+        "power": 3,
+        "guts": 9
+      },
+      "sp": 2,
+      "energy": -20,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 6,
+          "bond": 15,
+          "card_type": "friend",
+          "is_ancestors": true
+        },
+        {
+          "card_id": 4,
+          "bond": 20,
+          "card_type": "power"
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "guts"
+      }
+    },
+    {
+      "id": "wit",
+      "kind": "train",
+      "gains": {
+        "speed": 3,
+        "wit": 9
+      },
+      "sp": 4,
+      "energy": 5,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 5,
+          "bond": 25,
+          "card_type": "wit"
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "wit"
+      }
+    },
+    {
+      "id": "rest",
+      "kind": "rest",
+      "energy": 50,
+      "enabled": false
+    },
+    {
+      "id": "outing",
+      "kind": "outing",
+      "energy": 10
+    }
+  ]
+}

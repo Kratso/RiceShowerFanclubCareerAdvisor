@@ -1,0 +1,201 @@
+"""Milestone 1: serialization, state sources, and the live panel server."""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from capture.source import DumpDirWatcher, JsonReplay, Relay
+from gm.evaluate import advise
+from gm.io import ROOT, load_config, load_state
+from gm.serialize import advice_to_dict
+
+EXAMPLES = ROOT / "examples"
+EXAMPLE = EXAMPLES / "turn_classic_june.json"
+
+try:
+    import fastapi  # noqa: F401
+    import httpx    # noqa: F401  (TestClient needs it)
+    HAVE_WEB = True
+except ImportError:
+    HAVE_WEB = False
+
+try:
+    import msgpack  # noqa: F401
+    HAVE_MSGPACK = True
+except ImportError:
+    HAVE_MSGPACK = False
+NEED_MSGPACK = unittest.skipUnless(HAVE_MSGPACK, "msgpack not installed (pip install -r requirements.txt)")
+
+
+def _bump(path: Path, **changes) -> None:
+    """Rewrite a state file with changes and make sure its mtime moves."""
+    d = json.loads(path.read_text(encoding="utf-8"))
+    d.update(changes)
+    before = path.stat().st_mtime_ns
+    path.write_text(json.dumps(d), encoding="utf-8")
+    if path.stat().st_mtime_ns == before:
+        os.utime(path, ns=(before + 1_000_000, before + 1_000_000))
+
+
+class TestSerialize(unittest.TestCase):
+    def setUp(self):
+        self.cfg = load_config()
+
+    def test_round_trip_classic_june(self):
+        state = load_state(EXAMPLE)
+        d = advice_to_dict(state, advise(state, self.cfg), self.cfg)
+        back = json.loads(json.dumps(d))
+        self.assertEqual(back, d)
+        enabled = {c.id for c in state.commands if c.enabled}
+        self.assertEqual({a["id"] for a in back["actions"]}, enabled)
+        self.assertEqual([a["rank"] for a in back["actions"]], list(range(1, len(enabled) + 1)))
+        scores = [a["score"] for a in back["actions"]]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(back["turn"], 34)
+        self.assertEqual(len(back["tree"]["fragments"]), 8)
+        self.assertEqual(len(back["tree"]["crystals"]), 4)
+        self.assertEqual(len(back["tree"]["merged"]), 2)
+        self.assertAlmostEqual(sum(back["wisdom_probs"].values()), 1.0, places=3)
+        speed = next(a for a in back["actions"] if a["id"] == "speed")
+        self.assertEqual(speed["fragment"], {"color": "red", "type": "speed", "count": 2, "x2": True})
+        for key in ("breakdown", "reasons", "gains", "fail_rate", "score"):
+            self.assertIn(key, speed)
+        for key in ("slack", "deadline_reason", "min_doubles"):
+            self.assertIn(key, back["pace"])
+        self.assertEqual({g["color"] for g in back["goddess"]}, {"blue", "red", "yellow"})
+
+    def test_all_examples_serialize(self):
+        for path in sorted(EXAMPLES.glob("*.json")):
+            with self.subTest(path.name):
+                state = load_state(path)
+                json.dumps(advice_to_dict(state, advise(state, self.cfg), self.cfg))
+
+    def test_example_scenarios(self):
+        red = load_state(EXAMPLES / "turn46_red_full.json")
+        d = advice_to_dict(red, advise(red, self.cfg), self.cfg)
+        self.assertTrue(d["tree"]["wisdom"]["ready"])
+        self.assertEqual(d["wisdom_probs"]["red"], 1.0)
+        self.assertIn("RED", d["absorb"])
+        blue = load_state(EXAMPLES / "turn29_blue_ready.json")
+        d = advice_to_dict(blue, advise(blue, self.cfg), self.cfg)
+        self.assertIn("BLUE", d["absorb"])
+        junior = load_state(EXAMPLES / "turn03_junior.json")
+        d = advice_to_dict(junior, advise(junior, self.cfg), self.cfg)
+        self.assertIsNone(d["absorb"])
+        self.assertIn("rest", d["disabled"])
+        self.assertNotIn("rest", {a["id"] for a in d["actions"]})
+
+
+class TestSources(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_json_replay_emits_on_change(self):
+        f = self.tmp / "state.json"
+        shutil.copy(EXAMPLE, f)
+        src = JsonReplay(f)
+        first = src.poll()
+        self.assertEqual([e.kind for e in first], ["state"])
+        self.assertEqual(first[0].state.turn, 34)
+        self.assertEqual(src.poll(), [])                 # unchanged -> nothing
+        _bump(f, turn=35)
+        ev = src.poll()
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0].state.turn, 35)
+
+    def test_json_replay_bad_file_reports_once_then_recovers(self):
+        f = self.tmp / "state.json"
+        shutil.copy(EXAMPLE, f)
+        src = JsonReplay(f)
+        src.poll()
+        f.write_text("{ not json", encoding="utf-8")
+        os.utime(f, ns=(time.time_ns(), time.time_ns()))
+        self.assertEqual([e.kind for e in src.poll()], ["error"])
+        self.assertEqual(src.poll(), [])
+        _bump_from = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+        _bump_from["turn"] = 36
+        f.write_text(json.dumps(_bump_from), encoding="utf-8")
+        os.utime(f, ns=(time.time_ns() + 2_000_000, time.time_ns() + 2_000_000))
+        ev = src.poll()
+        self.assertEqual(ev[0].state.turn, 36)
+
+    def test_json_replay_folder_follows_last_edited(self):
+        for name in ("a.json", "b.json"):
+            shutil.copy(EXAMPLE, self.tmp / name)
+        src = JsonReplay(self.tmp)
+        self.assertEqual(len(src.poll()), 1)             # only the newest on start
+        _bump(self.tmp / "a.json", turn=40)
+        ev = src.poll()
+        self.assertEqual((ev[0].origin, ev[0].state.turn), ("a.json", 40))
+
+    @NEED_MSGPACK
+    def test_dump_watcher_skips_unparsed_packets(self):
+        import msgpack
+        src = DumpDirWatcher(self.tmp)
+        self.assertEqual(src.poll(), [])
+        (self.tmp / "1R.msgpack").write_bytes(msgpack.packb({"data": {"something": 1}}))
+        (self.tmp / "2Q.msgpack").write_bytes(b"\0" * 170 + msgpack.packb({"x": 1}))   # requests ignored
+        ev = src.poll()
+        self.assertEqual([e.kind for e in ev], ["skip"])
+        (self.tmp / "3R.msgpack").write_bytes(msgpack.packb(
+            {"data": {"chara_info": {"turn": 12, "speed": 200, "vital": 70}}}))
+        ev = src.poll()
+        self.assertEqual(ev[0].kind, "state")
+        self.assertEqual(ev[0].state.turn, 12)
+        self.assertEqual(src.poll(), [])
+
+    @NEED_MSGPACK
+    def test_relay_parses_responses_and_saves(self):
+        import msgpack
+        relay = Relay(port=0, save=self.tmp, on_log=None)
+        relay.handle_body("/notify/response", msgpack.packb({"data": {"chara_info": {"turn": 5}}}))
+        relay.handle_body("/notify/request", b"\0" * 170)
+        ev = relay.poll()
+        self.assertEqual([e.kind for e in ev], ["state"])
+        self.assertEqual(ev[0].state.turn, 5)
+        self.assertEqual(len(list(self.tmp.glob("*R.msgpack"))), 1)
+        self.assertEqual(len(list(self.tmp.glob("*Q.msgpack"))), 1)
+
+
+@unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed (pip install -r requirements.txt)")
+class TestServer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.file = self.tmp / "state.json"
+        shutil.copy(EXAMPLE, self.file)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_snapshot_on_connect_and_push_on_change(self):
+        from fastapi.testclient import TestClient
+        from web.app import create_app
+
+        app = create_app(JsonReplay(self.file))
+        with TestClient(app) as client:
+            self.assertIn("<title>GM Advisor</title>", client.get("/").text)
+            with client.websocket_connect("/ws") as ws:
+                msg = ws.receive_json()
+                self.assertEqual(msg["type"], "advice")
+                self.assertEqual(msg["data"]["turn"], 34)
+                self.assertEqual(ws.receive_json()["type"], "status")
+                _bump(self.file, turn=35, energy=20)
+                while True:                              # pump polls every 0.25 s
+                    msg = ws.receive_json()
+                    if msg["type"] == "advice":
+                        break
+                self.assertEqual((msg["data"]["turn"], msg["data"]["energy"]), (35, 20))
+            latest = client.get("/api/latest").json()
+            self.assertEqual(latest["advice"]["data"]["turn"], 35)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,159 @@
+"""Advice -> JSON-safe dict for the live panel (and anything else that wants JSON)."""
+from __future__ import annotations
+
+from . import calendar as cal
+from .evaluate import Advice, Recommendation
+from .mechanics import (
+    GODDESS_NAME, STAT_CAPS, TREE_SIZE, Color, Crystal, Fragment,
+    colour_decides_slot, crystal_bonus, tree_flat_bonus,
+)
+from .pacing import pressure
+from .plan import load_plan
+from .state import STATS, Command, RunState
+
+MOOD_LABELS = {1: "awful", 2: "bad", 3: "normal", 4: "good", 5: "great"}
+COLORS = [Color.BLUE, Color.RED, Color.YELLOW]
+
+
+def _frag(f: Fragment | None) -> dict | None:
+    return None if f is None else {"color": f.color.value, "type": f.type.value}
+
+
+def _icon(cmd: Command) -> dict | None:
+    if not cmd.fragment:
+        return None
+    count = 2 if cmd.objective else cmd.fragment.count
+    return {"color": cmd.fragment.color.value, "type": cmd.fragment.type.value,
+            "count": count, "x2": count >= 2}
+
+
+def tree_dict(state: RunState, probs: dict[Color, float]) -> dict:
+    """The 8-slot tree as fragments -> crystals -> merged -> Wisdom.
+
+    Colours follow the left-child rule. Crystal types come from the packet when
+    known (`state.crystals`); otherwise the left fragment's type is shown as a
+    guess (it wins ~80%).
+    """
+    slots = [state.tree[i] if i < len(state.tree) else None for i in range(TREE_SIZE)]
+    frags = [{"slot": i + 1, "anchor": colour_decides_slot(i), "next": i == len(state.tree),
+              **({"filled": True, **_frag(f)} if f else {"filled": False})}
+             for i, f in enumerate(slots)]
+
+    crystals = []
+    for i in range(TREE_SIZE // 2):
+        left, right = slots[2 * i], slots[2 * i + 1]
+        known: Crystal | None = state.crystals[i] if i < len(state.crystals) else None
+        if left and right:
+            crystals.append({"formed": True, "color": left.color.value,
+                             "type": (known.type if known else left.type).value,
+                             "type_guess": known is None,
+                             "bonus": known.bonus if known else crystal_bonus(left.color, right.color)})
+        else:
+            crystals.append({"formed": False, "color": left.color.value if left else None})
+
+    merged = []
+    for i in range(2):
+        a, b = crystals[2 * i], crystals[2 * i + 1]
+        anchor = slots[4 * i]
+        if a["formed"] and b["formed"]:
+            merged.append({"formed": True, "color": a["color"], "type": a["type"], "type_guess": True,
+                           "bonus": crystal_bonus(Color(a["color"]), Color(b["color"]))})
+        else:
+            merged.append({"formed": False, "color": anchor.color.value if anchor else None})
+
+    flat = tree_flat_bonus(state.tree, state.crystals)
+    return {
+        "filled": len(state.tree),
+        "size": TREE_SIZE,
+        "fragments": frags,
+        "crystals": crystals,
+        "merged": merged,
+        "wisdom": {"ready": state.wisdom_ready or len(state.tree) >= TREE_SIZE,
+                   "probs": {c.value: round(probs.get(c, 0.0), 4) for c in COLORS}},
+        "flat_bonus": {t.value: v for t, v in flat.items() if v},
+    }
+
+
+def goddess_dict(state: RunState, cfg: dict) -> list[dict]:
+    plan = load_plan(cfg)
+    out = []
+    for c in COLORS:
+        have = state.goddess_levels.get(c, 0)
+        mine = [m for m in plan if m.color == c]
+        nxt = next((m for m in mine if have < m.level), None)
+        entry = {"color": c.value, "name": GODDESS_NAME[c], "level": have,
+                 "plan_final": max((m.level for m in mine), default=0), "next": None, "status": "done"}
+        if nxt:
+            left = nxt.by_turn - state.turn
+            entry["next"] = {"level": nxt.level, "by_turn": nxt.by_turn, "turns_left": left}
+            entry["status"] = "overdue" if left < 0 else ("due" if left <= 4 else "ok")
+        out.append(entry)
+    return out
+
+
+def action_dict(rank: int, r: Recommendation) -> dict:
+    c = r.command
+    return {
+        "rank": rank,
+        "id": c.id,
+        "kind": c.kind,
+        "note": c.note,
+        "objective": c.objective,
+        "score": r.score,
+        "breakdown": dict(r.breakdown),
+        "reasons": list(r.reasons),
+        "gains": {s: v for s, v in c.gains.items() if v},
+        "sp": c.sp,
+        "energy": c.energy,
+        "fail_rate": round(c.fail_rate, 4),
+        "fragment": _icon(c),
+        "supports": [{"card_id": s.card_id, "bond": s.bond, "card_type": s.card_type,
+                      "friendship": s.is_friendship, "hint": s.has_hint, "ancestors": s.is_ancestors}
+                     for s in c.supports],
+    }
+
+
+def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> dict:
+    """Everything the panel shows, as plain JSON types. `cfg` adds stat targets and plan levels."""
+    p = advice.pace
+    targets = cfg["builds"][cfg["build"]] if cfg else {}
+    out = {
+        "turn": state.turn,
+        "turn_label": advice.turn_label,
+        "year": cal.year(state.turn),
+        "summer": cal.is_summer(state.turn),
+        "last_turn": cal.LAST_TURN,
+        "stats": [{"stat": s, "value": state.stats.get(s, 0), "target": targets.get(s),
+                   "cap": STAT_CAPS[s]} for s in STATS],
+        "energy": state.energy,
+        "max_energy": state.max_energy,
+        "mood": state.mood,
+        "mood_label": MOOD_LABELS.get(state.mood, str(state.mood)),
+        "skill_pts": state.skill_pts,
+        "fans": state.fans,
+        "bursts_done": state.total_bursts,
+        "goddess": goddess_dict(state, cfg) if cfg else
+                   [{"color": c.value, "name": GODDESS_NAME[c], "level": state.goddess_levels.get(c, 0)} for c in COLORS],
+        "plan_status": list(advice.plan_status),
+        "tree": tree_dict(state, advice.wisdom_probs),
+        "wisdom_probs": {c.value: round(advice.wisdom_probs.get(c, 0.0), 4) for c in COLORS},
+        "target": {"color": advice.target_color.value if advice.target_color else None,
+                   "reason": advice.target_reason},
+        "pace": {
+            "deadline": p.deadline,
+            "deadline_label": cal.label(p.deadline) if p.deadline else None,
+            "deadline_reason": p.deadline_reason,
+            "red_tree": p.red_tree,
+            "slack": p.slack,
+            "min_doubles": p.min_doubles,
+            "doubles_possible": p.deadline is None or p.min_doubles is not None,
+            "bursts_vs_target": p.bursts_vs_target,
+            "burst_deficit": p.burst_deficit,
+            "pressure": round(pressure(p), 2),
+        },
+        "absorb": advice.absorb,
+        "ancestors_pick": advice.ancestors_pick,
+        "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
+        "disabled": [c.id for c in state.commands if not c.enabled],
+    }
+    return out

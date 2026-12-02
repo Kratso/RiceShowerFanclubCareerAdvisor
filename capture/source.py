@@ -1,0 +1,336 @@
+"""State sources: one interface, three ways to get a `RunState`.
+
+* `JsonReplay`     – hand-made state JSON (a file or a folder); emits on every change.
+* `DumpDirWatcher` – a CarrotJuicer-style folder of `<n>R.msgpack` responses.
+* `Relay`          – HTTP listener on CarrotJuicer's notify port (4693) that saves,
+                     optionally forwards to UmaLauncher, and parses each response.
+
+All sources are polled (`poll()` returns the events since the last call), so the
+web server and the tests drive them the same way and no file-watching dependency
+is needed. Packet sources run `gm.parse.parse_response`; while the parser is a
+skeleton it may return None, which becomes a "skip" event instead of a crash.
+"""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import time
+import urllib.request
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Callable, Iterator
+
+from gm.io import state_from_dict
+from gm.parse import parse_response
+from gm.state import RunState
+
+REQUEST_PREFIX = 170   # CarrotJuicer request dumps start with a 170-byte header (see tools/dump_keys.py)
+
+
+def _err(e: Exception) -> str:
+    return f"{type(e).__name__}: {e}" if str(e) else repr(e)
+
+
+def _print(msg: str) -> None:
+    print(msg, flush=True)
+
+
+def load_msgpack(path: Path | None = None, raw: bytes | None = None, request: bool | None = None):
+    """Decode a CarrotJuicer dump (file or bytes). Requests (`*Q`) skip the prefix."""
+    import msgpack
+    if raw is None:
+        raw = Path(path).read_bytes()
+        if request is None:
+            request = Path(path).stem.endswith("Q")
+    if request:
+        raw = raw[REQUEST_PREFIX:]
+    return msgpack.unpackb(raw, raw=False, strict_map_key=False)
+
+
+@dataclass
+class SourceEvent:
+    kind: str                      # "state" | "skip" | "error"
+    origin: str                    # file name / "relay"
+    state: RunState | None = None
+    message: str = ""
+    at: float = 0.0
+
+    def __post_init__(self):
+        if not self.at:
+            self.at = time.time()
+
+
+class StateSource:
+    """Base class. Subclasses implement `poll()`; push-based ones also start/stop."""
+    name = "source"
+    interval = 0.25                # seconds between polls
+
+    def start(self) -> None:
+        pass
+
+    def stop(self) -> None:
+        pass
+
+    def poll(self) -> list[SourceEvent]:
+        raise NotImplementedError
+
+    def describe(self) -> str:
+        return self.name
+
+    def events(self, stop: threading.Event | None = None) -> Iterator[SourceEvent]:
+        """Blocking loop for scripts: yields every event until `stop` is set."""
+        stop = stop or threading.Event()
+        self.start()
+        try:
+            while not stop.is_set():
+                yield from self.poll()
+                stop.wait(self.interval)
+        finally:
+            self.stop()
+
+    def states(self, stop: threading.Event | None = None) -> Iterator[RunState]:
+        for ev in self.events(stop):
+            if ev.state is not None:
+                yield ev.state
+
+
+def _signature(p: Path) -> tuple[int, int] | None:
+    try:
+        st = p.stat()
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_size
+
+
+# ---------------------------------------------------------------- JSON replay
+
+class JsonReplay(StateSource):
+    """Watch one state JSON file, or every `*.json` in a folder.
+
+    First poll emits the file (or the newest file in the folder); after that,
+    any file whose mtime/size changes is re-read and emitted. A half-written or
+    invalid file gives one "error" event and is retried on the next poll.
+    """
+    name = "json"
+
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self._seen: dict[Path, tuple[int, int]] = {}
+        self._failed: dict[Path, tuple[int, int]] = {}
+        self._primed = False
+        self._missing = False
+
+    def describe(self) -> str:
+        return f"json:{self.path}"
+
+    def _files(self) -> list[Path]:
+        if self.path.is_dir():
+            return sorted(self.path.glob("*.json"), key=lambda p: (p.stat().st_mtime_ns, p.name))
+        return [self.path] if self.path.exists() else []
+
+    def poll(self) -> list[SourceEvent]:
+        files = self._files()
+        if not self.path.exists():
+            if not self._missing:
+                self._missing = True
+                return [SourceEvent("error", str(self.path), message=f"not found: {self.path}")]
+            return []
+        self._missing = False
+        if not self._primed:
+            self._primed = True
+            if self.path.is_dir() and files:
+                # Remember everything, then only (re)emit the newest one.
+                for p in files[:-1]:
+                    sig = _signature(p)
+                    if sig:
+                        self._seen[p] = sig
+                files = files[-1:]
+        out = []
+        for p in files:
+            sig = _signature(p)
+            if sig is None or self._seen.get(p) == sig:
+                continue
+            try:
+                state = state_from_dict(json.loads(p.read_text(encoding="utf-8")))
+            except Exception as e:      # noqa: BLE001 – report and retry, never crash the loop
+                if self._failed.get(p) != sig:
+                    self._failed[p] = sig
+                    out.append(SourceEvent("error", p.name, message=_err(e)))
+                continue
+            self._seen[p] = sig
+            self._failed.pop(p, None)
+            out.append(SourceEvent("state", p.name, state))
+        return out
+
+
+# ---------------------------------------------------------------- packet parsing
+
+def parse_packet(data, origin: str) -> SourceEvent:
+    try:
+        state = parse_response(data) if isinstance(data, dict) else None
+    except Exception as e:              # noqa: BLE001 – skeleton parser: never crash the loop
+        return SourceEvent("error", origin, message=f"parse_response failed: {_err(e)}")
+    if state is None:
+        return SourceEvent("skip", origin, message="parser returned None (not a career packet, or parser not ready)")
+    return SourceEvent("state", origin, state)
+
+
+class DumpDirWatcher(StateSource):
+    """Poll a folder for new `*R.msgpack` responses and parse each one.
+
+    On the first poll only the newest existing response is parsed (the current
+    turn); later polls handle every new file in mtime order.
+    """
+    name = "dump"
+
+    def __init__(self, folder: str | Path, backlog: int = 1):
+        self.folder = Path(folder)
+        self.backlog = backlog
+        self._seen: set[str] = set()
+        self._primed = False
+        self._retries: dict[str, int] = {}
+
+    def describe(self) -> str:
+        return f"dump:{self.folder}"
+
+    def _responses(self) -> list[Path]:
+        if not self.folder.is_dir():
+            return []
+        files = []
+        for p in self.folder.glob("*R.msgpack"):
+            sig = _signature(p)
+            if sig:
+                files.append((sig[0], p.name, p))
+        return [p for _, _, p in sorted(files)]
+
+    def poll(self) -> list[SourceEvent]:
+        files = self._responses()
+        if not self._primed:
+            self._primed = True
+            keep = files[-self.backlog:] if self.backlog else []
+            self._seen.update(p.name for p in files if p not in keep)
+        out = []
+        for p in files:
+            if p.name in self._seen:
+                continue
+            try:
+                data = load_msgpack(p)
+            except Exception as e:      # noqa: BLE001 – maybe still being written; retry a few times
+                n = self._retries[p.name] = self._retries.get(p.name, 0) + 1
+                if n >= 4:
+                    self._seen.add(p.name)
+                    out.append(SourceEvent("error", p.name, message=f"cannot decode: {_err(e)}"))
+                continue
+            self._seen.add(p.name)
+            self._retries.pop(p.name, None)
+            out.append(parse_packet(data, p.name))
+        return out
+
+
+# ---------------------------------------------------------------- HTTP relay
+
+class Relay(StateSource):
+    """Listen where CarrotJuicer/CarrotBlender POSTs packets (default 127.0.0.1:4693).
+
+    Every body is optionally saved as `<ns><R|Q>.msgpack` (same names as a dump
+    folder, so `tools/dump_keys.py` works on it) and forwarded to UmaLauncher;
+    responses are decoded and parsed into states.
+    """
+    name = "relay"
+
+    def __init__(self, port: int = 4693, forward: str | None = None, save: str | Path | None = None,
+                 host: str = "127.0.0.1", on_log: Callable[[str], None] | None = _print):
+        self.host, self.port, self.forward = host, port, forward
+        self.save = Path(save) if save else None
+        self.on_log = on_log
+        self._q: queue.Queue[SourceEvent] = queue.Queue()
+        self._server: ThreadingHTTPServer | None = None
+        self._thread: threading.Thread | None = None
+
+    def describe(self) -> str:
+        fwd = f" -> {self.forward}" if self.forward else ""
+        return f"relay:{self.host}:{self.port}{fwd}"
+
+    def _log(self, msg: str) -> None:
+        if self.on_log:
+            self.on_log(msg)
+
+    def handle_body(self, path: str, body: bytes) -> None:
+        """Save, forward and parse one POST body (also callable directly in tests)."""
+        is_response = path.rstrip("/").endswith("response")
+        kind = "R" if is_response else "Q"
+        name = f"{time.time_ns()}{kind}.msgpack"
+        if self.save:
+            self.save.mkdir(parents=True, exist_ok=True)
+            (self.save / name).write_bytes(body)
+        if self.forward:
+            try:
+                urllib.request.urlopen(urllib.request.Request(self.forward + path, data=body, method="POST"), timeout=2)
+            except OSError as e:
+                self._log(f"forward failed: {e}")
+        if not is_response:
+            return
+        try:
+            data = load_msgpack(raw=body, request=False)
+        except Exception as e:          # noqa: BLE001
+            self._q.put(SourceEvent("error", name, message=f"cannot decode: {_err(e)}"))
+            return
+        self._q.put(parse_packet(data, name))
+
+    def _handler(self):
+        relay = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                try:
+                    relay.handle_body(self.path, body)
+                finally:
+                    self.send_response(200)
+                    self.end_headers()
+
+            def log_message(self, fmt, *args):
+                relay._log(fmt % args)
+        return H
+
+    def start(self) -> None:
+        if self._server:
+            return
+        self._server = ThreadingHTTPServer((self.host, self.port), self._handler())
+        self._thread = threading.Thread(target=self._server.serve_forever, name="relay", daemon=True)
+        self._thread.start()
+        self._log(f"relay listening on {self.host}:{self.port}"
+                  + (f", saving to {self.save}" if self.save else "")
+                  + (f", forwarding to {self.forward}" if self.forward else ""))
+
+    def stop(self) -> None:
+        if self._server:
+            self._server.shutdown()
+            self._server.server_close()
+            self._server = None
+
+    def poll(self) -> list[SourceEvent]:
+        out = []
+        while True:
+            try:
+                out.append(self._q.get_nowait())
+            except queue.Empty:
+                return out
+
+    def serve_forever(self) -> None:
+        """Run only the relay (no panel), as `tools/relay.py` does."""
+        self.start()
+        try:
+            while self._thread and self._thread.is_alive():
+                self._thread.join(0.5)
+                for ev in self.poll():
+                    if ev.kind != "state":
+                        self._log(f"{ev.origin}: {ev.kind} {ev.message}")
+                    else:
+                        self._log(f"{ev.origin}: state turn {ev.state.turn}")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop()

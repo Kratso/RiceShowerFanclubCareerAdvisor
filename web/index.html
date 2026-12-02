@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GM Advisor</title>
+<style>
+:root {
+  --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
+  --text: #e6e9ef; --dim: #8b94a7; --faint: #5b6476;
+  --blue: #4d8dff; --red: #ff5c5c; --yellow: #f4c430;
+  --good: #3ecf8e; --warn: #f5a524; --bad: #ff5c5c;
+  --gold: #f4c430; --silver: #b8c2d6; --bronze: #d08a4e;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+body { padding: 12px 16px 24px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.label { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.c-blue { color: var(--blue); } .c-red { color: var(--red); } .c-yellow { color: var(--yellow); }
+.bg-blue { background: var(--blue); } .bg-red { background: var(--red); } .bg-yellow { background: var(--yellow); }
+
+/* top bar */
+#top { display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.2fr) auto auto minmax(300px, 2fr);
+  gap: 18px; align-items: center; }
+#turn { font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
+#turnsub { color: var(--dim); font-size: 13px; }
+.turnbar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px; overflow: hidden; }
+.turnbar > div { height: 100%; background: var(--dim); }
+.energy { height: 18px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; position: relative; }
+.energy > div { height: 100%; border-radius: 9px; transition: width .3s; }
+.energy span { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 17px; font-weight: 600; }
+.big { font-size: 22px; font-weight: 650; }
+#goddess { display: flex; gap: 8px; justify-content: flex-end; }
+.god { background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid; border-radius: 8px; padding: 6px 10px; min-width: 104px; }
+.god .lv { font-size: 20px; font-weight: 700; }
+.god .lv small { font-size: 12px; color: var(--dim); font-weight: 500; }
+.pips { display: flex; gap: 3px; margin: 3px 0; }
+.pips i { width: 12px; height: 5px; border-radius: 2px; background: var(--line); }
+.god .nx { font-size: 11px; color: var(--dim); white-space: nowrap; }
+.st-overdue { color: var(--bad) !important; font-weight: 600; } .st-due { color: var(--warn) !important; }
+
+/* pace strip */
+#pace { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 10px; align-items: center; padding: 9px 14px; }
+.kv { display: flex; gap: 6px; align-items: baseline; }
+.kv b { font-weight: 600; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); }
+.pill.red { color: var(--red); border-color: #5a2a2a; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
+
+/* absorb */
+#absorb { display: none; margin-top: 10px; padding: 14px 18px; border-radius: 10px; font-size: 19px; font-weight: 600;
+  border: 2px solid; background: var(--panel); align-items: center; gap: 14px; }
+#absorb.show { display: flex; }
+#absorb .tag { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 6px; color: #111; white-space: nowrap; }
+#ancestors { margin-top: 8px; color: var(--dim); font-size: 13px; }
+#ancestors:empty { display: none; }
+
+/* main */
+#main { display: grid; grid-template-columns: minmax(440px, 30%) 1fr; gap: 12px; margin-top: 10px; align-items: start; }
+@media (max-width: 1100px) { #main { grid-template-columns: 1fr; } #top { grid-template-columns: 1fr 1fr; } #goddess { justify-content: flex-start; } }
+
+/* tree */
+.tree { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px 5px; margin-top: 10px; }
+.node { border-radius: 7px; min-height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; color: #10131a; position: relative; }
+.node.empty { background: transparent; border: 1.5px dashed var(--line); color: var(--faint); font-weight: 500; }
+.node.empty.tint-blue { border-color: color-mix(in srgb, var(--blue) 45%, transparent); }
+.node.empty.tint-red { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
+.node.empty.tint-yellow { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
+.node.next { outline: 2px solid var(--text); outline-offset: 1px; }
+.node .sub { font-size: 10px; font-weight: 600; opacity: .75; }
+.node .slotno { position: absolute; top: -8px; left: 3px; font-size: 9px; color: var(--faint); font-weight: 600; }
+.node.anchor .slotno { color: var(--text); }
+.node.anchor::after { content: ""; position: absolute; bottom: -5px; width: 14px; height: 3px; border-radius: 2px; background: var(--dim); }
+.c2 { grid-column: span 2; } .c4 { grid-column: span 4; } .c8 { grid-column: span 8; }
+.node.wisdom { min-height: 46px; font-size: 13px; }
+.rowlabel { grid-column: span 8; font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
+.probbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin-top: 10px; background: var(--panel2); }
+.probbar div { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #10131a; min-width: 0; overflow: hidden; white-space: nowrap; }
+.flat { margin-top: 10px; font-size: 12px; color: var(--dim); }
+.plan { margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--dim); }
+.plan li { padding: 2px 0; }
+
+/* actions */
+table { width: 100%; border-collapse: collapse; }
+th { text-align: left; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .07em; font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+tr.top td { background: var(--panel2); }
+tr.r1 td:first-child { box-shadow: inset 4px 0 var(--gold); }
+tr.r2 td:first-child { box-shadow: inset 4px 0 var(--silver); }
+tr.r3 td:first-child { box-shadow: inset 4px 0 var(--bronze); }
+.rank { font-weight: 700; color: var(--faint); width: 28px; text-align: center; }
+tr.r1 .rank { color: var(--gold); font-size: 18px; } tr.r2 .rank { color: var(--silver); } tr.r3 .rank { color: var(--bronze); }
+.act { font-weight: 650; font-size: 16px; text-transform: capitalize; }
+.act small { display: block; font-size: 11px; color: var(--dim); text-transform: none; font-weight: 500; }
+.score { font-weight: 700; font-size: 17px; text-align: right; width: 64px; }
+tr.r1 .score { color: var(--gold); }
+.bd { width: 220px; }
+.bdbar { position: relative; height: 16px; background: var(--panel2); border-radius: 4px; }
+.bdbar .zero { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--dim); }
+.bdbar .seg { position: absolute; top: 0; bottom: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dim); margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.gains { display: flex; flex-wrap: wrap; gap: 3px; max-width: 220px; }
+.chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
+.chip.neg { color: var(--bad); } .chip.pos { color: var(--good); }
+.icon { display: inline-flex; align-items: center; gap: 4px; }
+.gem { width: 26px; height: 26px; transform: rotate(45deg); border-radius: 5px; display: flex; align-items: center; justify-content: center; }
+.gem span { transform: rotate(-45deg); font-size: 9px; font-weight: 800; color: #10131a; }
+.x2 { font-size: 12px; font-weight: 800; color: var(--text); background: #3a2140; border: 1px solid #b04ad0; padding: 0 5px; border-radius: 4px; }
+.fail { text-align: right; width: 56px; }
+.fail.f0 { color: var(--faint); } .fail.f1 { color: var(--warn); } .fail.f2 { color: var(--bad); font-weight: 700; }
+.why { font-size: 12px; color: var(--dim); max-width: 340px; }
+.disabled { font-size: 12px; color: var(--faint); margin-top: 8px; }
+
+/* status */
+#status { position: fixed; right: 12px; bottom: 8px; font-size: 11px; color: var(--faint); display: flex; gap: 10px; align-items: center;
+  background: var(--bg); padding: 3px 8px; border-radius: 6px; max-width: 70vw; }
+#status .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+#status.on .conn { background: var(--good); }
+#status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status.err .msg { color: var(--bad); } #status.warn .msg { color: var(--warn); }
+#waiting { text-align: center; color: var(--dim); padding: 80px 0; font-size: 18px; }
+.flash { animation: flash .6s ease-out; }
+@keyframes flash { from { box-shadow: 0 0 0 2px var(--text); } to { box-shadow: 0 0 0 2px transparent; } }
+</style>
+</head>
+<body>
+<div id="waiting">Waiting for the advisor…</div>
+<div id="app" hidden>
+  <div id="top" class="card">
+    <div>
+      <div id="turn"></div>
+      <div id="turnsub"></div>
+      <div class="turnbar"><div id="turnprog"></div></div>
+    </div>
+    <div>
+      <div class="label">Energy</div>
+      <div class="energy"><div id="energyfill"></div><span id="energytxt" class="num"></span></div>
+    </div>
+    <div><div class="label">Mood</div><div id="mood" class="big"></div></div>
+    <div><div class="label">SP</div><div id="sp" class="big num"></div></div>
+    <div id="goddess"></div>
+  </div>
+
+  <div id="pace" class="card"></div>
+  <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
+  <div id="ancestors"></div>
+
+  <div id="main">
+    <div class="card">
+      <div class="label">Insight tree</div>
+      <div id="tree" class="tree"></div>
+      <div class="label" style="margin-top:12px">Next Wisdom colour</div>
+      <div id="probs" class="probbar"></div>
+      <div id="flat" class="flat"></div>
+      <ul id="plan" class="plan"></ul>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th></th><th>Action</th><th style="text-align:right">Score</th><th>Breakdown</th><th>Gains</th><th>Shard</th><th style="text-align:right">Fail</th><th>Why</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="legend" class="legend"></div>
+      <div id="disabled" class="disabled"></div>
+    </div>
+  </div>
+</div>
+<div id="status"><span class="conn"></span><span class="msg">connecting…</span></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TYPE = {speed:"SPD", stamina:"STA", power:"POW", guts:"GUT", wit:"WIT", skill_pts:"SP"};
+const COLOR = {blue:"var(--blue)", red:"var(--red)", yellow:"var(--yellow)"};
+const BD = {   // breakdown term -> colour (order = stacking order)
+  stats:"#5aa9e6", skill_pts:"#9b7bea", hints:"#e58fd6", bond:"#3ecf8e", fragments:"#f4c430",
+  ancestors:"#ff9f43", race:"#7fd1c7", energy:"#8bd450", fail_risk:"#ff5c5c"};
+const MOODS = {1:"😫",2:"🙁",3:"😐",4:"🙂",5:"😄"};
+const sign = v => (v > 0 ? "+" : "") + v;
+
+function renderTop(d) {
+  $("turn").textContent = d.turn_label;
+  $("turnsub").textContent = `Turn ${d.turn} / ${d.last_turn}` + (d.summer ? " · summer camp" : "") + ` · ${d.bursts_done} Wisdoms`;
+  $("turnprog").style.width = (100 * d.turn / d.last_turn) + "%";
+  const e = d.energy / d.max_energy;
+  const ef = $("energyfill");
+  ef.style.width = Math.max(0, Math.min(100, 100 * e)) + "%";
+  ef.style.background = e < .3 ? "var(--bad)" : e < .5 ? "var(--warn)" : "var(--good)";
+  $("energytxt").textContent = `${d.energy} / ${d.max_energy}`;
+  $("mood").innerHTML = `${MOODS[d.mood] || ""} <span style="font-size:15px">${esc(d.mood_label)}</span>`;
+  $("sp").textContent = d.skill_pts;
+  $("goddess").innerHTML = d.goddess.map(g => {
+    const max = Math.max(5, g.plan_final || 0);
+    const pips = Array.from({length: 5}, (_, i) =>
+      `<i style="background:${i < g.level ? COLOR[g.color] : (i < (g.plan_final||0) ? "color-mix(in srgb," + COLOR[g.color] + " 25%, transparent)" : "")}"></i>`).join("");
+    const nx = g.next ? `Lv${g.next.level} by T${g.next.by_turn} · ${g.next.turns_left < 0 ? "OVERDUE" : g.next.turns_left + "t"}`
+                      : (g.plan_final != null ? "plan met" : "");
+    return `<div class="god" style="border-left-color:${COLOR[g.color]}" title="${esc(g.name)}">
+      <div class="lv c-${g.color}">${g.level}<small> / ${g.plan_final ?? "?"}</small></div>
+      <div class="pips">${pips}</div>
+      <div class="nx st-${g.status || ""}">${esc(nx)}</div></div>`;
+  }).join("");
+}
+
+function renderPace(d) {
+  const p = d.pace, t = d.target;
+  const slackCls = p.slack == null ? "" : p.slack < 0 ? "st-overdue" : p.slack <= 1 ? "st-due" : "";
+  const dbl = !p.doubles_possible ? `<b class="st-overdue">impossible w/o burst</b>` :
+              p.min_doubles == null ? "–" : `<b class="${p.min_doubles > 0 ? "st-due" : ""}">${p.min_doubles}</b>`;
+  $("pace").innerHTML = [
+    t.color ? `<div class="kv"><span class="label">Target</span><b><span class="dot bg-${t.color}"></span><span class="c-${t.color}">${t.color.toUpperCase()}</span></b><span style="color:var(--dim);font-size:13px">${esc(t.reason)}</span></div>` : "",
+    `<div class="kv"><span class="label">Deadline</span><b>${p.deadline ? "T" + p.deadline : "none"}</b><span style="color:var(--dim);font-size:13px">${esc(p.deadline_reason)}</span>${p.red_tree ? ' <span class="pill red">RED ANCHOR TREE</span>' : ""}</div>`,
+    `<div class="kv"><span class="label">Slack</span><b class="num ${slackCls}">${p.slack ?? "–"}</b></div>`,
+    `<div class="kv"><span class="label">Doubles needed</span>${dbl}</div>`,
+    `<div class="kv"><span class="label">Pace</span><span style="font-size:13px">${esc(p.bursts_vs_target)}</span></div>`,
+    `<div class="kv"><span class="label">Pressure</span><b class="num">×${p.pressure}</b></div>`,
+  ].join("");
+}
+
+function renderAbsorb(d) {
+  const el = $("absorb");
+  if (!d.absorb) { el.classList.remove("show"); }
+  else {
+    const m = /\b(RED|BLUE|YELLOW)\b/.exec(d.absorb);
+    const c = m ? m[1].toLowerCase() : "yellow";
+    const now = /now/i.test(d.absorb) && !/^hold/i.test(d.absorb);
+    el.style.borderColor = COLOR[c];
+    el.querySelector(".tag").style.background = COLOR[c];
+    el.querySelector(".tag").textContent = now ? "Absorb now" : "Absorb?";
+    $("absorbtxt").textContent = d.absorb;
+    el.classList.add("show");
+  }
+  $("ancestors").textContent = d.ancestors_pick ? "◆ " + d.ancestors_pick : "";
+}
+
+function node(cls, color, main, sub, extra = "") {
+  const filled = !!main;
+  const style = filled && color ? `background:${COLOR[color]}` : "";
+  const tint = !filled && color ? ` tint-${color}` : "";
+  return `<div class="node ${cls}${filled ? "" : " empty"}${tint}" style="${style}" ${extra}>${main || sub || ""}${filled && sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+}
+
+function renderTree(d) {
+  const t = d.tree, h = [];
+  h.push(`<div class="rowlabel">Fragments · ${t.filled}/${t.size}</div>`);
+  for (const f of t.fragments) {
+    const cls = `${f.anchor ? "anchor" : ""} ${f.next ? "next" : ""}`;
+    const inner = `<span class="slotno">${f.slot}</span>` + (f.filled ? TYPE[f.type] : "");
+    const style = f.filled ? `background:${COLOR[f.color]}` : "";
+    h.push(`<div class="node ${cls}${f.filled ? "" : " empty"}" style="${style}" title="slot ${f.slot}${f.anchor ? " (colour anchor)" : ""}">${inner}</div>`);
+  }
+  h.push(`<div class="rowlabel">Crystals</div>`);
+  for (const c of t.crystals)
+    h.push(node("c2", c.color, c.formed ? `${TYPE[c.type]}${c.type_guess ? "?" : ""}` : "", c.formed ? `+${c.bonus}` : "", c.formed && c.type_guess ? 'title="type guessed from left fragment (~80%)"' : ""));
+  h.push(`<div class="rowlabel">Merged</div>`);
+  for (const m of t.merged)
+    h.push(node("c4", m.color, m.formed ? `${TYPE[m.type]}?` : "", m.formed ? `+${m.bonus}` : (m.color ? m.color : "")));
+  h.push(`<div class="rowlabel">Divine Wisdom</div>`);
+  const probs = Object.entries(t.wisdom.probs).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
+  const wc = probs.length && probs[0][1] >= 0.999 ? probs[0][0] : null;
+  h.push(t.wisdom.ready
+    ? `<div class="node wisdom c8" style="background:${wc ? COLOR[wc] : "linear-gradient(90deg," + probs.map(([c]) => COLOR[c]).join(",") + ")"}">WISDOM READY${wc ? " · " + wc.toUpperCase() : " · coin flip"}</div>`
+    : `<div class="node wisdom c8 empty">${8 - t.filled} more shard${8 - t.filled === 1 ? "" : "s"}</div>`);
+  $("tree").innerHTML = h.join("");
+
+  $("probs").innerHTML = ["blue", "red", "yellow"].map(c => {
+    const p = d.wisdom_probs[c] || 0;
+    return p > 0 ? `<div style="width:${100 * p}%;background:${COLOR[c]}" title="${c} ${(100 * p).toFixed(1)}%">${p >= .08 ? Math.round(100 * p) + "%" : ""}</div>` : "";
+  }).join("");
+  const fb = Object.entries(t.flat_bonus || {});
+  $("flat").textContent = fb.length ? "Tree flat bonus per training: " + fb.map(([k, v]) => `${TYPE[k]} +${v}`).join("  ") : "";
+  $("plan").innerHTML = (d.plan_status || []).slice(0, 4).map(s => `<li class="${/OVERDUE/.test(s) ? "st-overdue" : ""}">plan · ${esc(s)}</li>`).join("");
+}
+
+function renderActions(d) {
+  const acts = d.actions;
+  let maxPos = 1, maxNeg = 0;
+  for (const a of acts) {
+    const v = Object.values(a.breakdown);
+    maxPos = Math.max(maxPos, v.filter(x => x > 0).reduce((s, x) => s + x, 0));
+    maxNeg = Math.max(maxNeg, -v.filter(x => x < 0).reduce((s, x) => s + x, 0));
+  }
+  const span = maxPos + maxNeg, zero = 100 * maxNeg / span;
+  const used = new Set();
+  $("rows").innerHTML = acts.map(a => {
+    let pos = zero, neg = zero;
+    const segs = Object.keys(BD).concat(Object.keys(a.breakdown).filter(k => !(k in BD))).map(k => {
+      const v = a.breakdown[k];
+      if (!v) return "";
+      used.add(k);
+      const w = 100 * Math.abs(v) / span;
+      const left = v > 0 ? pos : (neg -= w);
+      if (v > 0) pos += w;
+      return `<div class="seg" style="left:${left}%;width:${w}%;background:${BD[k] || "#888"}" title="${k} ${sign(v)}"></div>`;
+    }).join("");
+    const gains = Object.entries(a.gains).map(([s, v]) => `<span class="chip">${TYPE[s] || s} ${sign(v)}</span>`);
+    if (a.sp) gains.push(`<span class="chip">SP ${sign(a.sp)}</span>`);
+    if (a.energy) gains.push(`<span class="chip ${a.energy < 0 ? "neg" : "pos"}">⚡${sign(a.energy)}</span>`);
+    const hints = a.supports.filter(s => s.hint).length, rb = a.supports.filter(s => s.friendship).length;
+    if (a.supports.length) gains.push(`<span class="chip" title="supports on facility">👥${a.supports.length}${rb ? ` 🌈${rb}` : ""}${hints ? ` 💡${hints}` : ""}</span>`);
+    const f = a.fragment;
+    const icon = f ? `<span class="icon"><span class="gem" style="background:${COLOR[f.color]}" title="${f.color} ${f.type}"><span>${TYPE[f.type]}</span></span>${f.x2 ? '<span class="x2">x2</span>' : ""}</span>` : "";
+    const fr = a.fail_rate, fcls = fr >= .2 ? "f2" : fr >= .1 ? "f1" : "f0";
+    const r = a.rank, cls = r <= 3 ? `top r${r}` : "";
+    return `<tr class="${cls}">
+      <td class="rank">${r}</td>
+      <td class="act">${esc(a.id.replace(/^race:/, "race "))}${a.objective ? ' <span class="pill red">objective</span>' : ""}<small>${esc(a.note || a.kind)}</small></td>
+      <td class="score num">${a.score.toFixed(1)}</td>
+      <td class="bd"><div class="bdbar">${segs}<div class="zero" style="left:${zero}%"></div></div></td>
+      <td><div class="gains">${gains.join("")}</div></td>
+      <td>${icon}</td>
+      <td class="fail num ${fcls}">${fr ? Math.round(fr * 100) + "%" : "–"}</td>
+      <td class="why">${esc(a.reasons.join(" · "))}</td></tr>`;
+  }).join("");
+  $("legend").innerHTML = Object.keys(BD).filter(k => used.has(k)).map(k => `<span><i style="background:${BD[k]}"></i>${k.replace("_", " ")}</span>`).join("");
+  $("disabled").textContent = d.disabled && d.disabled.length ? "Unavailable: " + d.disabled.join(", ") : "";
+}
+
+function render(msg) {
+  const d = msg.data;
+  $("waiting").hidden = true; $("app").hidden = false;
+  renderTop(d); renderPace(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  document.title = `T${d.turn} ${d.actions[0] ? d.actions[0].id : ""} · GM Advisor`;
+  const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
+}
+
+function setStatus(meta, connected) {
+  const s = $("status");
+  s.classList.toggle("on", connected);
+  s.classList.toggle("err", meta && meta.level === "error");
+  s.classList.toggle("warn", meta && (meta.level === "warn" || meta.level === "skip"));
+  const when = meta && meta.at ? new Date(meta.at * 1000).toLocaleTimeString() : "";
+  s.querySelector(".msg").textContent = meta ? `${meta.source} · ${when} · ${meta.message}` : (connected ? "connected" : "disconnected – retrying…");
+}
+
+let delay = 500, lastMeta = null;
+function connect() {
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  let ping;
+  ws.onopen = () => { delay = 500; setStatus(lastMeta, true); ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 20000); };
+  ws.onmessage = ev => {
+    const msg = JSON.parse(ev.data);
+    if (msg.type === "advice") render(msg);
+    else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); }
+  };
+  ws.onclose = () => { clearInterval(ping); setStatus(null, false); setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };
+  ws.onerror = () => ws.close();
+}
+connect();
+</script>
+</body>
+</html>

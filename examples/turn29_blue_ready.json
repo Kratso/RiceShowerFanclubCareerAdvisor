@@ -1,0 +1,194 @@
+{
+  "_comment": "Hand-made: Classic Early Mar, full Blue tree (slots 1 and 5 Blue), Wisdom ready; Wit has 4 heads. Expect 'Absorb BLUE now and train wit'.",
+  "turn": 29,
+  "stats": {
+    "speed": 470,
+    "stamina": 330,
+    "power": 360,
+    "guts": 230,
+    "wit": 380
+  },
+  "energy": 63,
+  "mood": 4,
+  "skill_pts": 310,
+  "bursts_done": 4,
+  "sp_bonus_on_board": 2,
+  "goddess_levels": {
+    "blue": 1,
+    "red": 1,
+    "yellow": 2
+  },
+  "tree": [
+    {
+      "color": "blue",
+      "type": "speed"
+    },
+    {
+      "color": "yellow",
+      "type": "speed"
+    },
+    {
+      "color": "blue",
+      "type": "wit"
+    },
+    {
+      "color": "blue",
+      "type": "skill_pts"
+    },
+    {
+      "color": "blue",
+      "type": "power"
+    },
+    {
+      "color": "red",
+      "type": "stamina"
+    },
+    {
+      "color": "blue",
+      "type": "speed"
+    },
+    {
+      "color": "yellow",
+      "type": "skill_pts"
+    }
+  ],
+  "wisdom_ready": true,
+  "commands": [
+    {
+      "id": "speed",
+      "kind": "train",
+      "gains": {
+        "speed": 29,
+        "power": 9
+      },
+      "sp": 6,
+      "energy": -21,
+      "fail_rate": 0.07,
+      "supports": [
+        {
+          "card_id": 1,
+          "bond": 85,
+          "card_type": "speed",
+          "is_friendship": true
+        }
+      ],
+      "fragment": {
+        "color": "red",
+        "type": "speed"
+      }
+    },
+    {
+      "id": "stamina",
+      "kind": "train",
+      "gains": {
+        "stamina": 15,
+        "guts": 6
+      },
+      "sp": 5,
+      "energy": -20,
+      "fail_rate": 0.08,
+      "supports": [
+        {
+          "card_id": 7,
+          "bond": 40,
+          "card_type": "stamina"
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "stamina"
+      }
+    },
+    {
+      "id": "power",
+      "kind": "train",
+      "gains": {
+        "stamina": 6,
+        "power": 17
+      },
+      "sp": 6,
+      "energy": -21,
+      "fail_rate": 0.08,
+      "supports": [
+        {
+          "card_id": 4,
+          "bond": 60,
+          "card_type": "power",
+          "has_hint": true
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "power"
+      }
+    },
+    {
+      "id": "guts",
+      "kind": "train",
+      "gains": {
+        "speed": 4,
+        "power": 5,
+        "guts": 12
+      },
+      "sp": 5,
+      "energy": -21,
+      "fail_rate": 0.09,
+      "supports": [],
+      "fragment": {
+        "color": "red",
+        "type": "guts"
+      }
+    },
+    {
+      "id": "wit",
+      "kind": "train",
+      "gains": {
+        "speed": 6,
+        "wit": 23
+      },
+      "sp": 14,
+      "energy": 5,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 5,
+          "bond": 100,
+          "card_type": "wit",
+          "is_friendship": true
+        },
+        {
+          "card_id": 3,
+          "bond": 80,
+          "card_type": "wit",
+          "has_hint": true
+        },
+        {
+          "card_id": 2,
+          "bond": 70,
+          "card_type": "speed"
+        },
+        {
+          "card_id": 6,
+          "bond": 60,
+          "card_type": "friend",
+          "is_ancestors": true
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "wit",
+        "count": 2
+      }
+    },
+    {
+      "id": "rest",
+      "kind": "rest",
+      "energy": 50
+    },
+    {
+      "id": "outing",
+      "kind": "outing",
+      "energy": 10
+    }
+  ]
+}
