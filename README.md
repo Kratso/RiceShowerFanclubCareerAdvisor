@@ -15,7 +15,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/pacing.py` – VF calendar anchors, Red anchor trees, slack, required doubles | v1, tested |
 | `gm/parse.py` – packet → RunState | **skeleton**: generic keys guessed (VERIFY), GM block unknown |
 | `tools/dump_keys.py` – explore captured packets | ready for Phase 0 |
-| `tools/relay.py` – capture + forward to UmaLauncher | optional, only if CarrotBlender POSTs instead of dumping |
+| `tools/probe.py` – find how the in-game DLL delivers packets (UDP + TCP on 17229/4693, dumps) | ready, tested on fake feeds |
+| `capture/carrotblender.py` – CarrotBlender UDP protocol (framing, AES-CBC, chunks) + `--source carrotblender` | tested on synthetic datagrams; VERIFY on real ones |
+| `tools/relay.py` – capture + forward to UmaLauncher | optional; default port 17229 |
 | `capture/source.py` – state sources: JSON replay, dump-folder watcher, HTTP relay | Milestone 1, tested |
 | `gm/serialize.py` + `web/` – live browser panel (`py -m gm.serve`) | Milestone 1, tested |
 | Packet parser (M2), scorer v2 (M3), tree simulator (M4), run log/report (M5), in-game overlay (M6) | later milestones |
@@ -46,12 +48,13 @@ Edit and save the JSON and the page updates within about a second. Other sources
 
 ```powershell
 py -m gm.serve --source json examples\                          # follows whichever file you last saved
+py -m gm.serve --source carrotblender --save captures             # Steam Global: CarrotBlender UDP on 17229
 py -m gm.serve --source dump <CarrotJuicer dump folder>          # new *R.msgpack responses
-py -m gm.serve --source relay --save captures --forward http://127.0.0.1:4694
+py -m gm.serve --source relay --save captures --forward http://127.0.0.1:17230   # UmaLauncher moved to 17230
 ```
 
 Options: `--config <file>` (re-read on every new state, so tuning is live), `--port` (default
-8765), `--host`, `--relay-port` (default 4693). `GET /api/latest` returns the current advice as
+8765), `--host`, `--relay-port` (default 17229, the Global companion feed). `GET /api/latest` returns the current advice as
 JSON; `/ws` is the websocket the page uses (`{"type": "advice" | "status", ...}`).
 
 Example states for checking the panel: `turn_classic_june.json` (mid-tree, x2 shards),
@@ -62,10 +65,13 @@ Example states for checking the panel: `turn_classic_june.json` (mid-tree, x2 sh
 
 ## Phase 0 checklist (what I need from you)
 
-1. Install Hachimi Edge with plugin support (Global build) and CarrotBlender, add the DLL to
-   `load_libraries` in `hachimi\config.json`. Confirm UmaLauncher-Global shows GM fragments.
-2. Find where captures land: a `CarrotJuicer`-style folder of `*R.msgpack` files in the game
-   directory, or nothing (then CarrotBlender POSTs to `127.0.0.1:4693`; use `tools/relay.py`).
+Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
+
+1. Install Hachimi Edge + CarrotBlender (UDP to 127.0.0.1:17229, decoded by
+   `capture/carrotblender.py`) or Trackside. UmaLauncher isn't required.
+2. Close UmaLauncher, start the game, then run `py tools\probe.py --game-dir "<game folder>"`,
+   play a training turn and press Ctrl+C. Its summary says whether the feed POSTs (use the relay
+   source), pushes or dumps files. Send `summary.txt` + `log.txt` from `captures\probe-*`.
 3. Play a few turns of a GM run, ideally including: a turn with an x2 icon, a crystal forming,
    a full tree, absorbing a Wisdom, and a race.
 4. Run, and keep the output:
@@ -81,7 +87,7 @@ Example states for checking the panel: `turn_classic_june.json` (mid-tree, x2 sh
 ## Tuning
 
 Everything subjective is in `config.yaml`: build targets, stat weights, energy price, fragment
-and Wisdom values, the goddess plan (default 3 Blue / 5 Red / 4 Yellow, sum 12), absorb rules.
+and Wisdom values, the goddess plan (default 4 Blue / 5 Red / 3 Yellow, sum 12), absorb rules.
 `python -m gm.cli <state.json>` prints a full score breakdown per action so you can see which
 term is driving each recommendation.
 

@@ -1,8 +1,9 @@
-"""State sources: one interface, three ways to get a `RunState`.
+"""State sources: one interface, four ways to get a `RunState`.
 
 * `JsonReplay`     – hand-made state JSON (a file or a folder); emits on every change.
 * `DumpDirWatcher` – a CarrotJuicer-style folder of `<n>R.msgpack` responses.
-* `Relay`          – HTTP listener on CarrotJuicer's notify port (4693) that saves,
+* `CarrotBlenderUdp` – CarrotBlender UDP datagrams (Steam Global, port 17229), decrypted and parsed.
+* `Relay`          – HTTP listener on the companion-feed port (17229 on Global; old CarrotJuicer used 4693) that saves,
                      optionally forwards to UmaLauncher, and parses each response.
 
 All sources are polled (`poll()` returns the events since the last call), so the
@@ -26,6 +27,7 @@ from gm.io import state_from_dict
 from gm.parse import parse_response
 from gm.state import RunState
 
+DEFAULT_RELAY_PORT = 17229   # Global companion feed (Trackside / CarrotBlender); CarrotJuicer JP used 4693
 REQUEST_PREFIX = 170   # CarrotJuicer request dumps start with a 170-byte header (see tools/dump_keys.py)
 
 
@@ -232,7 +234,7 @@ class DumpDirWatcher(StateSource):
 # ---------------------------------------------------------------- HTTP relay
 
 class Relay(StateSource):
-    """Listen where CarrotJuicer/CarrotBlender POSTs packets (default 127.0.0.1:4693).
+    """Listen where CarrotJuicer/CarrotBlender POSTs packets (default 127.0.0.1:17229).
 
     Every body is optionally saved as `<ns><R|Q>.msgpack` (same names as a dump
     folder, so `tools/dump_keys.py` works on it) and forwarded to UmaLauncher;
@@ -240,7 +242,7 @@ class Relay(StateSource):
     """
     name = "relay"
 
-    def __init__(self, port: int = 4693, forward: str | None = None, save: str | Path | None = None,
+    def __init__(self, port: int = DEFAULT_RELAY_PORT, forward: str | None = None, save: str | Path | None = None,
                  host: str = "127.0.0.1", on_log: Callable[[str], None] | None = _print):
         self.host, self.port, self.forward = host, port, forward
         self.save = Path(save) if save else None
@@ -321,16 +323,123 @@ class Relay(StateSource):
 
     def serve_forever(self) -> None:
         """Run only the relay (no panel), as `tools/relay.py` does."""
-        self.start()
-        try:
-            while self._thread and self._thread.is_alive():
-                self._thread.join(0.5)
-                for ev in self.poll():
-                    if ev.kind != "state":
-                        self._log(f"{ev.origin}: {ev.kind} {ev.message}")
-                    else:
-                        self._log(f"{ev.origin}: state turn {ev.state.turn}")
-        except KeyboardInterrupt:
-            pass
-        finally:
-            self.stop()
+        _serve_forever(self)
+
+
+def _serve_forever(src) -> None:
+    """Run a push source on its own (no panel), logging every event until Ctrl+C."""
+    src.start()
+    try:
+        while src._thread and src._thread.is_alive():
+            src._thread.join(0.5)
+            for ev in src.poll():
+                if ev.kind != "state":
+                    src._log(f"{ev.origin}: {ev.kind} {ev.message}")
+                else:
+                    src._log(f"{ev.origin}: state turn {ev.state.turn}")
+    except KeyboardInterrupt:
+        pass
+    finally:
+        src.stop()
+
+
+# ---------------------------------------------------------------- CarrotBlender UDP (Steam Global)
+
+class CarrotBlenderUdp(StateSource):
+    """Receive CarrotBlender's UDP datagrams (default 127.0.0.1:17229), decode, parse.
+
+    Decoded responses/requests are optionally saved as `<ns>R.msgpack` / `<ns>Q.msgpack`
+    (plain msgpack, so `tools/dump_keys.py` reads them). `forward_udp` re-sends every raw
+    datagram to another local port, so UmaLauncher can keep running on e.g. 17230.
+    """
+    name = "carrotblender"
+
+    def __init__(self, port: int = DEFAULT_RELAY_PORT, save: str | Path | None = None,
+                 forward_udp: int | None = None, host: str = "127.0.0.1",
+                 on_log: Callable[[str], None] | None = _print):
+        from capture.carrotblender import Decoder
+        self.host, self.port, self.forward_udp = host, port, forward_udp
+        self.save = Path(save) if save else None
+        self.on_log = on_log
+        self.decoder = Decoder()
+        self._q: queue.Queue[SourceEvent] = queue.Queue()
+        self._sock = None
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+
+    def describe(self) -> str:
+        fwd = f" -> udp:{self.forward_udp}" if self.forward_udp else ""
+        return f"carrotblender:udp:{self.host}:{self.port}{fwd}"
+
+    def _log(self, msg: str) -> None:
+        if self.on_log:
+            self.on_log(msg)
+
+    def handle_datagram(self, dgram: bytes) -> None:
+        """Decode one datagram (also callable directly in tests)."""
+        import msgpack
+        if self.forward_udp and self._sock is not None:
+            try:
+                self._sock.sendto(dgram, (self.host, self.forward_udp))
+            except OSError as e:
+                self._log(f"forward failed: {e}")
+        for m in self.decoder.feed(dgram):
+            name = f"{time.time_ns()}{'R' if m.kind == 'response' else 'Q'}.msgpack"
+            if m.kind == "pending":
+                continue                    # waiting for its key/iv datagrams
+            if m.kind == "error":
+                self._q.put(SourceEvent("error", "carrotblender", message=m.note))
+                continue
+            if self.save:
+                self.save.mkdir(parents=True, exist_ok=True)
+                (self.save / name).write_bytes(msgpack.packb(m.data, use_bin_type=True))
+            if m.kind == "response":
+                self._q.put(parse_packet(m.data, name))
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                dgram, _ = self._sock.recvfrom(65535)
+            except TimeoutError:
+                continue
+            except OSError:
+                if self._stop.is_set():
+                    return
+                continue
+            try:
+                self.handle_datagram(dgram)
+            except Exception as e:      # noqa: BLE001 – never let one bad datagram kill the thread
+                self._q.put(SourceEvent("error", "carrotblender", message=_err(e)))
+
+    def start(self) -> None:
+        import socket
+        if self._sock:
+            return
+        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+        self._sock.bind((self.host, self.port))
+        self._sock.settimeout(0.5)
+        self.port = self._sock.getsockname()[1]
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, name="carrotblender", daemon=True)
+        self._thread.start()
+        self._log(f"carrotblender: listening on udp {self.host}:{self.port}"
+                  + (f", saving to {self.save}" if self.save else "")
+                  + (f", forwarding to udp:{self.forward_udp}" if self.forward_udp else ""))
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._sock:
+            self._sock.close()
+            self._sock = None
+
+    def poll(self) -> list[SourceEvent]:
+        out = []
+        while True:
+            try:
+                out.append(self._q.get_nowait())
+            except queue.Empty:
+                return out
+
+    def serve_forever(self) -> None:
+        _serve_forever(self)

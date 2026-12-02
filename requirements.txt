@@ -3,3 +3,4 @@ PyYAML>=6.0
 fastapi>=0.110
 uvicorn>=0.29
 httpx>=0.27        # only for the web tests (FastAPI TestClient)
+pycryptodome>=3.20   # AES-CBC for CarrotBlender packets (same library UmaLauncher uses)
