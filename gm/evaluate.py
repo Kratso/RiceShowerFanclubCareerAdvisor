@@ -7,15 +7,48 @@ the fragment/absorb parts with a simulator lookahead.
 v2 (after the VF / NexusPace transcripts): pacing-aware fragment value, Red
 anchor trees, Blue SP-per-head and Yellow new-rainbow absorb rules, Ancestors
 colour pick, and "don't carry a full tree into an objective race".
+
+v3 = Milestone 3 ("scorer v2"), checked against a recorded run with
+tools/compare.py (report in docs/scorer_v2_report.md):
+
+* Wisdom-ready turns rank composites, "absorb <colour> + <action>" against
+  "hold + <action>". The colour is the packet's (`state.wisdom_color`), not a guess.
+  - absorb = Wisdom level value (below) + the colour's one-turn effect on that action:
+    Blue: 20 SP per support card on the facility (25 for Wit cards) plus the board's SP
+      bonus, and a hint per card. NPC partners (ids >= 101) are NOT heads: after every
+      Blue absorb in the capture each card on a facility got a hint and no NPC did, and
+      the realised SP was +20 for one card + one NPC (turn 44) and +40 for two cards (turn 9).
+    Yellow: each support card that becomes a rainbow (friendship) this turn.
+    Red: +50 energy, max mood, and +35% scenario race rewards on anchor turns 48/72/78
+      (the year-end races run automatically at the end of 24/48/72, so any action on
+      the anchor turn gets it; the GM final is the race on 78).
+  - hold = the same level value (one turn less of training bonus) + what waiting can
+    gain - the next turn's lost fragments (a full tree takes nothing). Red is held only
+    for a real anchor within `absorb.red_hold_max` turns; a Red that missed its anchor
+    is an energy / pacing pop. Blue/Yellow waiting is worth roughly the VF threshold
+    (3 heads / 3 new rainbows minus a half), so 3+ absorbs and 2 is about even.
+* Wisdom level value as a function of turn: remaining training turns x the extra
+  training bonus %, plus the goddess's own level effect, plus end thresholds
+  (year-end race gate level >= year at 24/48/72, level 4/5 by the turn-77 event,
+  levels summing to 12, all three at 3+). A goddess at level 5 gains no level.
+* Fragment progress uses the expected value of the next Wisdom (the function above,
+  over the colour probabilities) instead of a constant.
+* Races: objective races, fans while short of the configured fan curve.
+* Facility level progress for trainings below Lv5.
+* Rest / outing / race energy: nominal values from config.yaml (the packet has no preview).
+  Progenitors' extra fragment is an expected value (+0.5 shard): in the capture 5 of
+  12 trainings with Progenitors gave one extra fragment and none without it did.
 """
 from __future__ import annotations
 
+import copy
 from dataclasses import dataclass, field
 
 from . import calendar as cal
 from . import pacing
 from .mechanics import (
-    STAT_CAPS, TREE_SIZE, Color, Fragment, FragType,
+    ARABIAN_ENERGY_DISCOUNT_PCT, BARB_HINT_RATE_PCT, MAX_LEVEL, STAT_CAPS, TRAINING_BONUS_PCT,
+    TREE_SIZE, TURK_SUPPORT_EVENT_PCT, Color, Fragment, FragType,
     colour_decides_slot, completes_crystal, expected_crystal_bonus,
     fragments_awarded, wisdom_color_from_full, wisdom_color_probs,
 )
@@ -27,6 +60,10 @@ TYPE_TO_STAT = {
     FragType.GUTS: "guts", FragType.WIT: "wit",
 }
 NON_RAINBOW_TYPES = {"friend", "group"}
+LEVEL_EFFECT_PCT = {Color.BLUE: BARB_HINT_RATE_PCT, Color.RED: ARABIAN_ENERGY_DISCOUNT_PCT,
+                    Color.YELLOW: TURK_SUPPORT_EVENT_PCT}
+YEAR_END_TURNS = (cal.GROWTH_RACE_TURN, cal.WBC_TURN, cal.SWBC_TURN)
+LEVEL_EVENT_TURN = 77     # the late event that checks for a level-4/5 goddess
 
 
 @dataclass
@@ -35,6 +72,16 @@ class Recommendation:
     score: float
     breakdown: dict[str, float] = field(default_factory=dict)
     reasons: list[str] = field(default_factory=list)
+    absorb: Color | None = None   # composite: absorb this Wisdom before the action
+    hold: bool = False            # composite: Wisdom ready but kept for later
+
+    @property
+    def label(self) -> str:
+        if self.absorb is not None:
+            return f"absorb {self.absorb.value} + {self.command.id}"
+        if self.hold:
+            return f"hold + {self.command.id}"
+        return self.command.id
 
 
 @dataclass
@@ -51,6 +98,10 @@ class Advice:
 
 
 # ---------------------------------------------------------------- helpers
+
+def _c(cfg: dict, section: str, key: str, default):
+    return (cfg.get(section) or {}).get(key, default)
+
 
 def stat_weight(stat: str, state: RunState, cfg: dict) -> float:
     w = cfg["weights"]
@@ -71,6 +122,20 @@ def energy_price(state: RunState, cfg: dict) -> float:
     if tus is not None and 0 < tus <= 4:
         p *= w["energy_pre_summer_mult"]
     return p
+
+
+def nominal_energy(cmd: Command, cfg: dict) -> int:
+    """Energy of an action. Trainings carry the packet's preview; the rest use config values."""
+    if cmd.kind == "train":
+        return cmd.energy
+    ne = cfg.get("nominal_energy") or {}
+    if cmd.kind == "race":
+        key = "objective_race" if cmd.objective else "race"
+    elif cmd.kind == "outing":
+        key = "summer_outing" if "summer" in cmd.note else cmd.id
+    else:
+        key = cmd.id
+    return int(ne.get(key, cmd.energy))
 
 
 def stat_share(stat: str, state: RunState) -> float:
@@ -99,10 +164,81 @@ def new_rainbows(supports: list[SupportOnFacility]) -> int:
 
 
 def blue_sp(supports: list[SupportOnFacility], board_sp_bonus: int) -> int:
-    """VF: 20 SP per head, 25 for Wit cards, plus the board's SP-shard bonus once."""
+    """VF: 20 SP per head, 25 for Wit cards, plus the board's SP-shard bonus once.
+
+    `supports` holds support cards only; the parser leaves NPC partners (ids >= 101)
+    out, and the capture shows they get no Blue hint and no SP (see module docstring).
+    """
     if not supports:
         return 0
     return sum(25 if s.card_type == "wit" else 20 for s in supports) + board_sp_bonus
+
+
+def wisdom_colour(state: RunState, cfg: dict | None = None,
+                  target: Color | None = None) -> tuple[Color | None, float]:
+    """Colour of a formed Wisdom and how sure we are. The packet's node 15 wins."""
+    if state.wisdom_color is not None:
+        return state.wisdom_color, 1.0
+    if len(state.tree) < TREE_SIZE:
+        return None, 0.0
+    probs = wisdom_color_from_full(state.tree_colors)
+    best = max(probs.values())
+    tied = [c for c, p in probs.items() if p == best]
+    c = target if target in tied else tied[0]
+    return c, best
+
+
+# ---------------------------------------------------------------- Wisdom value
+
+def training_turns_left(turn: int) -> int:
+    """Turns after this one that can still benefit from a permanent training bonus."""
+    return max(cal.LAST_TURN - 1 - turn, 0)
+
+
+def wisdom_level_value(state: RunState, color: Color, cfg: dict, turn: int | None = None,
+                       ) -> tuple[float, list[str]]:
+    """Value of one more Insight Level of `color` gained on `turn` (default: now)."""
+    wv = cfg.get("wisdom") or {}
+    turn = state.turn if turn is None else turn
+    lv = state.goddess_levels.get(color, 0)
+    if lv >= MAX_LEVEL:
+        return 0.0, [f"{color.value} already level {MAX_LEVEL}"]
+    new = lv + 1
+    left = training_turns_left(turn)
+    reasons = []
+    bonus = TRAINING_BONUS_PCT[new] - TRAINING_BONUS_PCT[lv]
+    v = left * wv.get("train_frac", 0.75) * wv.get("typical_training", 50) * bonus / 100
+    eff = LEVEL_EFFECT_PCT[color][new] - LEVEL_EFFECT_PCT[color][lv]
+    v += left * (wv.get("effect_per_pct") or {}).get(color.value, 0.04) * eff
+    th = wv.get("thresholds") or {}
+    for ye in YEAR_END_TURNS:
+        y = ye // cal.TURNS_PER_YEAR
+        if turn <= ye and new == y:
+            v += th.get("year_end_gate", 0)
+            reasons.append(f"{color.value} {new} for the year-end race on {ye}")
+            break
+    if turn <= LEVEL_EVENT_TURN and new in (4, 5) and \
+            all(state.goddess_levels.get(c, 0) < new for c in Color if c != color):
+        v += th.get(f"level{new}", 0)
+        reasons.append(f"first goddess at {new}")
+    levels = {**state.goddess_levels, color: new}
+    if sum(levels.values()) == 12 and sum(state.goddess_levels.values()) < 12:
+        v += th.get("sum12", 0)
+        reasons.append("levels reach 12")
+    if min(levels.values()) >= 3 > min(state.goddess_levels.values()):
+        v += th.get("all3", 0)
+        reasons.append("all three at 3+")
+    return v, reasons
+
+
+def expected_wisdom_value(state: RunState, cfg: dict, probs: dict[Color, float],
+                          fill_turn: int | None = None) -> float:
+    """Expected value of the tree being filled, over the colour probabilities."""
+    fv = cfg["fragments"]
+    t = fill_turn or state.turn
+    v = sum(p * wisdom_level_value(state, c, cfg, t)[0] for c, p in probs.items() if p > 0)
+    v += fv.get("wisdom_active_value", 30)        # the one-turn effect, whatever the colour
+    return max(v, fv.get("wisdom_value_floor", 0))
 
 
 # ---------------------------------------------------------------- colour target
@@ -127,11 +263,31 @@ def choose_target(state: RunState, cfg: dict, p: pacing.Pace) -> tuple[Color | N
 
 # ---------------------------------------------------------------- fragments
 
+def colour_values(state: RunState, cfg: dict, target: Color | None, p: pacing.Pace,
+                  fill_turn: int) -> dict[Color, float]:
+    """What each Wisdom colour is worth for the tree being built (scorer v2).
+
+    Level value of that colour on the fill turn (0 for a goddess at level 5, thresholds
+    included), + `colour_premium` for the plan target, + the Red race bonus when this is
+    a reachable Red anchor tree. Fragments then earn sum(dP(colour) * value). It replaces
+    v1's flat `colour_premium x red_anchor_mult`, which kept chasing Red at level 5.
+    """
+    fc = cfg["fragments"]
+    vals = {c: wisdom_level_value(state, c, cfg, fill_turn)[0] for c in Color}
+    if target is not None and state.goddess_levels.get(target, 0) < MAX_LEVEL:
+        vals[target] += fc["colour_premium"]
+    if p.red_tree:
+        vals[Color.RED] += red_race_bonus(cfg)
+    return vals
+
+
 def fragment_value(cmd: Command, state: RunState, cfg: dict, target: Color | None,
-                   press: float) -> tuple[float, list[str]]:
+                   press: float, wisdom_v: float | None = None,
+                   colour_values: dict[Color, float] | None = None) -> tuple[float, list[str]]:
     if not cmd.fragment or state.wisdom_ready:
         return 0.0, []
     fc = cfg["fragments"]
+    wisdom_v = fc["wisdom_value"] if wisdom_v is None else wisdom_v
     count = 2 if cmd.objective else cmd.fragment.count
     n = fragments_awarded(len(state.tree), count)
     if n == 0:
@@ -149,19 +305,21 @@ def fragment_value(cmd: Command, state: RunState, cfg: dict, target: Color | Non
                 v += b * max(turns_in_tree - 0.5, 0) * type_unit_value(t, state, cfg)
             if tree[slot - 1].color != new.color:
                 reasons.append("mixed-colour crystal (+3)")
-        v += press * fc["wisdom_value"] / TREE_SIZE
+        v += press * wisdom_v / TREE_SIZE
         if colour_decides_slot(slot):
             reasons.append(f"fills slot {slot + 1} (colour anchor)")
         tree.append(new)
         total += v
-    if target is not None:
+    if target is not None or colour_values:
         mix = future_mix(cfg)
-        p0 = wisdom_color_probs(colors_before, mix).get(target, 0.0)
-        p1 = wisdom_color_probs([f.color for f in tree], mix).get(target, 0.0)
-        premium = fc["colour_premium"] * (fc["red_anchor_mult"] if target == Color.RED else 1.0)
-        total += (p1 - p0) * premium
-        if abs(p1 - p0) >= 0.1:
-            reasons.append(f"P({target.value}) {p0:.0%}→{p1:.0%}")
+        p0 = wisdom_color_probs(colors_before, mix)
+        p1 = wisdom_color_probs([f.color for f in tree], mix)
+        if colour_values is None:       # v1 behaviour: a flat premium on the target colour
+            premium = fc["colour_premium"] * (fc["red_anchor_mult"] if target == Color.RED else 1.0)
+            colour_values = {target: premium}
+        total += sum((p1.get(c, 0.0) - p0.get(c, 0.0)) * v for c, v in colour_values.items())
+        if target is not None and abs(p1.get(target, 0) - p0.get(target, 0)) >= 0.1:
+            reasons.append(f"P({target.value}) {p0.get(target, 0):.0%}→{p1.get(target, 0):.0%}")
     if n == 2:
         reasons.append("x2 shards")
     return total, reasons
@@ -184,10 +342,52 @@ def ancestors_pick(state: RunState, slot: int, target: Color | None) -> tuple[Co
     return target, "adds to the target colour's majority"
 
 
+# ---------------------------------------------------------------- races / facilities
+
+def fan_goal(turn: int, cfg: dict) -> float:
+    """Fan count the run should have by `turn` (piecewise linear between config points)."""
+    pts = sorted((int(k), float(v)) for k, v in (_c(cfg, "races", "fan_goal", {}) or {}).items())
+    if not pts:
+        return 0.0
+    prev_t, prev_v = 0, 0.0
+    for t, v in pts:
+        if turn <= t:
+            return prev_v + (v - prev_v) * (turn - prev_t) / max(t - prev_t, 1)
+        prev_t, prev_v = t, v
+    return pts[-1][1]
+
+
+def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, float], list[str]]:
+    w = cfg["weights"]
+    rc = cfg.get("races") or {}
+    bd, reasons = {}, []
+    if cmd.objective:
+        bd["race"] = rc.get("objective", w["race_base"])
+        reasons.append("objective race")
+        return bd, reasons
+    bd["race"] = w["race_base"]
+    short = fan_goal(state.turn, cfg) - state.fans
+    if short > 0:
+        gain = min(rc.get("fans_per_race", 0), short)
+        bd["fans"] = gain / 1000 * rc.get("fan_value_per_1000", 0)
+        reasons.append(f"{short:,.0f} fans behind the curve")
+    return bd, reasons
+
+
+def facility_value(cmd: Command, state: RunState, cfg: dict) -> float:
+    """Progress toward the next facility level (trainings below Lv5, not summer camp)."""
+    fc = cfg.get("facility") or {}
+    if cmd.kind != "train" or not cmd.level or cmd.level >= MAX_LEVEL or cal.is_summer(state.turn):
+        return 0.0
+    per_point = fc.get("level_value", 0) / max(fc.get("level_points", 12), 1)
+    return fc.get("points_per_training", 4) * per_point * training_turns_left(state.turn) / cal.LAST_TURN
+
+
 # ---------------------------------------------------------------- per command
 
 def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None,
-                  press: float) -> Recommendation:
+                  press: float, wisdom_v: float | None = None,
+                  cvals: dict[Color, float] | None = None) -> Recommendation:
     w = cfg["weights"]
     bd: dict[str, float] = {}
     reasons: list[str] = []
@@ -195,6 +395,12 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     ok = 1.0 - cmd.fail_rate
     bd["stats"] = ok * sum(g * stat_weight(s, state, cfg) for s, g in cmd.gains.items() if s in STAT_CAPS)
     bd["skill_pts"] = ok * cmd.sp * w["skill_pts"]
+    nominal = (cfg.get("nominal_gains") or {}).get(cmd.id) if cmd.kind != "train" else None
+    if nominal:          # expected stats/SP of an action the packet doesn't preview
+        avg_w = sum(stat_weight(s, state, cfg) for s in STAT_CAPS) / len(STAT_CAPS)
+        bd["stats"] += nominal.get("stats", 0) * avg_w
+        bd["skill_pts"] += nominal.get("sp", 0) * w["skill_pts"]
+        reasons.append(f"≈+{nominal.get('stats', 0)} stats, +{nominal.get('sp', 0)} SP expected")
     hints = sum(1 for s in cmd.supports if s.has_hint)
     bd["hints"] = ok * hints * w["hint"]
 
@@ -207,12 +413,13 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         reasons.append(f"{friends} rainbow")
 
     price = energy_price(state, cfg)
-    if cmd.energy < 0:
-        bd["energy"] = cmd.energy * price
-    elif cmd.energy > 0:
-        usable = min(cmd.energy, state.max_energy - state.energy)
+    energy = nominal_energy(cmd, cfg)
+    if energy < 0:
+        bd["energy"] = energy * price
+    elif energy > 0:
+        usable = min(energy, max(state.max_energy - state.energy, 0))
         bd["energy"] = usable * price
-        if usable < cmd.energy * 0.5:
+        if usable < energy * 0.5:
             reasons.append("energy would overflow")
 
     if cmd.fail_rate > 0:
@@ -221,9 +428,15 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
             reasons.append(f"{cmd.fail_rate:.0%} fail")
 
     if cmd.kind == "race":
-        bd["race"] = w["race_base"]
+        rbd, rr = race_value(cmd, state, cfg)
+        bd.update(rbd)
+        reasons += rr
 
-    fv, fr = fragment_value(cmd, state, cfg, target, press)
+    fac = facility_value(cmd, state, cfg)
+    if fac:
+        bd["facility"] = ok * fac
+
+    fv, fr = fragment_value(cmd, state, cfg, target, press, wisdom_v, cvals)
     bd["fragments"] = fv
     reasons += fr
 
@@ -232,61 +445,172 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         awarded = fragments_awarded(len(state.tree), cmd.fragment.count if cmd.fragment else 0)
         slot = len(state.tree) + awarded
         if slot < TREE_SIZE:
-            bd["ancestors"] = ok * 0.5 * (press * cfg["fragments"]["wisdom_value"] / TREE_SIZE
-                                          + cfg["fragments"]["colour_premium"] * 0.15)
+            wv = cfg["fragments"]["wisdom_value"] if wisdom_v is None else wisdom_v
+            p_extra = _c(cfg, "fragments", "ancestors_extra_prob", 0.5)
+            bd["ancestors"] = ok * p_extra * (press * wv / TREE_SIZE
+                                              + cfg["fragments"]["colour_premium"] * 0.15)
             c, _ = ancestors_pick(state, slot, target)
-            reasons.append(f"Ancestors 50%: pick {c.value}")
+            reasons.append(f"Progenitors {p_extra:.0%} extra shard: pick {c.value}")
 
     return Recommendation(cmd, round(sum(bd.values()), 1), {k: round(v, 1) for k, v in bd.items()}, reasons)
 
 
-# ---------------------------------------------------------------- absorb
+# ---------------------------------------------------------------- absorb composites
 
-def absorb_advice(state: RunState, cfg: dict, p: pacing.Pace) -> str | None:
-    if not state.wisdom_ready or len(state.tree) < TREE_SIZE:
-        return None
-    a = cfg["absorb"]
-    probs = wisdom_color_from_full(state.tree_colors)
-    color = max(probs, key=probs.get)
-    trains = [c for c in state.commands if c.kind == "train" and c.enabled]
-    anchors = cal.RED_ANCHORS + ((cal.JUNIOR_RED_ANCHOR,) if cfg["pacing"]["junior_red"] else ())
-    tight = p.slack is not None and p.slack <= 0
+def next_anchor(turn: int, cfg: dict, after: bool = False) -> int | None:
+    anchors = ((cal.JUNIOR_RED_ANCHOR,) if cfg["pacing"]["junior_red"] else ()) + cal.RED_ANCHORS
+    return next((a for a in anchors if (a > turn if after else a >= turn)), None)
 
-    if color == Color.RED:
-        if state.turn in anchors:
-            return "Absorb RED now, before the scenario race (+35% race rewards, +50 energy)."
-        if p.red_tree and p.deadline and p.deadline - state.turn <= a["red_hold_max"]:
-            return (f"Hold RED for turn {p.deadline} ({cal.label(p.deadline)}): "
-                    f"{p.deadline - state.turn} turn(s) without shards is the price of the +35% race bonus.")
-        if state.objective_race_next_turn:
-            return "Absorb RED now: tomorrow's objective race would give 2 shards the full tree can't take."
-        if state.energy < a["red_energy_below"] or tight:
-            return "Absorb RED now (+50 energy, max mood, facilities past Lv5)."
-        return (f"RED ready at {state.energy} energy. Pop it when energy drops below {a['red_energy_below']} "
-                f"or within {max(p.slack or 0, 0)} turn(s) to stay on pace.")
 
-    if state.objective_race_next_turn:
-        return f"Absorb {color.value.upper()} now: an objective race next turn would waste 2 shards (and it does nothing on a race turn)."
+def red_race_bonus(cfg: dict) -> float:
+    return _c(cfg, "absorb", "red_race_bonus", 70)
 
+
+def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tuple[float, list[str]]:
+    """One-turn value of absorbing `color` right before `cmd`."""
+    a, w = cfg["absorb"], cfg["weights"]
+    ok = 1.0 - cmd.fail_rate
     if color == Color.BLUE:
-        best = max(trains, key=lambda c: blue_sp(c.supports, state.sp_bonus_on_board), default=None)
-        heads = len(best.supports) if best else 0
-        sp = blue_sp(best.supports, state.sp_bonus_on_board) if best else 0
-        if heads >= a["blue_min_cards"] or tight:
-            return f"Absorb BLUE now and train {best.id}: {heads} heads ≈ +{sp} SP plus hints."
-        return f"BLUE ready; best is {best.id if best else '-'} with {heads} heads (≈{sp} SP). Wait ≤{min(p.slack or 0, a['max_wait_turns'])} turn(s) for 3+."
-
+        if cmd.kind != "train" or not cmd.supports:
+            return 0.0, []
+        heads = len(cmd.supports)
+        sp = blue_sp(cmd.supports, state.sp_bonus_on_board)
+        new_hints = sum(1 for s in cmd.supports if not s.has_hint)
+        v = ok * (sp * w["skill_pts"] + new_hints * w["hint"] * a.get("blue_hint_value", 0.5))
+        return v, [f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"]
     if color == Color.YELLOW:
-        def key(c):
-            return (new_rainbows(c.supports), c.id not in ("speed", "wit"))
-        best = max(trains, key=key, default=None)
-        n = new_rainbows(best.supports) if best else 0
-        if n >= a["yellow_min_new_rainbows"]:
-            return f"Absorb YELLOW now and train {best.id}: {n} new rainbows."
-        if tight:
-            return f"Absorb YELLOW now for pacing ({n} new rainbows on {best.id if best else '-'}; low value)."
-        return f"YELLOW ready: only {n} new rainbows available (2 = neutral). Wait ≤{min(p.slack or 0, a['max_wait_turns'])} turn(s) for 3+ on a non-Speed/Wit facility."
-    return None
+        if cmd.kind != "train":
+            return 0.0, []
+        n = new_rainbows(cmd.supports)
+        if not n:
+            return 0.0, []
+        stats = ok * sum(g * stat_weight(s, state, cfg) for s, g in cmd.gains.items() if s in STAT_CAPS)
+        v = n * (a.get("yellow_gain_frac", 0.25) * stats + ok * a.get("yellow_sp_per_rainbow", 6) * w["skill_pts"])
+        return v, [f"Yellow: {n} new rainbow(s)"]
+    # Red
+    v, reasons = 0.0, []
+    gain = min(a.get("red_energy", 50), max(state.max_energy - state.energy, 0))
+    if gain:
+        v += gain * energy_price(state, cfg)
+        reasons.append(f"Red +{gain} energy")
+    if state.mood < 5:
+        v += (5 - state.mood) * a.get("mood_value", 10)
+        reasons.append("max mood")
+    if state.turn in cal.RED_ANCHORS:
+        v += red_race_bonus(cfg)
+        reasons.append(f"+35% scenario race rewards (turn {state.turn})")
+    return v, reasons
+
+
+def next_tree_pace(state: RunState, cfg: dict, wait: int) -> pacing.Pace:
+    """Pace of the tree started after holding the current Wisdom for `wait` turns."""
+    return pacing.pace(state.turn + wait + 1, 0, False, state.total_bursts + 1,
+                       include_junior_red=cfg["pacing"]["junior_red"], buffer=cfg["pacing"]["buffer"])
+
+
+def hold_cost(state: RunState, cfg: dict, turns: int = 1) -> tuple[float, list[str]]:
+    """Value lost by keeping a full tree for `turns` more turns.
+
+    A full tree takes nothing, so those turns' fragments (2 if tomorrow is an objective
+    race) are lost for the next tree. That matters in proportion to the next tree's pace:
+    with slack left after the wait (VF: "positive slack -> a 1-turn hold is OK") only
+    `fragments.hold_slack_mult` of it counts; with none, the full value times its pressure.
+    Nothing is lost when no further tree can fill before the last turn.
+    """
+    fc = cfg["fragments"]
+    if cal.LAST_TURN - (state.turn + turns) < pacing.min_collect_turns(0) + 1:
+        return 0.0, ["no later tree can fill: holding is free"]
+    first = 2.0 if state.objective_race_next_turn else fc["avg_per_turn"]
+    lost = first + (turns - 1) * fc["avg_per_turn"]
+    wv = expected_wisdom_value(state, cfg, {c: 1 / 3 for c in Color})
+    nxt = next_tree_pace(state, cfg, turns)
+    if nxt.slack is not None and nxt.slack < 1:
+        mult, why = pacing.pressure(nxt), f"next tree has no slack (deadline {nxt.deadline})"
+    else:
+        mult, why = fc.get("hold_slack_mult", 0.25), "next tree has slack"
+    reasons = [why]
+    if state.objective_race_next_turn:
+        reasons.insert(0, "tomorrow's objective race gives 2 shards a full tree can't take")
+    return lost * wv / TREE_SIZE * mult, reasons
+
+
+def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: float,
+               ) -> tuple[float, list[str], int]:
+    """What waiting can gain. Returns (value before costs, reasons, turns to wait)."""
+    a, w = cfg["absorb"], cfg["weights"]
+    if color == Color.RED:
+        anchor = next_anchor(state.turn, cfg, after=True)
+        if anchor is not None and anchor - state.turn <= a["red_hold_max"]:
+            return red_race_bonus(cfg), [f"hold Red for the anchor on turn {anchor} ({cal.label(anchor)})"], \
+                anchor - state.turn
+        return 0.0, ["Red has no anchor within reach: an energy / pacing pop"], 1
+    nxt = next_tree_pace(state, cfg, 1)
+    if (p.slack is not None and p.slack <= 0) or (nxt.slack is not None and nxt.slack < 1):
+        return 0.0, ["no slack: waiting costs pace"], 1
+    if color == Color.BLUE:
+        heads = a["blue_min_cards"] - 0.5
+        v = heads * 20 * w["skill_pts"] + heads * w["hint"] * a.get("blue_hint_value", 0.5)
+        return v, [f"wait for {a['blue_min_cards']}+ heads"], 1
+    # VF: 2 new rainbows = neutral, 3+ = good. Waiting is worth a (min - 1)-rainbow absorb on
+    # this turn's best training, so a board with `yellow_min_new_rainbows` beats waiting.
+    n = a["yellow_min_new_rainbows"] - 1
+    trains = [c for c in state.commands if c.kind == "train" and c.enabled]
+    typical = max((sum(g * stat_weight(s, state, cfg) for s, g in c.gains.items() if s in STAT_CAPS)
+                   for c in trains), default=(cfg.get("wisdom") or {}).get("typical_training", 50))
+    v = n * (a.get("yellow_gain_frac", 0.25) * typical + a.get("yellow_sp_per_rainbow", 6) * w["skill_pts"])
+    return v, [f"wait for {a['yellow_min_new_rainbows']}+ new rainbows"], 1
+
+
+def composites(state: RunState, cfg: dict, target: Color | None, p: pacing.Pace, press: float,
+               ) -> list[Recommendation]:
+    """Ranked options on a Wisdom-ready turn: absorb + action, hold + action."""
+    color, sure = wisdom_colour(state, cfg, target)
+    out: list[Recommendation] = []
+    level_v, level_r = wisdom_level_value(state, color, cfg)
+    later_v, _ = wisdom_level_value(state, color, cfg, state.turn + 1)
+    wait_v, wait_r, wait_turns = hold_value(color, state, cfg, p, press)
+    cost, cost_r = hold_cost(state, cfg, wait_turns)
+    first_r = cost_r[:1] if state.objective_race_next_turn else []
+    later_v = wisdom_level_value(state, color, cfg, state.turn + wait_turns)[0] if wait_turns > 1 else later_v
+    red_state = None
+    if color == Color.RED:
+        red_state = copy.copy(state)
+        red_state.energy = min(state.energy + cfg["absorb"].get("red_energy", 50), state.max_energy)
+        red_state.mood = 5
+    for cmd in (c for c in state.commands if c.enabled):
+        base = score_command(cmd, state, cfg, target, press)
+        h = Recommendation(cmd, 0, dict(base.breakdown), list(base.reasons), hold=True)
+        h.breakdown["wisdom"] = round(later_v, 1)
+        h.breakdown["wait"] = round(wait_v, 1)
+        h.breakdown["hold_cost"] = round(-cost, 1)
+        h.reasons = wait_r + cost_r[-1:] + h.reasons
+        out.append(h)
+        ab = score_command(cmd, red_state or state, cfg, target, press)
+        act, act_r = active_value(color, cmd, state, cfg)
+        r = Recommendation(cmd, 0, dict(ab.breakdown), first_r + act_r + level_r + ab.reasons, absorb=color)
+        r.breakdown["wisdom"] = round(level_v, 1)
+        r.breakdown["active"] = round(act, 1)
+        if sure < 1:
+            r.reasons.insert(0, f"colour {sure:.0%} sure")
+        out.append(r)
+    for r in out:
+        r.score = round(sum(r.breakdown.values()), 1)
+    return out
+
+
+def absorb_text(state: RunState, ranked: list[Recommendation]) -> str | None:
+    """One line of absorb advice, generated from the ranked composites."""
+    if not state.wisdom_ready or not ranked:
+        return None
+    best = ranked[0]
+    colour = (best.absorb or next((r.absorb for r in ranked if r.absorb), None))
+    name = colour.value.upper() if colour else "the Wisdom"
+    alt = next((r for r in ranked if (r.absorb is None) != (best.absorb is None)), None)
+    gap = f" (+{best.score - alt.score:.0f} over {alt.label})" if alt else ""
+    why = "; ".join(best.reasons[:2])
+    if best.absorb is not None:
+        return f"Absorb {name} now, then {best.command.id}{gap}: {why}."
+    return f"Hold {name} and {best.command.id}{gap}: {why}."
 
 
 # ---------------------------------------------------------------- entry point
@@ -297,10 +621,16 @@ def advise(state: RunState, cfg: dict) -> Advice:
     press = pacing.pressure(p)
     target, why = choose_target(state, cfg, p)
     probs = wisdom_color_probs(state.tree_colors, future_mix(cfg))
-    ranked = sorted(
-        (score_command(c, state, cfg, target, press) for c in state.commands if c.enabled),
-        key=lambda r: r.score, reverse=True,
-    )
+    if state.wisdom_ready and len(state.tree) >= TREE_SIZE:
+        recs = composites(state, cfg, target, p, press)
+    else:
+        fill = state.turn + pacing.min_collect_turns(len(state.tree))
+        wv = cv = None
+        if cfg.get("wisdom"):
+            wv = expected_wisdom_value(state, cfg, probs, fill)
+            cv = colour_values(state, cfg, target, p, fill)
+        recs = [score_command(c, state, cfg, target, press, wv, cv) for c in state.commands if c.enabled]
+    ranked = sorted(recs, key=lambda r: r.score, reverse=True)
     pick = None
     if not state.wisdom_ready:
         c, r = ancestors_pick(state, len(state.tree), target)
@@ -309,7 +639,7 @@ def advise(state: RunState, cfg: dict) -> Advice:
     return Advice(
         turn_label=cal.label(state.turn),
         ranked=ranked,
-        absorb=absorb_advice(state, cfg, p),
+        absorb=absorb_text(state, ranked),
         plan_status=status_lines(load_plan(cfg), state.goddess_levels, state.turn),
         target_color=target,
         target_reason=why,
@@ -317,3 +647,8 @@ def advise(state: RunState, cfg: dict) -> Advice:
         pace=p,
         ancestors_pick=pick,
     )
+
+
+def option_label(rec: Recommendation, state: RunState | None = None, adv: Advice | None = None) -> str:
+    """Short label of a ranked option ("speed", "absorb red + race", "hold + wit")."""
+    return rec.label

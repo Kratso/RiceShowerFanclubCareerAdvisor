@@ -68,7 +68,13 @@ On an objective race turn every command except 401 is disabled (turns 25, 33, 36
 The GM year-end race (turn 24) is **not** forced, and every command stays enabled.
 
 The packet gives no gain preview for rest, outings or races. The parser uses nominal energy values
-(rest +50, outing +10, summer outing +40, race −15, objective race 0) so the scorer can rank them.
+and the scorer overrides them from `config.yaml` `nominal_energy`. Measured on the capture (decision →
+next turn): rest +50 (2/2), summer outing +40, race −15 (once −20), objective race 0, goddess outing
++31/+44/+50. The goddess outing also gave about +0..+71 stats and +0..+35 SP (`nominal_gains`).
+
+`command_info_array[].level` (= `chara_info.training_level_info_array`) is the facility level, parsed into
+`Command.level`. There is no progress-point field. Every facility gained a level one or two turns after
+each year-end race (turns 26, 50, 74).
 
 ## Grand Masters block: `data.venus_data_set`
 
@@ -80,7 +86,8 @@ The packet gives no gain preview for rest, outings or races. The parser uses nom
 | `venus_spirit_active_effect_info_array[]` | `{chara_id, effect_group_id, begin_turn, end_turn}`; an entry with `begin_turn == turn` means a Wisdom was **absorbed this turn** (401 Red, 411 Blue, 421 Yellow) |
 | `command_info_array[]` | the scenario's **extra** gains per training command (see below) |
 | `evaluation_info_array[]` | `{target_id, chara_id, member_state}`: NPC partner id → chara id |
-| `venus_race_condition`, `venus_race_history_array`, `race_*`, `live_item_id` | race bookkeeping, not used |
+| `venus_race_history_array` | `{race_num, turn, result_rank}`: the year-end races (6, 11, 18 on turns 24, 48, 72). They **run by themselves** at the end of those turns: the player trained on 48 and rested on 72 and both races are recorded |
+| `venus_race_condition`, `race_*`, `live_item_id` | race bookkeeping, not used |
 
 ### Real gain = home gain + scenario gain (confirmed)
 
@@ -160,8 +167,9 @@ race `(4, 401)`, rest `(7, 701)`. Infirmary has no icon.
 
 **`is_boost == 1` is ×2.** Every boosted action in the capture (27 of them: trainings, races,
 outings, rest) added 2 fragments of that `spirit_id`. Every non-boosted action (19) added 1.
-Extra fragments on top of the icon came from other sources (turns 30, 31, 34, 35: one more fragment of a
-different colour, probably the Progenitors card's 50% bonus shard; **VERIFY**). The list is `[]` when the
+Extra fragments on top of the icon come from the Progenitors card: 5 of 12 trainings with it on the
+facility gave one more fragment (turns 30, 31, 34, 35 and turn 6 of a second run), and no training without
+it ever did (**confirmed**, Milestone 3). The goddess outing gives only its icon's fragments. The list is `[]` when the
 tree is full (8) or a Wisdom was absorbed this turn. On an objective race turn it holds only the race icon.
 
 ## Supports (`RunState.commands[].supports`)
@@ -176,8 +184,10 @@ tree is full (8) or a Wisdom was absorbed this turn. On an objective race turn i
 | `has_hint` | partner id in `tips_event_partner_array` |
 | `is_ancestors` | the group card whose chara is a goddess: `[Chasing Eternal Glory] Progenitors and Guides` (30137, chara 9040) |
 
-NPC partners (ids 101+, e.g. Etsuko, Akikawa) are left out of `supports`. Whether they count as
-"heads" for Blue's SP-per-support is **VERIFY** (Milestone 3). Without master.mdb, `card_type` is
+NPC partners (ids 101+, e.g. Etsuko, Akikawa) are left out of `supports`. They are **not** heads for
+Blue (**confirmed**, Milestone 3): after a Blue absorb `tips_event_partner_array` lists every support card
+on every facility and never an NPC, and the realised SP was +20 for one card + one NPC (turn 44), +40 for
+two cards (turn 9, second run). Three cards gave +51 on turn 32 (not 60): **VERIFY** with more absorbs. Without master.mdb, `card_type` is
 empty and `is_friendship`/`is_ancestors` are False. The Progenitors card is still visible because its
 `evaluation_info_array` entry has `group_outing_info_array` with the three goddesses.
 
@@ -206,9 +216,8 @@ False. The current turn's race is still flagged `objective` because only 401 is 
 
 ## Still open (VERIFY)
 
-- Source of the extra non-icon fragments (Progenitors 50% shard vs events).
-- Whether NPC partners count as heads for Blue's SP bonus.
-- Real energy of rest/outing/race (nominal values in the parser).
+- Blue SP with 3+ heads (turn 32: +51 for three cards).
+- Facility level progress per training (no field; `mechanics.FACILITY_LEVEL_POINTS` is a guess).
 - `single_mode_venus_training_plate` meaning.
 
 ## Privacy

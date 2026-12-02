@@ -62,9 +62,24 @@ def next_red_anchor(turn: int, include_junior: bool) -> int | None:
     return None
 
 
+def reachable_anchor(turn: int, filled: int, wisdom_ready: bool, include_junior: bool) -> tuple[int | None, str]:
+    """Next Red anchor this tree (or a later one) can still be popped on.
+
+    A tree that can't fill before the anchor's turn, even with doubles every turn, has
+    missed it: chasing Red for it only burns pace (the run's turn-45 tree could take at
+    most 6 shards before 48, popped Red on 49 and the next real anchor was 72).
+    """
+    anchor = next_red_anchor(turn, include_junior)
+    note = ""
+    while anchor is not None and not wisdom_ready and required_doubles(anchor - turn + 1, filled) is None:
+        note = f"turn {anchor} out of reach for this tree; "
+        anchor = next_red_anchor(anchor + 1, include_junior)
+    return anchor, note
+
+
 def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
          include_junior_red: bool = False, buffer: int = 1) -> Pace:
-    anchor = next_red_anchor(turn, include_junior_red)
+    anchor, missed = reachable_anchor(turn, filled, wisdom_ready, include_junior_red)
     red_tree = False
     deadline, reason = None, "no deadline"
     if anchor is not None:
@@ -79,8 +94,8 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
             deadline = anchor
         else:
             deadline = latest_prev
-        reason = (f"Red anchor turn {anchor} ({cal.label(anchor)})" if red_tree
-                  else f"pop by turn {deadline} to leave room for the Red tree for turn {anchor}")
+        reason = missed + (f"Red anchor turn {anchor} ({cal.label(anchor)})" if red_tree
+                           else f"pop by turn {deadline} to leave room for the Red tree for turn {anchor}")
         y = cal.year(turn)
         if not red_tree and y in (2, 3):
             ya = cal.year_anchors(y)

@@ -96,6 +96,9 @@ def action_dict(rank: int, r: Recommendation) -> dict:
     return {
         "rank": rank,
         "id": c.id,
+        "label": r.label,                                   # "absorb red + race", "hold + wit", "speed"
+        "absorb": r.absorb.value if r.absorb else None,
+        "hold": r.hold,
         "kind": c.kind,
         "note": c.note,
         "objective": c.objective,

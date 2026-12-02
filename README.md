@@ -10,12 +10,13 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | Part | State |
 |---|---|
 | `gm/mechanics.py` – fragment tree, crystal bonus, Wisdom colour rules | done, tested |
-| `gm/evaluate.py` – scorer + absorb advice (config-driven) | v1, tested on a hand-made turn |
+| `gm/evaluate.py` – scorer + absorb advice (config-driven) | **v2 (Milestone 3)**: absorb/hold composites, Wisdom value by turn, end thresholds, races, facilities; checked against a recorded run ([report](docs/scorer_v2_report.md)) |
 | `gm/plan.py` – goddess plan milestones | done |
-| `gm/pacing.py` – VF calendar anchors, Red anchor trees, slack, required doubles | v1, tested |
+| `gm/pacing.py` – VF calendar anchors, Red anchor trees, slack, required doubles | v2: skips Red anchors the tree can no longer reach, tested |
 | `gm/parse.py` – packet → RunState | Milestone 2: full Grand Masters state (tree, crystals, levels, ×2 icons, supports, objectives), golden-tested on real Global packets |
 | `gm/master.py` – optional master.mdb loader (spirits, bonuses, cards, objective turns) | Milestone 2; formula fallback without the file |
 | `tools/replay.py` – parse a capture folder, one line per turn with the best advice | Milestone 2 |
+| `tools/compare.py` – advisor vs the player's actual choice per turn: top-1/top-3 agreement, biggest gaps | Milestone 3 |
 | `tools/make_fixture.py` – scrubbed JSON fixture from a captured response | Milestone 2 |
 | `tools/dump_keys.py` – explore captured packets | done (schema in [docs/packet_schema.md](docs/packet_schema.md)) |
 | `tools/probe.py` – find how the in-game DLL delivers packets (UDP + TCP on 17229/4693, dumps) | ready, tested on fake feeds |
@@ -23,7 +24,7 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/relay.py` – capture + forward to UmaLauncher | optional; default port 17229 |
 | `capture/source.py` – state sources: JSON replay, dump-folder watcher, HTTP relay | Milestone 1, tested |
 | `gm/serialize.py` + `web/` – live browser panel (`py -m gm.serve`) | Milestone 1, tested |
-| Scorer v2 (M3), tree simulator (M4), run log/report (M5), in-game overlay (M6) | later milestones |
+| Tree simulator (M4), run log/report (M5), in-game overlay (M6) | later milestones |
 
 ## Setup (Windows)
 
@@ -80,6 +81,21 @@ py tools\replay.py captures --no-master      # same, without master.mdb
 py tools\make_fixture.py captures\<ns>R.msgpack tests\fixtures\<name>.json   # scrubbed test fixture
 ```
 
+## Milestone 3 / scorer v2
+
+On a Wisdom-ready turn the ranking holds composites, "absorb <colour> + <action>" against
+"hold + <action>", and the absorb banner is written from the top one. `tools/compare.py`
+replays a capture (requests + responses) and scores the advisor against what the player did:
+
+```powershell
+py tools\compare.py captures              # per-turn table, agreement, biggest disagreements
+py tools\compare.py captures --detail     # every option's breakdown per turn
+py tools\compare.py captures --until <ns> --out report.md   # freeze a growing capture, save Markdown
+```
+
+Before/after on the recorded career (top-1 48% → 62%, top-3 73% → 88%, absorb-or-hold
+40% → 81%) and the evidence behind each rule: [docs/scorer_v2_report.md](docs/scorer_v2_report.md).
+
 ## Phase 0 checklist (done)
 
 Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
@@ -117,5 +133,18 @@ term is driving each recommendation.
   (plan doc section 3.3). Red anchors: set slot 1 Red in Early Oct (43/67), pop on Late Dec
   (48/72) and on the GM race turn (78, set on 73).
 - State JSON extras the scorer uses: `card_type` and `is_ancestors` per support, `objective`
-  per race, `objective_race_next_turn`, `bursts_done`, `sp_bonus_on_board`.
+  per race, `level` per training (facility level), `objective_race_next_turn`, `bursts_done`,
+  `sp_bonus_on_board`, `wisdom_color`.
+- Scorer v2 notes (details and evidence in the report):
+  - Absorb value = Wisdom level value (training bonus × remaining turns, the goddess's own
+    effect, end thresholds; 0 at level 5) + the colour's one-turn effect on the chosen action.
+    Blue: 20 SP per support card (25 Wit), NPC partners don't count. Yellow: a share of the
+    facility's gains per new rainbow. Red: +50 energy, max mood, +35% race on 48/72/78 (the
+    year-end races run by themselves at the end of 24/48/72, so any action gets it).
+  - Hold value = the same level value a turn later + what waiting can gain (Red only for an
+    anchor within `red_hold_max`; Blue/Yellow about the VF threshold) − the next turn's lost
+    fragments, scaled by the next tree's slack (free once no later tree can fill).
+  - Fragment colour value = ΔP(colour) × that colour's Wisdom value, plus a small plan premium.
+  - Rest/outing/race energy and the goddess outing's expected gains come from `config.yaml`
+    (`nominal_energy`, `nominal_gains`): the packet has no preview for them.
 - Using mods / packet capture may breach the game's terms of service. This tool is read-only.

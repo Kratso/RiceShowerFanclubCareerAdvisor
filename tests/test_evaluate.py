@@ -36,25 +36,38 @@ class Evaluate(unittest.TestCase):
     def test_yellow_needs_three_new_rainbows(self):
         s = self.state
         s.tree, s.wisdom_ready = full_tree(Y), True
-        self.assertIn("Wait", advise(s, self.cfg).absorb)
+        adv = advise(s, self.cfg)
+        self.assertTrue(adv.ranked[0].hold)
+        self.assertIn("Hold YELLOW", adv.absorb)
         power = next(c for c in s.commands if c.id == "power")
         power.supports = [S(10, card_type="speed"), S(11, card_type="wit"), S(12, card_type="guts")]
-        self.assertIn("YELLOW now", advise(s, self.cfg).absorb)
+        speed = next(c for c in s.commands if c.id == "speed")
+        power.gains, power.energy, power.fail_rate = dict(speed.gains), speed.energy, speed.fail_rate
+        adv = advise(s, self.cfg)
+        self.assertEqual(adv.ranked[0].label, "absorb yellow + power")
+        self.assertIn("Absorb YELLOW now", adv.absorb)
 
     def test_red_popped_on_anchor_turn(self):
         s = self.state
         s.turn, s.tree, s.wisdom_ready, s.energy = 48, full_tree(R), True, 90
-        self.assertIn("RED now", advise(s, self.cfg).absorb)
+        adv = advise(s, self.cfg)
+        self.assertEqual(adv.ranked[0].absorb, R)
+        self.assertIn("RED now", adv.absorb)
 
     def test_red_held_for_close_anchor(self):
         s = self.state
         s.turn, s.tree, s.wisdom_ready, s.energy = 46, full_tree(R), True, 90
-        self.assertIn("Hold RED for turn 48", advise(s, self.cfg).absorb)
+        adv = advise(s, self.cfg)
+        self.assertTrue(adv.ranked[0].hold)
+        self.assertIn("Hold RED", adv.absorb)
+        self.assertIn("turn 48", adv.absorb)
 
     def test_dont_carry_full_tree_into_objective_race(self):
         s = self.state
         s.tree, s.wisdom_ready, s.objective_race_next_turn = full_tree(B), True, True
-        self.assertIn("objective race", advise(s, self.cfg).absorb)
+        adv = advise(s, self.cfg)
+        self.assertIsNotNone(adv.ranked[0].absorb)
+        self.assertIn("objective race", adv.absorb)
 
     def test_red_target_on_october_tree(self):
         s = self.state

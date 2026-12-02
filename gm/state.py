@@ -40,6 +40,7 @@ class Command:
     enabled: bool = True
     objective: bool = False    # career objective race (always 2 shards)
     note: str = ""             # e.g. race name
+    level: int = 0             # facility level 1..5 (trainings; 0 = unknown)
 
 
 @dataclass

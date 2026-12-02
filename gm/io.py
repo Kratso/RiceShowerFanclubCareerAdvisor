@@ -31,16 +31,18 @@ def state_from_dict(d: dict) -> RunState:
             supports=[SupportOnFacility(**s) for s in c.get("supports", [])],
             fragment=FragmentIcon(Color(icon["color"]), FragType(icon["type"]), icon.get("count", 1)) if icon else None,
             enabled=c.get("enabled", True), objective=c.get("objective", False), note=c.get("note", ""),
+            level=c.get("level", 0),
         ))
     return RunState(
         turn=d["turn"], stats=d["stats"], energy=d["energy"], max_energy=d.get("max_energy", 100),
         mood=d.get("mood", 3), skill_pts=d.get("skill_pts", 0), fans=d.get("fans", 0),
         tree=[_frag(f) for f in d.get("tree", [])],
         crystals=[Crystal(Color(c["color"]), FragType(c["type"]), c["bonus"]) for c in d.get("crystals", [])],
-        goddess_levels={Color(k): v for k, v in d.get("goddess_levels", {}).items()} or {c: 0 for c in Color},
+        goddess_levels={c: d.get("goddess_levels", {}).get(c.value, 0) for c in Color},
         wisdom_ready=d.get("wisdom_ready", False), commands=cmds,
         objective_race_next_turn=d.get("objective_race_next_turn", False),
         bursts_done=d.get("bursts_done"), sp_bonus_on_board=d.get("sp_bonus_on_board", 0),
+        wisdom_color=Color(d["wisdom_color"]) if d.get("wisdom_color") else None,
     )
 
 

@@ -49,6 +49,8 @@ body { padding: 12px 16px 24px; }
 .kv b { font-weight: 600; }
 .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 12px; font-weight: 600; background: var(--panel2); border: 1px solid var(--line); }
 .pill.red { color: var(--red); border-color: #5a2a2a; }
+.pill.blue { color: var(--blue); border-color: #2a3a5a; } .pill.yellow { color: var(--yellow); border-color: #5a4f2a; }
+.pill.hold { color: var(--dim); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
 
 /* absorb */
@@ -180,7 +182,8 @@ const TYPE = {speed:"SPD", stamina:"STA", power:"POW", guts:"GUT", wit:"WIT", sk
 const COLOR = {blue:"var(--blue)", red:"var(--red)", yellow:"var(--yellow)"};
 const BD = {   // breakdown term -> colour (order = stacking order)
   stats:"#5aa9e6", skill_pts:"#9b7bea", hints:"#e58fd6", bond:"#3ecf8e", fragments:"#f4c430",
-  ancestors:"#ff9f43", race:"#7fd1c7", energy:"#8bd450", fail_risk:"#ff5c5c"};
+  ancestors:"#ff9f43", race:"#7fd1c7", fans:"#5fb3a8", facility:"#b0b8c8", energy:"#8bd450", fail_risk:"#ff5c5c",
+  wisdom:"#c9a227", active:"#f07ad0", wait:"#7a8cff", hold_cost:"#c0504d"};
 const MOODS = {1:"😫",2:"🙁",3:"😐",4:"🙂",5:"😄"};
 const sign = v => (v > 0 ? "+" : "") + v;
 
@@ -310,7 +313,7 @@ function renderActions(d) {
     const r = a.rank, cls = r <= 3 ? `top r${r}` : "";
     return `<tr class="${cls}">
       <td class="rank">${r}</td>
-      <td class="act">${esc(a.id.replace(/^race:/, "race "))}${a.objective ? ' <span class="pill red">objective</span>' : ""}<small>${esc(a.note || a.kind)}</small></td>
+      <td class="act">${a.absorb ? `<span class="pill ${a.absorb}">absorb ${a.absorb}</span> ` : a.hold ? '<span class="pill hold">hold</span> ' : ""}${esc(a.id.replace(/^race:/, "race "))}${a.objective ? ' <span class="pill red">objective</span>' : ""}<small>${esc(a.note || a.kind)}</small></td>
       <td class="score num">${a.score.toFixed(1)}</td>
       <td class="bd"><div class="bdbar">${segs}<div class="zero" style="left:${zero}%"></div></div></td>
       <td><div class="gains">${gains.join("")}</div></td>
@@ -326,7 +329,7 @@ function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = false;
   renderTop(d); renderPace(d); renderAbsorb(d); renderTree(d); renderActions(d);
-  document.title = `T${d.turn} ${d.actions[0] ? d.actions[0].id : ""} · GM Advisor`;
+  document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }
 

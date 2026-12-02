@@ -37,8 +37,11 @@ TARGET_TYPE: dict[int, str] = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 
 #   3: outing (301 normal, 304 summer outing, 390 goddess outing via the Progenitors card)
 #   4: race (401 opens the race list), 7: rest (701), 8: infirmary (801)
 OUTING_IDS = {301: "outing", 304: "outing", 390: "outing:goddess"}
-# Nominal energy of non-training actions (the packet gives no preview for them).
-NOMINAL_ENERGY = {"rest": 50, "outing": 10, "outing:goddess": 10, "summer_outing": 40, "infirmary": 0, "race": -15}
+# Nominal energy of non-training actions (the packet gives no preview for them). The scorer
+# overrides these from config.yaml `nominal_energy`; values checked on the capture in
+# docs/scorer_v2_report.md (rest +50, summer outing +40, race -15, objective race 0,
+# goddess outing +31..+50).
+NOMINAL_ENERGY = {"rest": 50, "outing": 10, "outing:goddess": 40, "summer_outing": 40, "infirmary": 0, "race": -15}
 
 # venus_chara_command_info_array key for each non-training kind: every outing shares (3, 0).
 ICON_KEY = {"outing": (3, 0), "race": (4, 401), "rest": (7, 701)}
@@ -209,7 +212,7 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
                 id=fac, kind="train", gains=gains, sp=sp + esp, energy=energy + een,
                 fail_rate=c.get("failure_rate", 0) / 100,
                 supports=_supports(c, bonds, cards, fac, master),
-                fragment=icons.get((1, cid)), enabled=enabled,
+                fragment=icons.get((1, cid)), enabled=enabled, level=c.get("level", 0) or 0,
             ))
         elif ctype == 3:
             oid = OUTING_IDS.get(cid, "outing")

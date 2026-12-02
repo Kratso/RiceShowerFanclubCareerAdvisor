@@ -31,10 +31,65 @@ weights:
 fragments:
   avg_per_turn: 1.4            # fragments per turn, used to estimate tree lifetime
   wisdom_value: 160            # value of one more permanent Insight Level (any colour)
-  colour_premium: 120          # extra value when the Wisdom colour matches the plan
+  # Extra value when the Wisdom colour matches the plan. Scorer v2 tuning: 120 -> 40. The
+  # Wisdom level value now carries the plan's reasons per colour (year-end gates, all-3,
+  # sum-12, level 4/5), so this only breaks ties toward the plan; at 120 a single slot-1
+  # shard of the plan colour outweighed a strong training, against VF's "pacing beats
+  # colour preference" (compare report: t50 rest at 103 energy, t56 race over a 68-stat speed).
+  colour_premium: 40
   red_anchor_mult: 1.8         # Red on a Late-Dec / GM anchor is worth more (~40-50 stats + SP)
   # Assumed colour mix of upcoming fragments for colour-probability estimates.
   future_mix: {blue: 1, red: 1, yellow: 1}
+  # Scorer v2: when the `wisdom:` section below exists, fragment progress uses the expected
+  # value of the next Wisdom (level value by turn + this one-turn effect) instead of wisdom_value.
+  wisdom_active_value: 30      # the absorb's one-turn effect, averaged over colours
+  wisdom_value_floor: 40
+  hold_slack_mult: 0.25        # share of a held turn's lost fragments that counts when the next tree has slack
+  ancestors_extra_prob: 0.5    # Progenitors on the facility: 5/12 trainings gave +1 shard in the capture
+
+# Value of one more Insight Level, as a function of the turn it is gained (scorer v2).
+wisdom:
+  typical_training: 50         # weighted stat points of an ordinary training
+  train_frac: 0.75             # share of the remaining turns spent training
+  # Per remaining turn, per percentage point of the goddess's own level effect:
+  # Blue hint rate, Red energy discount, Yellow support-event rate.
+  effect_per_pct: {blue: 0.04, red: 0.07, yellow: 0.03}
+  thresholds:
+    year_end_gate: 40          # goddess level >= year number before the 24/48/72 race
+    level4: 50                 # first goddess at 4 before the turn-77 event
+    level5: 70                 # first goddess at 5 before the turn-77 event
+    sum12: 80                  # levels summing to 12: final gold hint Lv3
+    all3: 60                   # all three at 3+: Firm Course Menace
+
+# Energy of actions the packet doesn't preview. Checked on the capture (scorer v2 report):
+# rest +50 (2/2), summer outing +40, race -15 (one -20), objective race 0, goddess outing +31..+50.
+nominal_energy:
+  rest: 50
+  outing: 10
+  "outing:goddess": 40
+  summer_outing: 40
+  race: -15
+  objective_race: 0
+  infirmary: 0
+
+# Expected stats / SP of actions the packet doesn't preview. The Progenitors goddess outing
+# (390) gave +0/+28, +22/+0, +71/+30, +45/+35 (stats/SP over the turn) in the capture;
+# kept at about half that mean: two of the four turns had other stat events mixed in
+# (t50: 7000/3007, t69: 205110), and at 30/20 it out-ranked the strong trainings the
+# player took on 12 turns while the chain only ran 4 times.
+nominal_gains:
+  "outing:goddess": {stats: 15, sp: 10}
+
+races:
+  objective: 30                # forced anyway; only matters next to an absorb choice
+  fans_per_race: 6000
+  fan_value_per_1000: 2        # only while fans are behind the curve below
+  fan_goal: {24: 15000, 48: 70000, 72: 150000}
+
+facility:                      # facility level progress (mechanics.FACILITY_LEVEL_POINTS, VERIFY)
+  level_points: 12
+  points_per_training: 4
+  level_value: 40              # one facility level, spread over the rest of the run
 
 # Goddess plan: milestones "colour at level >= L by turn T" (ends 5 Red / 4 Blue / 3 Yellow = 12).
 # A Red milestone due on an anchor turn (48, 72, 78) counts that anchor's Red pop.
@@ -63,5 +118,14 @@ absorb:
   yellow_min_new_rainbows: 3   # 2 = neutral, 3+ = good (ideally not Speed/Wit)
   blue_min_cards: 3            # 20 SP/head, 25 for Wit cards
   red_energy_below: 45
-  red_hold_max: 3              # max turns to hold a ready Red for its anchor
+  red_hold_max: 3              # max turns to hold a ready Red for its anchor; farther = energy pop
   max_wait_turns: 2
+  red_energy: 50
+  red_race_bonus: 70           # +35% scenario race rewards on 48 / 72 / 78 (~40-50 stats + SP)
+  mood_value: 10               # per mood step Red restores
+  blue_hint_value: 0.5         # share of `weights.hint` per extra hint from Blue
+  # Yellow: each new rainbow adds a share of the facility's stat gains plus some SP.
+  # Capture previews after Yellow absorbs: 3 new on guts +60% stats +23 SP (t38),
+  # 2 new on power +100% stats +10 SP (t67), 1 new +25..60% (t15).
+  yellow_gain_frac: 0.25
+  yellow_sp_per_rainbow: 6

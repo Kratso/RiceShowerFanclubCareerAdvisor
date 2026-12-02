@@ -29,7 +29,7 @@ def render(adv) -> str:
     for i, r in enumerate(adv.ranked, 1):
         bd = " ".join(f"{k}={v:+g}" for k, v in r.breakdown.items() if v)
         why = "; ".join(r.reasons)
-        lines.append(f"{i}. {r.command.id:<10} {r.score:7.1f}   {bd}")
+        lines.append(f"{i}. {r.label:<22} {r.score:7.1f}   {bd}")
         if why:
             lines.append(f"   {why}")
     return "\n".join(lines)
