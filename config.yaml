@@ -2,6 +2,9 @@
 # Units: scores are in "weighted stat points" (1 = one point of a stat you still need).
 
 build: medium          # which preset below to use
+# Game database (read-only) for card types and objective-race turns; env GM_MASTER_MDB wins.
+# Default: %USERPROFILE%/AppData/LocalLow/Cygames/Umamusume/master/master.mdb
+# master_mdb: 'D:/path/to/master.mdb'
 
 builds:
   # Target final stats per build. Marginal value falls once a stat passes its target.

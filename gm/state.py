@@ -60,6 +60,8 @@ class RunState:
     objective_race_next_turn: bool = False
     bursts_done: Optional[int] = None   # total Wisdoms absorbed; defaults to sum of levels
     sp_bonus_on_board: int = 0          # flat SP bonus currently given by the tree
+    wisdom_color: Optional[Color] = None  # colour of the formed Wisdom (node 15) when the packet says
+    absorbed_this_turn: bool = False    # a Wisdom was absorbed this turn (tree spent, no drops until next turn)
 
     @property
     def total_bursts(self) -> int:

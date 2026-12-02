@@ -1,0 +1,1832 @@
+{
+ "response_code": 1,
+ "data": {
+  "chara_info": {
+   "single_mode_chara_id": 3944,
+   "card_id": 101001,
+   "chara_grade": 5,
+   "speed": 338,
+   "stamina": 196,
+   "power": 322,
+   "wiz": 314,
+   "guts": 279,
+   "vital": 52,
+   "max_speed": 1509,
+   "max_stamina": 1416,
+   "max_power": 1516,
+   "max_wiz": 1300,
+   "max_guts": 1327,
+   "default_max_speed": 1200,
+   "default_max_stamina": 1200,
+   "default_max_power": 1200,
+   "default_max_wiz": 1200,
+   "default_max_guts": 1200,
+   "max_vital": 104,
+   "motivation": 5,
+   "fans": 25617,
+   "rarity": 4,
+   "race_program_id": 0,
+   "reserve_race_program_id": 0,
+   "race_running_style": 2,
+   "is_short_race": 0,
+   "proper_ground_turf": 7,
+   "proper_ground_dirt": 7,
+   "proper_running_style_nige": 5,
+   "proper_running_style_senko": 7,
+   "proper_running_style_sashi": 3,
+   "proper_running_style_oikomi": 1,
+   "proper_distance_short": 7,
+   "proper_distance_mile": 7,
+   "proper_distance_middle": 3,
+   "proper_distance_long": 1,
+   "talent_level": 5,
+   "skill_array": [
+    {
+     "skill_id": 100101,
+     "level": 2
+    },
+    {
+     "skill_id": 201322,
+     "level": 1
+    },
+    {
+     "skill_id": 202372,
+     "level": 1
+    }
+   ],
+   "disable_skill_id_array": [],
+   "skill_tips_array": [
+    {
+     "group_id": 20036,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20037,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20058,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20068,
+     "rarity": 1,
+     "level": 2
+    },
+    {
+     "group_id": 20068,
+     "rarity": 2,
+     "level": 1
+    },
+    {
+     "group_id": 20074,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20103,
+     "rarity": 1,
+     "level": 2
+    },
+    {
+     "group_id": 20105,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20105,
+     "rarity": 2,
+     "level": 1
+    },
+    {
+     "group_id": 20107,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20132,
+     "rarity": 1,
+     "level": 4
+    },
+    {
+     "group_id": 20159,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20170,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20209,
+     "rarity": 1,
+     "level": 1
+    },
+    {
+     "group_id": 20237,
+     "rarity": 1,
+     "level": 3
+    },
+    {
+     "group_id": 20237,
+     "rarity": 2,
+     "level": 3
+    },
+    {
+     "group_id": 20253,
+     "rarity": 1,
+     "level": 5
+    },
+    {
+     "group_id": 90051,
+     "rarity": 1,
+     "level": 2
+    },
+    {
+     "group_id": 91007,
+     "rarity": 1,
+     "level": 1
+    }
+   ],
+   "support_card_array": [
+    {
+     "position": 1,
+     "support_card_id": 30134,
+     "limit_break_count": 4,
+     "exp": 118185
+    },
+    {
+     "position": 2,
+     "support_card_id": 30010,
+     "limit_break_count": 4,
+     "exp": 118185
+    },
+    {
+     "position": 3,
+     "support_card_id": 30137,
+     "limit_break_count": 2,
+     "exp": 56935
+    },
+    {
+     "position": 4,
+     "support_card_id": 30101,
+     "limit_break_count": 4,
+     "exp": 118185
+    },
+    {
+     "position": 5,
+     "support_card_id": 30019,
+     "limit_break_count": 4,
+     "exp": 118185
+    },
+    {
+     "position": 6,
+     "support_card_id": 30130,
+     "limit_break_count": 4,
+     "exp": 118185
+    }
+   ],
+   "succession_trained_chara_id_1": 6229,
+   "succession_trained_chara_id_2": 3896,
+   "turn": 24,
+   "skill_point": 523,
+   "short_cut_state": 1,
+   "state": 0,
+   "playing_state": 13,
+   "scenario_id": 5,
+   "route_id": 4,
+   "start_time": "2026-12-02 15:11:33",
+   "evaluation_info_array": [
+    {
+     "target_id": 1,
+     "training_partner_id": 1,
+     "evaluation": 77,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 2,
+     "training_partner_id": 2,
+     "evaluation": 76,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 3,
+     "training_partner_id": 3,
+     "evaluation": 79,
+     "is_outing": 1,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": [
+      {
+       "chara_id": 9040,
+       "is_outing": 1,
+       "story_step": 1
+      },
+      {
+       "chara_id": 9041,
+       "is_outing": 1,
+       "story_step": 0
+      },
+      {
+       "chara_id": 9042,
+       "is_outing": 1,
+       "story_step": 1
+      }
+     ]
+    },
+    {
+     "target_id": 4,
+     "training_partner_id": 4,
+     "evaluation": 82,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 5,
+     "training_partner_id": 5,
+     "evaluation": 33,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 6,
+     "training_partner_id": 6,
+     "evaluation": 58,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 101,
+     "training_partner_id": 101,
+     "evaluation": 0,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 0,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 102,
+     "training_partner_id": 102,
+     "evaluation": 25,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 103,
+     "training_partner_id": 103,
+     "evaluation": 45,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 1,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 104,
+     "training_partner_id": 104,
+     "evaluation": 0,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 0,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 106,
+     "training_partner_id": 106,
+     "evaluation": 0,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 0,
+     "group_outing_info_array": []
+    },
+    {
+     "target_id": 108,
+     "training_partner_id": 108,
+     "evaluation": 0,
+     "is_outing": 0,
+     "story_step": 0,
+     "is_appear": 0,
+     "group_outing_info_array": []
+    }
+   ],
+   "training_level_info_array": [
+    {
+     "command_id": 101,
+     "level": 1
+    },
+    {
+     "command_id": 102,
+     "level": 1
+    },
+    {
+     "command_id": 103,
+     "level": 1
+    },
+    {
+     "command_id": 105,
+     "level": 2
+    },
+    {
+     "command_id": 106,
+     "level": 2
+    },
+    {
+     "command_id": 601,
+     "level": 5
+    },
+    {
+     "command_id": 602,
+     "level": 5
+    },
+    {
+     "command_id": 603,
+     "level": 5
+    },
+    {
+     "command_id": 604,
+     "level": 5
+    },
+    {
+     "command_id": 605,
+     "level": 5
+    }
+   ],
+   "nickname_id_array": [
+    2,
+    41,
+    92,
+    128,
+    130
+   ],
+   "chara_effect_id_array": [
+    102
+   ],
+   "route_race_id_array": [
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    990000
+   ],
+   "guest_outing_info_array": [],
+   "skill_upgrade_info_array": [
+    {
+     "condition_id": 10100101,
+     "total_count": 800,
+     "current_count": 322
+    },
+    {
+     "condition_id": 10100102,
+     "total_count": 2,
+     "current_count": 2
+    },
+    {
+     "condition_id": 10100103,
+     "total_count": 2,
+     "current_count": 0
+    },
+    {
+     "condition_id": 10100104,
+     "total_count": 3,
+     "current_count": 2
+    },
+    {
+     "condition_id": 10100105,
+     "total_count": 2,
+     "current_count": 0
+    }
+   ]
+  },
+  "venus_data_set": {
+   "command_info_array": [
+    {
+     "command_type": 1,
+     "command_id": 101,
+     "params_inc_dec_info_array": [
+      {
+       "target_type": 1,
+       "value": 2
+      },
+      {
+       "target_type": 30,
+       "value": 5
+      },
+      {
+       "target_type": 10,
+       "value": 2
+      }
+     ]
+    },
+    {
+     "command_type": 1,
+     "command_id": 105,
+     "params_inc_dec_info_array": [
+      {
+       "target_type": 2,
+       "value": 2
+      },
+      {
+       "target_type": 4,
+       "value": 9
+      },
+      {
+       "target_type": 30,
+       "value": 6
+      },
+      {
+       "target_type": 10,
+       "value": 3
+      }
+     ]
+    },
+    {
+     "command_type": 1,
+     "command_id": 102,
+     "params_inc_dec_info_array": [
+      {
+       "target_type": 3,
+       "value": 1
+      },
+      {
+       "target_type": 30,
+       "value": 5
+      },
+      {
+       "target_type": 10,
+       "value": 2
+      }
+     ]
+    },
+    {
+     "command_type": 1,
+     "command_id": 103,
+     "params_inc_dec_info_array": [
+      {
+       "target_type": 4,
+       "value": 10
+      },
+      {
+       "target_type": 30,
+       "value": 5
+      },
+      {
+       "target_type": 10,
+       "value": 2
+      }
+     ]
+    },
+    {
+     "command_type": 1,
+     "command_id": 106,
+     "params_inc_dec_info_array": [
+      {
+       "target_type": 5,
+       "value": 2
+      },
+      {
+       "target_type": 30,
+       "value": 6
+      }
+     ]
+    },
+    {
+     "command_type": 3,
+     "command_id": 301,
+     "params_inc_dec_info_array": []
+    },
+    {
+     "command_type": 3,
+     "command_id": 390,
+     "params_inc_dec_info_array": []
+    },
+    {
+     "command_type": 4,
+     "command_id": 401,
+     "params_inc_dec_info_array": []
+    },
+    {
+     "command_type": 7,
+     "command_id": 701,
+     "params_inc_dec_info_array": []
+    },
+    {
+     "command_type": 8,
+     "command_id": 801,
+     "params_inc_dec_info_array": []
+    }
+   ],
+   "race_start_info": {
+    "program_id": 2608,
+    "random_seed": 1844755428,
+    "season": 4,
+    "weather": 3,
+    "ground_condition": 4,
+    "race_horse_data": [
+     {
+      "frame_order": 3,
+      "single_mode_chara_id": 3944,
+      "trained_chara_id": 0,
+      "nickname_id": 0,
+      "chara_id": 1010,
+      "card_id": 101001,
+      "mob_id": 0,
+      "rarity": 4,
+      "talent_level": 5,
+      "skill_array": [
+       {
+        "skill_id": 100101,
+        "level": 2
+       },
+       {
+        "skill_id": 201322,
+        "level": 1
+       },
+       {
+        "skill_id": 202372,
+        "level": 1
+       }
+      ],
+      "stamina": 196,
+      "speed": 338,
+      "pow": 322,
+      "guts": 279,
+      "wiz": 314,
+      "running_style": 2,
+      "race_dress_id": 101001,
+      "chara_color_type": 0,
+      "npc_type": 11,
+      "final_grade": 7,
+      "popularity": 1,
+      "popularity_mark_rank_array": [
+       1,
+       1,
+       1
+      ],
+      "proper_distance_short": 7,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 3,
+      "proper_distance_long": 1,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 3,
+      "proper_running_style_oikomi": 1,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 7,
+      "motivation": 5,
+      "win_saddle_id_array": [
+       33,
+       132
+      ],
+      "race_result_array": [
+       {
+        "single_mode_chara_id": 3944,
+        "race_num": 1,
+        "turn": 12,
+        "program_id": 846,
+        "frame_order": 6,
+        "weather": 2,
+        "ground_condition": 1,
+        "running_style": 2,
+        "popularity": 1,
+        "result_rank": 1,
+        "result_time": 948913,
+        "bashin_diff": 51283,
+        "bashin_diff_from_top": 0,
+        "skill_activate_count": 1,
+        "start_dash_state": 2,
+        "motivation": 5,
+        "is_excitement": 0,
+        "is_running_alone": 0,
+        "last_straight_line_rank": 3,
+        "auto_continue_num": 0,
+        "state": 1
+       },
+       {
+        "single_mode_chara_id": 3944,
+        "race_num": 2,
+        "turn": 20,
+        "program_id": 633,
+        "frame_order": 3,
+        "weather": 2,
+        "ground_condition": 2,
+        "running_style": 2,
+        "popularity": 1,
+        "result_rank": 1,
+        "result_time": 914642,
+        "bashin_diff": 8253,
+        "bashin_diff_from_top": 0,
+        "skill_activate_count": 1,
+        "start_dash_state": 0,
+        "motivation": 5,
+        "is_excitement": 0,
+        "is_running_alone": 0,
+        "last_straight_line_rank": 2,
+        "auto_continue_num": 0,
+        "state": 1
+       },
+       {
+        "single_mode_chara_id": 3944,
+        "race_num": 3,
+        "turn": 23,
+        "program_id": 624,
+        "frame_order": 16,
+        "weather": 2,
+        "ground_condition": 1,
+        "running_style": 2,
+        "popularity": 1,
+        "result_rank": 1,
+        "result_time": 912688,
+        "bashin_diff": 28384,
+        "bashin_diff_from_top": 0,
+        "skill_activate_count": 2,
+        "start_dash_state": 1,
+        "motivation": 5,
+        "is_excitement": 0,
+        "is_running_alone": 0,
+        "last_straight_line_rank": 2,
+        "auto_continue_num": 0,
+        "state": 1
+       }
+      ],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 3,
+      "fan_count": 25617,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 5,
+      "single_mode_chara_id": 10110,
+      "trained_chara_id": 10110,
+      "nickname_id": 0,
+      "chara_id": 1011,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200611,
+        "level": 1
+       },
+       {
+        "skill_id": 200142,
+        "level": 1
+       },
+       {
+        "skill_id": 200342,
+        "level": 1
+       },
+       {
+        "skill_id": 100111,
+        "level": 1
+       }
+      ],
+      "stamina": 158,
+      "speed": 169,
+      "pow": 161,
+      "guts": 174,
+      "wiz": 169,
+      "running_style": 3,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 4,
+      "popularity_mark_rank_array": [
+       2,
+       5,
+       6
+      ],
+      "proper_distance_short": 1,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 7,
+      "proper_distance_long": 7,
+      "proper_running_style_nige": 2,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 7,
+      "proper_running_style_oikomi": 2,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 1,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 13,
+      "single_mode_chara_id": 10290,
+      "trained_chara_id": 10290,
+      "nickname_id": 0,
+      "chara_id": 1029,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 100291,
+        "level": 1
+       },
+       {
+        "skill_id": 202222,
+        "level": 1
+       },
+       {
+        "skill_id": 202172,
+        "level": 1
+       }
+      ],
+      "stamina": 156,
+      "speed": 170,
+      "pow": 141,
+      "guts": 163,
+      "wiz": 158,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 7,
+      "popularity_mark_rank_array": [
+       3,
+       8,
+       9
+      ],
+      "proper_distance_short": 4,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 7,
+      "proper_distance_long": 3,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 2,
+      "proper_running_style_oikomi": 1,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 6,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 17,
+      "single_mode_chara_id": 10400,
+      "trained_chara_id": 10400,
+      "nickname_id": 0,
+      "chara_id": 1040,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200052,
+        "level": 1
+       },
+       {
+        "skill_id": 200691,
+        "level": 1
+       },
+       {
+        "skill_id": 200592,
+        "level": 1
+       },
+       {
+        "skill_id": 100401,
+        "level": 1
+       }
+      ],
+      "stamina": 196,
+      "speed": 182,
+      "pow": 150,
+      "guts": 173,
+      "wiz": 117,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 3,
+      "popularity_mark_rank_array": [
+       6,
+       3,
+       4
+      ],
+      "proper_distance_short": 2,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 6,
+      "proper_distance_long": 6,
+      "proper_running_style_nige": 2,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 7,
+      "proper_running_style_oikomi": 2,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 4,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 4,
+      "single_mode_chara_id": 10510,
+      "trained_chara_id": 10510,
+      "nickname_id": 0,
+      "chara_id": 1051,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200372,
+        "level": 1
+       },
+       {
+        "skill_id": 200651,
+        "level": 1
+       },
+       {
+        "skill_id": 201002,
+        "level": 1
+       },
+       {
+        "skill_id": 200342,
+        "level": 1
+       }
+      ],
+      "stamina": 110,
+      "speed": 178,
+      "pow": 178,
+      "guts": 172,
+      "wiz": 142,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 8,
+      "popularity_mark_rank_array": [
+       7,
+       13,
+       5
+      ],
+      "proper_distance_short": 7,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 4,
+      "proper_distance_long": 1,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 1,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 7,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 12,
+      "single_mode_chara_id": 10590,
+      "trained_chara_id": 10590,
+      "nickname_id": 0,
+      "chara_id": 1059,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 100591,
+        "level": 1
+       },
+       {
+        "skill_id": 201441,
+        "level": 1
+       },
+       {
+        "skill_id": 200502,
+        "level": 1
+       },
+       {
+        "skill_id": 201142,
+        "level": 1
+       },
+       {
+        "skill_id": 200062,
+        "level": 1
+       }
+      ],
+      "stamina": 161,
+      "speed": 180,
+      "pow": 178,
+      "guts": 137,
+      "wiz": 170,
+      "running_style": 3,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 6,
+      "popularity_mark_rank_array": [
+       8,
+       6,
+       2
+      ],
+      "proper_distance_short": 3,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 7,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 6,
+      "proper_running_style_sashi": 7,
+      "proper_running_style_oikomi": 1,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 1,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 1,
+      "single_mode_chara_id": 10690,
+      "trained_chara_id": 10690,
+      "nickname_id": 0,
+      "chara_id": 1069,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 201532,
+        "level": 1
+       },
+       {
+        "skill_id": 200732,
+        "level": 1
+       },
+       {
+        "skill_id": 200581,
+        "level": 1
+       }
+      ],
+      "stamina": 175,
+      "speed": 165,
+      "pow": 147,
+      "guts": 170,
+      "wiz": 172,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 7,
+      "popularity": 5,
+      "popularity_mark_rank_array": [
+       5,
+       4,
+       7
+      ],
+      "proper_distance_short": 3,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 7,
+      "proper_distance_long": 3,
+      "proper_running_style_nige": 6,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 2,
+      "proper_running_style_oikomi": 1,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 1,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 14,
+      "single_mode_chara_id": 2002902,
+      "trained_chara_id": 2002902,
+      "nickname_id": 0,
+      "chara_id": 2002,
+      "card_id": null,
+      "mob_id": 0,
+      "rarity": 3,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200722,
+        "level": 1
+       },
+       {
+        "skill_id": 201362,
+        "level": 1
+       },
+       {
+        "skill_id": 210031,
+        "level": 1
+       },
+       {
+        "skill_id": 200371,
+        "level": 1
+       }
+      ],
+      "stamina": 217,
+      "speed": 218,
+      "pow": 211,
+      "guts": 205,
+      "wiz": 129,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 9,
+      "popularity": 2,
+      "popularity_mark_rank_array": [
+       4,
+       2,
+       3
+      ],
+      "proper_distance_short": 2,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 7,
+      "proper_distance_long": 5,
+      "proper_running_style_nige": 3,
+      "proper_running_style_senko": 7,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 6,
+      "proper_ground_turf": 7,
+      "proper_ground_dirt": 1,
+      "motivation": 4,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 10,
+      "single_mode_chara_id": 43,
+      "trained_chara_id": 43,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8042,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200332,
+        "level": 1
+       },
+       {
+        "skill_id": 200452,
+        "level": 1
+       }
+      ],
+      "stamina": 122,
+      "speed": 118,
+      "pow": 169,
+      "guts": 113,
+      "wiz": 71,
+      "running_style": 4,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 5,
+      "popularity": 16,
+      "popularity_mark_rank_array": [
+       17,
+       17,
+       11
+      ],
+      "proper_distance_short": 5,
+      "proper_distance_mile": 4,
+      "proper_distance_middle": 2,
+      "proper_distance_long": 1,
+      "proper_running_style_nige": 3,
+      "proper_running_style_senko": 4,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 6,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 1,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 9,
+      "single_mode_chara_id": 67,
+      "trained_chara_id": 67,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8066,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200012,
+        "level": 1
+       }
+      ],
+      "stamina": 169,
+      "speed": 150,
+      "pow": 167,
+      "guts": 175,
+      "wiz": 138,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 5,
+      "popularity": 9,
+      "popularity_mark_rank_array": [
+       10,
+       7,
+       10
+      ],
+      "proper_distance_short": 4,
+      "proper_distance_mile": 5,
+      "proper_distance_middle": 4,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 6,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 4,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 1,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 15,
+      "single_mode_chara_id": 75,
+      "trained_chara_id": 75,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8074,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200282,
+        "level": 1
+       }
+      ],
+      "stamina": 92,
+      "speed": 119,
+      "pow": 135,
+      "guts": 165,
+      "wiz": 149,
+      "running_style": 2,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 11,
+      "popularity_mark_rank_array": [
+       12,
+       14,
+       8
+      ],
+      "proper_distance_short": 6,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 6,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 5,
+      "proper_running_style_senko": 6,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 4,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 18,
+      "single_mode_chara_id": 91,
+      "trained_chara_id": 91,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8090,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 133,
+      "speed": 126,
+      "pow": 125,
+      "guts": 134,
+      "wiz": 169,
+      "running_style": 3,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 14,
+      "popularity_mark_rank_array": [
+       16,
+       11,
+       14
+      ],
+      "proper_distance_short": 4,
+      "proper_distance_mile": 5,
+      "proper_distance_middle": 4,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 4,
+      "proper_running_style_senko": 5,
+      "proper_running_style_sashi": 6,
+      "proper_running_style_oikomi": 5,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 2,
+      "single_mode_chara_id": 118,
+      "trained_chara_id": 118,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8117,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 145,
+      "speed": 163,
+      "pow": 130,
+      "guts": 156,
+      "wiz": 150,
+      "running_style": 4,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 10,
+      "popularity_mark_rank_array": [
+       11,
+       9,
+       13
+      ],
+      "proper_distance_short": 4,
+      "proper_distance_mile": 5,
+      "proper_distance_middle": 4,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 3,
+      "proper_running_style_senko": 4,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 6,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 7,
+      "single_mode_chara_id": 420,
+      "trained_chara_id": 420,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8419,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [
+       {
+        "skill_id": 200542,
+        "level": 1
+       }
+      ],
+      "stamina": 135,
+      "speed": 125,
+      "pow": 89,
+      "guts": 72,
+      "wiz": 120,
+      "running_style": 1,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 17,
+      "popularity_mark_rank_array": [
+       14,
+       15,
+       18
+      ],
+      "proper_distance_short": 6,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 6,
+      "proper_distance_long": 1,
+      "proper_running_style_nige": 6,
+      "proper_running_style_senko": 5,
+      "proper_running_style_sashi": 4,
+      "proper_running_style_oikomi": 3,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 6,
+      "single_mode_chara_id": 441,
+      "trained_chara_id": 441,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8440,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 135,
+      "speed": 176,
+      "pow": 164,
+      "guts": 95,
+      "wiz": 69,
+      "running_style": 3,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 3,
+      "popularity": 12,
+      "popularity_mark_rank_array": [
+       9,
+       16,
+       12
+      ],
+      "proper_distance_short": 6,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 6,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 4,
+      "proper_running_style_senko": 5,
+      "proper_running_style_sashi": 6,
+      "proper_running_style_oikomi": 5,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 11,
+      "single_mode_chara_id": 453,
+      "trained_chara_id": 453,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8452,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 165,
+      "speed": 138,
+      "pow": 107,
+      "guts": 123,
+      "wiz": 72,
+      "running_style": 3,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 15,
+      "popularity_mark_rank_array": [
+       13,
+       12,
+       17
+      ],
+      "proper_distance_short": 5,
+      "proper_distance_mile": 6,
+      "proper_distance_middle": 5,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 4,
+      "proper_running_style_senko": 5,
+      "proper_running_style_sashi": 6,
+      "proper_running_style_oikomi": 5,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 3,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 8,
+      "single_mode_chara_id": 457,
+      "trained_chara_id": 457,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8456,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 157,
+      "speed": 103,
+      "pow": 144,
+      "guts": 163,
+      "wiz": 93,
+      "running_style": 4,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 4,
+      "popularity": 13,
+      "popularity_mark_rank_array": [
+       15,
+       10,
+       15
+      ],
+      "proper_distance_short": 6,
+      "proper_distance_mile": 7,
+      "proper_distance_middle": 6,
+      "proper_distance_long": 2,
+      "proper_running_style_nige": 3,
+      "proper_running_style_senko": 4,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 6,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 1,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     },
+     {
+      "frame_order": 16,
+      "single_mode_chara_id": 505,
+      "trained_chara_id": 505,
+      "nickname_id": 0,
+      "chara_id": 1,
+      "card_id": 0,
+      "mob_id": 8504,
+      "rarity": 1,
+      "talent_level": 1,
+      "skill_array": [],
+      "stamina": 75,
+      "speed": 100,
+      "pow": 122,
+      "guts": 126,
+      "wiz": 110,
+      "running_style": 4,
+      "race_dress_id": 1,
+      "chara_color_type": 0,
+      "npc_type": 0,
+      "final_grade": 3,
+      "popularity": 18,
+      "popularity_mark_rank_array": [
+       18,
+       18,
+       16
+      ],
+      "proper_distance_short": 2,
+      "proper_distance_mile": 4,
+      "proper_distance_middle": 5,
+      "proper_distance_long": 4,
+      "proper_running_style_nige": 3,
+      "proper_running_style_senko": 4,
+      "proper_running_style_sashi": 5,
+      "proper_running_style_oikomi": 6,
+      "proper_ground_turf": 6,
+      "proper_ground_dirt": 1,
+      "motivation": 1,
+      "win_saddle_id_array": [],
+      "race_result_array": [],
+      "team_id": 0,
+      "team_member_id": 0,
+      "team_rank": 0,
+      "single_mode_win_count": 0,
+      "fan_count": 0,
+      "item_id_array": [],
+      "motivation_change_flag": 0,
+      "frame_order_change_flag": 0
+     }
+    ],
+    "continue_num": 0,
+    "is_force_running_style": 0
+   },
+   "race_scenario": null,
+   "evaluation_info_array": [
+    {
+     "target_id": 1,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 2,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 3,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 4,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 5,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 6,
+     "chara_id": 0,
+     "member_state": 0
+    },
+    {
+     "target_id": 101,
+     "chara_id": 9001,
+     "member_state": 1
+    },
+    {
+     "target_id": 102,
+     "chara_id": 9002,
+     "member_state": 1
+    },
+    {
+     "target_id": 103,
+     "chara_id": 9003,
+     "member_state": 1
+    },
+    {
+     "target_id": 104,
+     "chara_id": 9004,
+     "member_state": 1
+    },
+    {
+     "target_id": 106,
+     "chara_id": 9006,
+     "member_state": 1
+    },
+    {
+     "target_id": 108,
+     "chara_id": 9008,
+     "member_state": 1
+    }
+   ],
+   "spirit_info_array": [
+    {
+     "spirit_num": 1,
+     "spirit_id": 12,
+     "effect_group_id": 41
+    },
+    {
+     "spirit_num": 2,
+     "spirit_id": 12,
+     "effect_group_id": 41
+    },
+    {
+     "spirit_num": 3,
+     "spirit_id": 22,
+     "effect_group_id": 61
+    },
+    {
+     "spirit_num": 4,
+     "spirit_id": 22,
+     "effect_group_id": 61
+    },
+    {
+     "spirit_num": 9,
+     "spirit_id": 12,
+     "effect_group_id": 42
+    },
+    {
+     "spirit_num": 10,
+     "spirit_id": 22,
+     "effect_group_id": 62
+    },
+    {
+     "spirit_num": 13,
+     "spirit_id": 12,
+     "effect_group_id": 45
+    }
+   ],
+   "venus_spirit_active_effect_info_array": [],
+   "venus_chara_info_array": [
+    {
+     "chara_id": 9040,
+     "venus_level": 1
+    },
+    {
+     "chara_id": 9041,
+     "venus_level": 1
+    },
+    {
+     "chara_id": 9042,
+     "venus_level": 1
+    }
+   ],
+   "venus_chara_command_info_array": [
+    {
+     "command_type": 1,
+     "command_id": 101,
+     "spirit_id": 1,
+     "is_boost": 0
+    },
+    {
+     "command_type": 1,
+     "command_id": 102,
+     "spirit_id": 10,
+     "is_boost": 0
+    },
+    {
+     "command_type": 1,
+     "command_id": 103,
+     "spirit_id": 20,
+     "is_boost": 0
+    },
+    {
+     "command_type": 1,
+     "command_id": 105,
+     "spirit_id": 10,
+     "is_boost": 0
+    },
+    {
+     "command_type": 1,
+     "command_id": 106,
+     "spirit_id": 20,
+     "is_boost": 0
+    },
+    {
+     "command_type": 3,
+     "command_id": 0,
+     "spirit_id": 5,
+     "is_boost": 0
+    },
+    {
+     "command_type": 4,
+     "command_id": 401,
+     "spirit_id": 22,
+     "is_boost": 1
+    },
+    {
+     "command_type": 7,
+     "command_id": 701,
+     "spirit_id": 14,
+     "is_boost": 0
+    }
+   ],
+   "venus_race_condition": {
+    "program_id": 2608,
+    "weather": 3,
+    "ground_condition": 4
+   },
+   "venus_race_history_array": [],
+   "race_reward_info": null,
+   "live_item_id": 0
+  }
+ }
+}

@@ -1,75 +1,239 @@
-"""Packet (decoded msgpack dict) -> RunState.
+"""Packet (decoded msgpack dict) -> RunState, for the Steam Global client.
 
-STATUS: skeleton. The generic career keys below follow what UmaLauncher reads
-on JP/Global, but every name is marked VERIFY until checked against your own
-captures with `python tools/dump_keys.py`. The GM-specific block is unknown
-until Phase 0 finds it; `find_gm_block` locates candidates for you.
+Field locations are documented, with the evidence, in docs/packet_schema.md.
+In short:
+
+* generic career state: `data.chara_info`, `data.home_info.command_info_array`
+* Grand Masters: `data.venus_data_set`
+  - `venus_chara_info_array`          goddess Insight Levels (9040 Red, 9041 Blue, 9042 Yellow)
+  - `spirit_info_array`               the tree: nodes 1-8 fragments, 9-14 crystals, 15 Wisdom
+  - `venus_chara_command_info_array`  fragment icon per action (`is_boost` = x2)
+  - `command_info_array`              the scenario's extra gains; the real gain is home + this
+  - `venus_spirit_active_effect_info_array`  a Wisdom absorbed this turn (begin_turn == turn)
+
+Responses without `chara_info`, and Grand Masters responses without
+`home_info` (race replays, event choice previews, the race-continue screens),
+are not decision points and return None.
 """
 from __future__ import annotations
 
 from typing import Any
 
-from .state import Command, RunState, SupportOnFacility
+from .master import GODDESS_COLOR, Master, get_master
+from .mechanics import Color, Crystal, Fragment, FragType
+from .state import Command, FragmentIcon, RunState, SupportOnFacility
 
-# VERIFY: command_id -> facility. Scenario-specific ids differ from URA's 101..106.
+# Training command_id -> facility. 60x are the summer-camp versions (603/604/605 checked
+# against the gains in the captures; 601/602 follow the same order).
 COMMAND_IDS: dict[int, str] = {
     101: "speed", 105: "stamina", 102: "power", 103: "guts", 106: "wit",
+    601: "speed", 602: "stamina", 603: "power", 604: "guts", 605: "wit",
 }
 
-# VERIFY: params_inc_dec_info_array.target_type -> stat
+# params_inc_dec_info_array.target_type -> stat
 TARGET_TYPE: dict[int, str] = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit", 30: "sp", 10: "energy"}
+
+# home_info command_type -> (id, kind). Training is type 1; ids per command_id below.
+#   3: outing (301 normal, 304 summer outing, 390 goddess outing via the Progenitors card)
+#   4: race (401 opens the race list), 7: rest (701), 8: infirmary (801)
+OUTING_IDS = {301: "outing", 304: "outing", 390: "outing:goddess"}
+# Nominal energy of non-training actions (the packet gives no preview for them).
+NOMINAL_ENERGY = {"rest": 50, "outing": 10, "outing:goddess": 10, "summer_outing": 40, "infirmary": 0, "race": -15}
+
+# venus_chara_command_info_array key for each non-training kind: every outing shares (3, 0).
+ICON_KEY = {"outing": (3, 0), "race": (4, 401), "rest": (7, 701)}
+
+FRIENDSHIP_BOND = 80
+NPC_PARTNER_MIN = 100   # training_partner_id >= 101 are scenario NPCs (Tazuna, Akikawa, Etsuko, ...)
 
 GM_KEY_HINTS = ("venus", "spirit", "goddess", "grand", "gm_", "wisdom", "fragment")
 
 
 def find_gm_block(data: dict) -> dict[str, Any]:
-    """Return top-level entries whose key looks scenario-specific."""
+    """Return top-level entries whose key looks scenario-specific (exploration helper)."""
     return {k: v for k, v in data.items() if any(h in k.lower() for h in GM_KEY_HINTS) or k.endswith("_data_set")}
 
 
-def parse_response(resp: dict) -> RunState | None:
-    data = resp.get("data", resp)
-    chara = data.get("chara_info")                          # VERIFY
-    if not chara:
+_default_master: Master | None = None
+
+
+def default_master() -> Master:
+    """master.mdb from env / config.yaml / the default path, read once; formulas if missing."""
+    global _default_master
+    if _default_master is None:
+        cfg = None
+        try:
+            from .io import load_config
+            cfg = load_config()
+        except Exception:       # noqa: BLE001 – no/invalid config: env var or default path
+            pass
+        _default_master = get_master(config=cfg)
+    return _default_master
+
+
+def _params(arr) -> tuple[dict[str, int], int, int]:
+    gains: dict[str, int] = {}
+    sp = energy = 0
+    for p in arr or ():
+        t = TARGET_TYPE.get(p.get("target_type"))
+        v = p.get("value", 0)
+        if t == "sp":
+            sp += v
+        elif t == "energy":
+            energy += v
+        elif t:
+            gains[t] = gains.get(t, 0) + v
+    return gains, sp, energy
+
+
+def _parse_tree(venus: dict, master: Master) -> tuple[list[Fragment], list[Crystal], Color | None]:
+    nodes = {n.get("spirit_num"): n for n in venus.get("spirit_info_array") or ()}
+    tree: list[Fragment] = []
+    for num in range(1, 9):
+        n = nodes.get(num)
+        if n is None:
+            break                                   # fragments fill 1..8 in order
+        ct = master.spirit(n.get("spirit_id", 0))
+        if ct is None:
+            break
+        tree.append(Fragment(*ct))
+    crystals: list[Crystal] = []
+    for num in range(9, 15):
+        n = nodes.get(num)
+        if n is None:
+            break
+        ct = master.spirit(n.get("spirit_id", 0))
+        eff = master.effect(n.get("effect_group_id", 0))
+        if ct is None:
+            break
+        bonus = eff[1] if eff else 2
+        crystals.append(Crystal(ct[0], ct[1], bonus))
+    wisdom = nodes.get(15)
+    return tree, crystals, (GODDESS_COLOR.get(wisdom.get("spirit_id"), None) if wisdom else None)
+
+
+def _icons(venus: dict, master: Master) -> dict[tuple[int, int], FragmentIcon]:
+    out = {}
+    for c in venus.get("venus_chara_command_info_array") or ():
+        ct = master.spirit(c.get("spirit_id", 0))
+        if ct is None:
+            continue
+        out[(c.get("command_type"), c.get("command_id"))] = FragmentIcon(ct[0], ct[1], 2 if c.get("is_boost") else 1)
+    return out
+
+
+def _supports(c: dict, bonds: dict[int, int], cards: dict[int, int], fac: str, master: Master) -> list[SupportOnFacility]:
+    hints = set(c.get("tips_event_partner_array") or ())
+    out = []
+    for pid in c.get("training_partner_array") or ():
+        if pid > NPC_PARTNER_MIN:
+            continue            # NPCs (reporter, director...): no bond/rainbow value; see packet_schema.md
+        card_id = cards.get(pid, pid)
+        info = master.card(card_id)
+        card_type = info.card_type if info else ""
+        bond = bonds.get(pid, 0)
+        is_friend = bool(info and info.is_friend)
+        out.append(SupportOnFacility(
+            card_id=card_id, bond=bond, is_friend=is_friend,
+            is_friendship=bool(info) and not is_friend and bond >= FRIENDSHIP_BOND and card_type == fac,
+            has_hint=pid in hints, card_type=card_type,
+            is_ancestors=bool(info and info.is_ancestors),
+        ))
+    return out
+
+
+def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
+    data = resp.get("data", resp) if isinstance(resp, dict) else None
+    if not isinstance(data, dict):
         return None
+    chara = data.get("chara_info")
+    if not isinstance(chara, dict) or not chara:
+        return None
+    home = data.get("home_info")
+    if not isinstance(home, dict):
+        if "venus_data_set" in data or chara.get("scenario_id") == 5:
+            return None         # GM race-continue / result screens: not a decision point
+        home = {}               # other scenarios: keep the generic fields
+    master = master or default_master()
+    turn = chara.get("turn", 0)
     stats = {
         "speed": chara.get("speed", 0), "stamina": chara.get("stamina", 0),
         "power": chara.get("power", 0), "guts": chara.get("guts", 0), "wit": chara.get("wiz", 0),
     }
     state = RunState(
-        turn=chara.get("turn", 0),
-        stats=stats,
-        energy=chara.get("vital", 0),
-        max_energy=chara.get("max_vital", 100),
-        mood=chara.get("motivation", 3),
-        skill_pts=chara.get("skill_point", 0),
-        fans=chara.get("fans", 0),
-        scenario_id=chara.get("scenario_id"),
+        turn=turn, stats=stats,
+        energy=chara.get("vital", 0), max_energy=chara.get("max_vital", 100),
+        mood=chara.get("motivation", 3), skill_pts=chara.get("skill_point", 0),
+        fans=chara.get("fans", 0), scenario_id=chara.get("scenario_id"),
     )
-    bonds = {e.get("training_partner_id"): e.get("evaluation", 0)      # VERIFY
-             for e in chara.get("evaluation_info_array", [])}
-    home = data.get("home_info", {})
-    for c in home.get("command_info_array", []):                     # VERIFY
-        fac = COMMAND_IDS.get(c.get("command_id"))
-        if not fac:
-            continue
-        gains, sp, energy = {}, 0, 0
-        for p in c.get("params_inc_dec_info_array", []):
-            t = TARGET_TYPE.get(p.get("target_type"))
-            if t == "sp":
-                sp += p.get("value", 0)
-            elif t == "energy":
-                energy += p.get("value", 0)
-            elif t:
-                gains[t] = gains.get(t, 0) + p.get("value", 0)
-        hints = set(c.get("tips_event_partner_array", []))
-        supports = [SupportOnFacility(card_id=pid, bond=bonds.get(pid, 0), has_hint=pid in hints)
-                    for pid in c.get("training_partner_array", [])]
-        state.commands.append(Command(
-            id=fac, kind="train", gains=gains, sp=sp, energy=energy,
-            fail_rate=c.get("failure_rate", 0) / 100, supports=supports,
-            enabled=bool(c.get("is_enable", 1)),
-        ))
-    # TODO(Phase 0): fill tree, crystals, goddess levels, wisdom_ready, per-command
-    # fragment icons and friendship flags from the GM block found by find_gm_block().
+
+    venus = data.get("venus_data_set") or {}
+    icons: dict[tuple[int, int], FragmentIcon] = {}
+    extra: dict[int, tuple[dict[str, int], int, int]] = {}
+    if venus:
+        levels = {GODDESS_COLOR[v["chara_id"]]: v.get("venus_level", 0)
+                  for v in venus.get("venus_chara_info_array") or () if v.get("chara_id") in GODDESS_COLOR}
+        state.goddess_levels = {c: levels.get(c, 0) for c in Color}
+        state.bursts_done = sum(state.goddess_levels.values())
+        tree, crystals, wisdom = _parse_tree(venus, master)
+        absorbed = any(e.get("begin_turn") == turn for e in venus.get("venus_spirit_active_effect_info_array") or ())
+        if absorbed:
+            # The packet still lists the spent tree until the turn ends; nothing more drops this turn.
+            tree, crystals, wisdom = [], [], None
+        state.absorbed_this_turn = absorbed
+        state.tree, state.crystals = tree, crystals
+        state.wisdom_ready, state.wisdom_color = wisdom is not None, wisdom
+        state.sp_bonus_on_board = sum(1 for f in tree if f.type == FragType.SP) + \
+            sum(c.bonus for c in crystals if c.type == FragType.SP)
+        icons = _icons(venus, master)
+        for c in venus.get("command_info_array") or ():
+            extra[c.get("command_id")] = _params(c.get("params_inc_dec_info_array"))
+
+    bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
+    cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
+    objectives = master.objective_turns(chara.get("route_race_id_array"))
+    state.objective_race_next_turn = (turn + 1) in objectives
+
+    cmds = home.get("command_info_array") or ()
+    trains_enabled = any(c.get("is_enable") for c in cmds if c.get("command_type") == 1)
+    for c in cmds:
+        ctype, cid = c.get("command_type"), c.get("command_id")
+        enabled = bool(c.get("is_enable", 1))
+        gains, sp, energy = _params(c.get("params_inc_dec_info_array"))
+        if ctype == 1 and cid in COMMAND_IDS:
+            fac = COMMAND_IDS[cid]
+            eg, esp, een = extra.get(cid, ({}, 0, 0))
+            for s, v in eg.items():
+                gains[s] = gains.get(s, 0) + v
+            state.commands.append(Command(
+                id=fac, kind="train", gains=gains, sp=sp + esp, energy=energy + een,
+                fail_rate=c.get("failure_rate", 0) / 100,
+                supports=_supports(c, bonds, cards, fac, master),
+                fragment=icons.get((1, cid)), enabled=enabled,
+            ))
+        elif ctype == 3:
+            oid = OUTING_IDS.get(cid, "outing")
+            nominal = NOMINAL_ENERGY["summer_outing" if cid == 304 else oid]
+            state.commands.append(Command(
+                id=oid, kind="outing", energy=nominal, fragment=icons.get(ICON_KEY["outing"]), enabled=enabled,
+                note="summer outing (rest + mood)" if cid == 304 else ("goddess outing" if cid == 390 else ""),
+            ))
+        elif ctype == 4:
+            objective = turn in objectives or (enabled and not trains_enabled)
+            note = ""
+            if turn in objectives:
+                note = f"objective race (program {objectives[turn]})"
+            elif turn in master.sprace_turns:
+                note = "Grand Masters year-end race"
+            state.commands.append(Command(
+                id="race", kind="race", energy=0 if objective else NOMINAL_ENERGY["race"], fragment=icons.get(ICON_KEY["race"]),
+                enabled=enabled, objective=objective, note=note,
+            ))
+        elif ctype == 7:
+            state.commands.append(Command(
+                id="rest", kind="rest", energy=NOMINAL_ENERGY["rest"], fragment=icons.get(ICON_KEY["rest"]),
+                enabled=enabled,
+            ))
+        elif ctype == 8:
+            state.commands.append(Command(id="infirmary", kind="infirmary", enabled=enabled))
     return state
