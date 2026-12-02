@@ -59,7 +59,7 @@ are full states and parse normally.
 |---|---|---|
 | 1 | 101 speed, 105 stamina, 102 power, 103 guts, 106 wit | `kind="train"` |
 | 1 | **601 speed, 602 stamina, 603 power, 604 guts, 605 wit** (summer camp; checked on the gains) | `kind="train"` |
-| 3 | 301 outing, 390 goddess outing (Progenitors card), 304 summer outing (replaces rest in summer) | `kind="outing"`, ids `outing` / `outing:goddess` |
+| 3 | 301 outing, 390 goddess outing (Progenitors card), 304 summer outing (replaces rest in summer) | `kind="outing"`, ids `outing` / `outing:goddess` 390 is listed (and enabled) from turn 1 but only usable once the Progenitors card's `chara_info.evaluation_info_array` entry (the one whose `group_outing_info_array` holds 9040-9042) has `is_outing: 1`, turns 13-20 in the recorded runs; the parser drops it before that |
 | 4 | 401 race (opens the race list) | `kind="race"`, id `race` |
 | 7 | 701 rest (disabled in summer) | `kind="rest"` |
 | 8 | 801 infirmary (enabled only with a bad condition) | `kind="infirmary"` |

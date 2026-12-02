@@ -1,21 +1,54 @@
 # gm-advisor configuration. Everything here is meant to be tuned.
 # Units: scores are in "weighted stat points" (1 = one point of a stat you still need).
 
-build: medium          # which preset below to use
+build: medium          # fallback preset: used only when no override / character default / aptitude suggestion applies
 # Game database (read-only) for card types and objective-race turns; env GM_MASTER_MDB wins.
 # Default: %USERPROFILE%/AppData/LocalLow/Cygames/Umamusume/master/master.mdb
 # master_mdb: 'D:/path/to/master.mdb'
 
 builds:
-  # Target final stats per build. Marginal value falls once a stat passes its target.
-  sprint: {speed: 1300, stamina: 600,  power: 1100, guts: 600, wit: 1000}
-  mile:   {speed: 1300, stamina: 800,  power: 1100, guts: 600, wit: 1000}
-  medium: {speed: 1250, stamina: 950,  power: 1050, guts: 600, wit: 950}
-  long:   {speed: 1200, stamina: 1150, power: 1000, guts: 650, wit: 900}
+  # Target final stats per build (Milestone 4: the starting point of each run's targets; the
+  # panel's editor overrides any of them per run or per character). Marginal value tapers
+  # smoothly through the target (`targets.taper`). Targets above the run's real cap
+  # (chara_info.max_*) are clamped to it.
+  # sp: SP on hand for the turn-78 skill shopping. Both recorded Taiki Shuttle runs had
+  # ~2200 on turn 77 after spending ~600 mid-run; SP spent before then isn't counted.
+  sprint: {speed: 1300, stamina: 600,  power: 1100, guts: 600, wit: 1000, sp: 2000}
+  mile:   {speed: 1300, stamina: 800,  power: 1100, guts: 600, wit: 1000, sp: 2000}
+  medium: {speed: 1250, stamina: 950,  power: 1050, guts: 600, wit: 950,  sp: 2000}
+  long:   {speed: 1200, stamina: 1150, power: 1000, guts: 650, wit: 900,  sp: 2000}
+
+# Milestone 4: per-run targets, projection and pace (gm/targets.py, docs/targets_report.md).
+# Target order: this run's override > character default > aptitude suggestion > `build`.
+targets:
+  suggest: true                # suggest a build from the distance aptitudes (false: skip to `build`)
+  build_for_distance: {short: sprint, mile: mile, middle: medium, long: long}
+  distance_tie_order: [mile, middle, short, long]   # aptitude tie with no objective-race data
+  store: runs/targets.json     # overrides saved by the panel (git-ignored)
+  pace_curve: data/pace_curve.json   # tools/build_pace_curve.py; missing = flat fallback curve
+  # Marginal value of a stat point vs its target: full weight below start x target, a smooth
+  # (smoothstep) fall to `floor` at end x target, `floor` past that, and 0 at the cap (linear
+  # over the last `cap_fade` points). Replaces v1's step (full -> 0.25 past the target).
+  # Tuned on tools/compare.py (docs/targets_report.md): a steeper 0.85/1.08/0.05 cost 3
+  # top-1 picks; the recorded runs kept training Guts well past 600 on rainbow boards.
+  taper: {start: 0.9, end: 1.15, floor: 0.1, cap_fade: 40}
+  # Stat points past 1200 count half in races, so they are worth half here (0 = off).
+  half_value_above: 1200
+  half_value_mult: 0.5
+  # "Fully Charged": Power past ~1300 is worth little whatever the target.
+  power_soft_cap: 1300
+  power_over_mult: 0.2
+  # Projected shortfall: a stat projected to end `behind_full` x target short of its target
+  # gets (1 + behind_boost) x its weight; smaller shortfalls get a proportional share.
+  # 0.3 / 0.15 cost 4 top-1 picks: the projection is rough before mid-run.
+  behind_boost: 0.15
+  behind_full: 0.3
+  projection_ramp: 30          # turns until the projection trusts the run's own rate fully (leave-one-out: 12 -> 30 halves the error before turn 24)
+  pace_tolerance: 0.05         # ahead / behind band around the reference curve, x target
+  sp_floor: 0.8                # SP never drops below this share of weights.skill_pts past the SP budget
 
 weights:
   stat: {speed: 1.0, stamina: 1.0, power: 1.0, guts: 0.8, wit: 0.9}
-  over_target: 0.25      # multiplier once a stat is past its target
   skill_pts: 0.5         # per SP
   hint: 15               # per support hint on the facility
   bond_per_card: 6       # per card below orange bond, decays to 0 by bond_decay_turn
@@ -80,6 +113,18 @@ nominal_energy:
 nominal_gains:
   "outing:goddess": {stats: 15, sp: 10}
 
+# Finish all five Progenitors goddess outings by the end of the run. An open outing is worth
+# must_value x (outings left / usable turns left) ^ ramp_power, and the full value once every
+# usable turn (no summer camp, year-end or objective race) is needed. Power 1 cost 7 top-1
+# picks on the recorded runs (outing over strong trainings on t13, t55; the player still
+# finished all five by t47-t69); power 3 costs 1 and only bites near the end: 2 left with
+# 4 usable turns = +19, with 3 = +44, with 2 = must go (+150).
+goddess_outings:
+  total: 5
+  finish_by: 77
+  must_value: 150
+  ramp_power: 3
+
 races:
   objective: 30                # forced anyway; only matters next to an absorb choice
   fans_per_race: 6000
@@ -118,7 +163,10 @@ absorb:
   yellow_min_new_rainbows: 3   # 2 = neutral, 3+ = good (ideally not Speed/Wit)
   blue_min_cards: 3            # 20 SP/head, 25 for Wit cards
   red_energy_below: 45
-  red_hold_max: 3              # max turns to hold a ready Red for its anchor; farther = energy pop
+  red_hold_max: 3              # max turns to hold a ready Red for its anchor; farther = energy pop ...
+  # ... unless a fresh tree started next turn can't be full by anchor-1 even with doubles
+  # (2 x (anchor - turn - 1) < 8): then hold up to this many turns (run 3, t68 -> 72).
+  red_hold_far_max: 6
   max_wait_turns: 2
   red_energy: 50
   red_race_bonus: 70           # +35% scenario race rewards on 48 / 72 / 78 (~40-50 stats + SP)

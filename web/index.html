@@ -53,6 +53,57 @@ body { padding: 12px 16px 24px; }
 .pill.hold { color: var(--dim); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
 
+/* targets strip (Milestone 4) */
+#targets { margin-top: 10px; padding: 10px 14px 12px; }
+.thead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
+.thead .build { font-weight: 700; font-size: 16px; text-transform: uppercase; letter-spacing: .04em; }
+.thead .why { color: var(--dim); font-size: 13px; }
+.apt { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.apt .chip b { font-weight: 700; }
+.apt .chip.g-S b, .apt .chip.g-A b { color: var(--good); } .apt .chip.g-B b, .apt .chip.g-C b { color: var(--warn); }
+.apt .chip.g-D b, .apt .chip.g-E b, .apt .chip.g-F b, .apt .chip.g-G b { color: var(--faint); }
+.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px;
+  font: inherit; font-size: 13px; cursor: pointer; }
+.btn:hover { border-color: var(--dim); } .btn.primary { background: #23406e; border-color: var(--blue); }
+.thead .btn { margin-left: auto; }
+.tgrid { display: grid; grid-template-columns: repeat(6, minmax(130px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+@media (max-width: 900px) { .tgrid { grid-template-columns: repeat(3, 1fr); } }
+.tcell .top { display: flex; align-items: baseline; gap: 8px; }
+.tcell .name { font-size: 12px; font-weight: 700; color: var(--dim); letter-spacing: .06em; }
+.tcell .cur { font-size: 22px; font-weight: 650; }
+.tcell .pm { margin-left: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.pm.ahead { color: var(--good); } .pm.behind { color: var(--warn); } .pm.onpace { color: var(--dim); }
+.tbar { position: relative; height: 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; margin: 5px 0 4px; }
+.tbar .proj { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 6px; background: color-mix(in srgb, var(--blue) 28%, transparent); }
+.tbar .fill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 6px; background: var(--blue); }
+.tbar .fill.over { background: var(--good); }
+.tbar .tgt { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.tbar .ref { position: absolute; top: -2px; bottom: -2px; width: 1px; background: var(--warn); }
+.tcell .sub { font-size: 12px; color: var(--dim); line-height: 1.35; }
+.tcell .sub b { color: var(--text); font-weight: 600; }
+.gap.neg { color: var(--warn); } .gap.pos { color: var(--good); }
+#editor { display: none; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+#editor.show { display: block; }
+#editor .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+#editor label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+#editor input[type=number], #editor select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
+  padding: 5px 7px; font: 15px var(--mono); width: 92px; }
+#editor select { font-family: inherit; width: auto; }
+#editor input:focus, #editor select:focus { outline: 2px solid var(--blue); outline-offset: 0; }
+#editor .check { flex-direction: row; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); }
+#editmsg { font-size: 13px; color: var(--dim); margin-top: 8px; min-height: 18px; }
+#editmsg.err { color: var(--bad); } #editmsg.ok { color: var(--good); }
+
+/* suggested click */
+#pick { margin-top: 10px; padding: 14px 18px; border-left: 6px solid var(--good); display: grid;
+  grid-template-columns: auto 1fr auto; gap: 6px 18px; align-items: center; }
+#pick .tag { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+#pick .what { font-size: 28px; font-weight: 700; }
+#pick .what .pill { font-size: 14px; vertical-align: middle; }
+#pick .gains { display: flex; flex-wrap: wrap; gap: 4px; }
+#pick .why { grid-column: 1 / -1; color: var(--dim); font-size: 14px; }
+#pick .alt { font-size: 13px; color: var(--dim); text-align: right; white-space: nowrap; }
+
 /* absorb */
 #absorb { display: none; margin-top: 10px; padding: 14px 18px; border-radius: 10px; font-size: 19px; font-weight: 600;
   border: 2px solid; background: var(--panel); align-items: center; gap: 14px; }
@@ -149,9 +200,25 @@ tr.r1 .score { color: var(--gold); }
     <div id="goddess"></div>
   </div>
 
-  <div id="pace" class="card"></div>
+  <div id="pick" class="card"></div>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
   <div id="ancestors"></div>
+
+  <div id="pace" class="card"></div>
+  <div id="targets" class="card">
+    <div id="thead" class="thead"></div>
+    <div id="tgrid" class="tgrid"></div>
+    <div id="editor">
+      <div class="row" id="editrow"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn primary" id="tsave">Save targets</button>
+        <button class="btn" id="tsugg">Use suggestion</button>
+        <button class="btn" id="treset" title="Delete this run's override (falls back to the character default / suggestion)">Clear override</button>
+        <label class="check"><input type="checkbox" id="tchar"> <span id="tcharlbl">also as default for this character</span></label>
+      </div>
+      <div id="editmsg"></div>
+    </div>
+  </div>
 
   <div id="main">
     <div class="card">
@@ -183,7 +250,7 @@ const COLOR = {blue:"var(--blue)", red:"var(--red)", yellow:"var(--yellow)"};
 const BD = {   // breakdown term -> colour (order = stacking order)
   stats:"#5aa9e6", skill_pts:"#9b7bea", hints:"#e58fd6", bond:"#3ecf8e", fragments:"#f4c430",
   ancestors:"#ff9f43", race:"#7fd1c7", fans:"#5fb3a8", facility:"#b0b8c8", energy:"#8bd450", fail_risk:"#ff5c5c",
-  wisdom:"#c9a227", active:"#f07ad0", wait:"#7a8cff", hold_cost:"#c0504d"};
+  outings:"#e0a060", wisdom:"#c9a227", active:"#f07ad0", wait:"#7a8cff", hold_cost:"#c0504d"};
 const MOODS = {1:"😫",2:"🙁",3:"😐",4:"🙂",5:"😄"};
 const sign = v => (v > 0 ? "+" : "") + v;
 
@@ -209,6 +276,10 @@ function renderTop(d) {
       <div class="pips">${pips}</div>
       <div class="nx st-${g.status || ""}">${esc(nx)}</div></div>`;
   }).join("");
+  const o = d.goddess_outings;
+  if (o) $("goddess").innerHTML += `<div class="god" style="border-left-color:#e0a060" title="Progenitors goddess outings">
+      <div class="lv">${o.done}<small> / ${o.total}</small></div>
+      <div class="nx">${o.done >= o.total ? "outings done" : !o.open ? "outings locked" : "outings · next " + esc(o.pick || "")}</div></div>`;
 }
 
 function renderPace(d) {
@@ -218,7 +289,7 @@ function renderPace(d) {
               p.min_doubles == null ? "–" : `<b class="${p.min_doubles > 0 ? "st-due" : ""}">${p.min_doubles}</b>`;
   $("pace").innerHTML = [
     t.color ? `<div class="kv"><span class="label">Target</span><b><span class="dot bg-${t.color}"></span><span class="c-${t.color}">${t.color.toUpperCase()}</span></b><span style="color:var(--dim);font-size:13px">${esc(t.reason)}</span></div>` : "",
-    `<div class="kv"><span class="label">Deadline</span><b>${p.deadline ? "T" + p.deadline : "none"}</b><span style="color:var(--dim);font-size:13px">${esc(p.deadline_reason)}</span>${p.red_tree ? ' <span class="pill red">RED ANCHOR TREE</span>' : ""}</div>`,
+    `<div class="kv"><span class="label">Deadline</span><b>${p.deadline ? `full by T${p.full_by} · pop T${p.deadline}` : "none"}</b><span style="color:var(--dim);font-size:13px">${esc(p.deadline_reason)}</span>${p.red_tree ? ' <span class="pill red">RED ANCHOR TREE</span>' : ""}</div>`,
     `<div class="kv"><span class="label">Slack</span><b class="num ${slackCls}">${p.slack ?? "–"}</b></div>`,
     `<div class="kv"><span class="label">Doubles needed</span>${dbl}</div>`,
     `<div class="kv"><span class="label">Pace</span><span style="font-size:13px">${esc(p.bursts_vs_target)}</span></div>`,
@@ -281,6 +352,27 @@ function renderTree(d) {
   $("plan").innerHTML = (d.plan_status || []).slice(0, 4).map(s => `<li class="${/OVERDUE/.test(s) ? "st-overdue" : ""}">plan · ${esc(s)}</li>`).join("");
 }
 
+function actLabel(a) {
+  return (a.absorb ? `<span class="pill ${a.absorb}">absorb ${a.absorb}</span> ` : a.hold ? '<span class="pill hold">hold</span> ' : "")
+    + esc(a.id.replace(/^race:/, "race ")) + (a.objective ? ' <span class="pill red">objective</span>' : "");
+}
+
+function renderPick(d) {
+  const el = $("pick"), [a, b] = d.actions;
+  if (!a) { el.innerHTML = `<div class="tag">Suggested</div><div class="what">–</div><div class="alt">no action available</div>`; return; }
+  const chips = Object.entries(a.gains).map(([s, v]) => `<span class="chip">${TYPE[s] || s} ${sign(v)}</span>`);
+  if (a.sp) chips.push(`<span class="chip">SP ${sign(a.sp)}</span>`);
+  if (a.energy) chips.push(`<span class="chip ${a.energy < 0 ? "neg" : "pos"}">⚡${sign(a.energy)}</span>`);
+  if (a.fragment) chips.push(`<span class="chip">${a.fragment.color} shard${a.fragment.x2 ? " x2" : ""}</span>`);
+  if (a.fail_rate >= .05) chips.push(`<span class="chip neg">${Math.round(a.fail_rate * 100)}% fail</span>`);
+  const alt = b ? `next: ${b.label || b.id} (−${(a.score - b.score).toFixed(0)})` : "";
+  el.innerHTML = `<div class="tag">Suggested</div>
+    <div class="what">${actLabel(a)}</div>
+    <div class="alt">${esc(alt)}</div>
+    <div class="gains" style="grid-column:2/-1">${chips.join("")}</div>
+    <div class="why">${esc(a.reasons.join(" · ") || a.note || a.kind)}</div>`;
+}
+
 function renderActions(d) {
   const acts = d.actions;
   let maxPos = 1, maxNeg = 0;
@@ -313,7 +405,7 @@ function renderActions(d) {
     const r = a.rank, cls = r <= 3 ? `top r${r}` : "";
     return `<tr class="${cls}">
       <td class="rank">${r}</td>
-      <td class="act">${a.absorb ? `<span class="pill ${a.absorb}">absorb ${a.absorb}</span> ` : a.hold ? '<span class="pill hold">hold</span> ' : ""}${esc(a.id.replace(/^race:/, "race "))}${a.objective ? ' <span class="pill red">objective</span>' : ""}<small>${esc(a.note || a.kind)}</small></td>
+      <td class="act">${actLabel(a)}<small>${esc(a.note || a.kind)}</small></td>
       <td class="score num">${a.score.toFixed(1)}</td>
       <td class="bd"><div class="bdbar">${segs}<div class="zero" style="left:${zero}%"></div></div></td>
       <td><div class="gains">${gains.join("")}</div></td>
@@ -325,10 +417,119 @@ function renderActions(d) {
   $("disabled").textContent = d.disabled && d.disabled.length ? "Unavailable: " + d.disabled.join(", ") : "";
 }
 
+// ---------------------------------------------------------------- targets (Milestone 4)
+const STATS = ["speed", "stamina", "power", "guts", "wit"];
+const PACE = {ahead: ["▲ ahead", "ahead"], behind: ["▼ behind", "behind"], "on pace": ["● on pace", "onpace"]};
+const SOURCE = {override: "override (this run)", character: "character default", suggestion: "suggested", config: "config default"};
+let lastTargets = null, editorDirty = false;
+
+function renderTargets(d) {
+  const T = d.targets;
+  $("targets").hidden = !T;
+  if (!T) return;
+  lastTargets = {T, stats: d.stats};
+  const apt = Object.entries(T.aptitudes || {}).map(([k, g]) => `<span class="chip g-${g}">${esc(k)} <b>${g}</b></span>`).join("");
+  $("thead").innerHTML = `<span class="label">Targets</span><span class="build">${esc(T.build)}</span>
+    <span class="pill">${esc(SOURCE[T.source] || T.source)}</span><span class="why">${esc(T.reason)}</span>
+    ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}<span class="apt">${apt}</span>
+    <button class="btn" id="tedit">${$("editor").classList.contains("show") ? "Close editor" : "Edit targets"}</button>`;
+  $("tedit").onclick = toggleEditor;
+  const cells = d.stats.map(st => {
+    const max = Math.max(st.cap, st.target || 0, st.projected || 0, 1);
+    const pct = v => Math.max(0, Math.min(100, 100 * v / max)) + "%";
+    const [plab, pcls] = PACE[st.pace] || ["", "onpace"];
+    const gap = st.gap == null ? "" : `<span class="gap ${st.gap < 0 ? "neg" : "pos"}">${sign(st.gap)}</span>`;
+    const clamp = (T.clamped || []).includes(st.stat) ? ' title="target clamped to the cap"' : "";
+    return `<div class="tcell">
+      <div class="top"><span class="name">${TYPE[st.stat]}</span><span class="cur num">${st.value}</span>
+        <span class="pm ${pcls}" title="vs reference ${st.ref_now} for this turn">${plab}</span></div>
+      <div class="tbar"><div class="proj" style="width:${pct(st.projected ?? st.value)}"></div>
+        <div class="fill ${st.value >= st.target ? "over" : ""}" style="width:${pct(st.value)}"></div>
+        ${st.ref_now != null ? `<div class="ref" style="left:${pct(st.ref_now)}" title="reference now ${st.ref_now}"></div>` : ""}
+        <div class="tgt" style="left:${pct(st.target)}"${clamp}></div></div>
+      <div class="sub num">→ <b>${st.projected ?? "–"}</b> proj ${gap} · tgt <b>${st.target}</b>${clamp ? "*" : ""} · cap ${st.cap}</div>
+      <div class="sub">weight ×${(st.weight ?? 0).toFixed(2)}</div></div>`;
+  });
+  const sp = T.sp, spmax = Math.max(sp.target, sp.projected, sp.value, 1);
+  cells.push(`<div class="tcell">
+    <div class="top"><span class="name">SP</span><span class="cur num">${sp.value}</span>
+      <span class="pm ${sp.projected >= sp.target ? "ahead" : "behind"}">${sp.projected >= sp.target ? "▲ on budget" : "▼ short"}</span></div>
+    <div class="tbar"><div class="proj" style="width:${100 * sp.projected / spmax}%"></div>
+      <div class="fill" style="width:${100 * sp.value / spmax}%"></div><div class="tgt" style="left:${100 * sp.target / spmax}%"></div></div>
+    <div class="sub num">→ <b>${sp.projected}</b> proj · budget <b>${sp.target}</b></div>
+    <div class="sub">SP value ×${sp.weight_mult.toFixed(2)}</div></div>`);
+  $("tgrid").innerHTML = cells.join("");
+  if (!editorDirty) fillEditor(currentValues());
+}
+
+function currentValues() {
+  const {T, stats} = lastTargets;
+  const v = {build: T.build, sp: T.sp.target};
+  for (const st of stats) v[st.stat] = st.target;
+  return v;
+}
+
+function fillEditor(v) {
+  const {T, stats} = lastTargets;
+  const caps = Object.fromEntries(stats.map(s => [s.stat, s.cap]));
+  const opts = Object.keys(T.presets).map(b => `<option value="${esc(b)}"${b === v.build ? " selected" : ""}>${esc(b)}${T.suggestion && T.suggestion.build === b ? " (suggested)" : ""}</option>`).join("");
+  $("editrow").innerHTML = `<label>Build preset<select id="e-build">${opts}</select></label>` +
+    STATS.map(s => `<label>${TYPE[s]} <input type="number" id="e-${s}" min="0" max="${caps[s]}" step="10" value="${v[s]}" title="cap ${caps[s]}"></label>`).join("") +
+    `<label>SP budget <input type="number" id="e-sp" min="0" step="50" value="${v.sp}"></label>`;
+  $("e-build").onchange = () => {
+    const p = T.presets[$("e-build").value]; editorDirty = true;
+    for (const s of STATS) $("e-" + s).value = Math.min(p[s], caps[s]);
+    if (p.sp != null) $("e-sp").value = p.sp;
+  };
+  for (const el of $("editrow").querySelectorAll("input")) el.oninput = () => { editorDirty = true; };
+  $("tcharlbl").textContent = T.chara_name ? `also as default for ${T.chara_name}` : "also as default for this character";
+  $("tchar").disabled = !T.chara_id;
+  $("tsugg").disabled = !T.suggestion;
+}
+
+function toggleEditor() {
+  const ed = $("editor"), show = !ed.classList.contains("show");
+  ed.classList.toggle("show", show);
+  $("tedit").textContent = show ? "Close editor" : "Edit targets";
+  if (show) { editorDirty = false; fillEditor(currentValues()); $("editmsg").textContent = ""; }
+}
+
+async function postTargets(body, okText) {
+  const msg = $("editmsg");
+  msg.className = ""; msg.textContent = "saving…";
+  try {
+    const r = await fetch("/api/targets", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || r.statusText);
+    editorDirty = false;
+    msg.className = "ok"; msg.textContent = okText + " — ranking updated";
+  } catch (e) { msg.className = "err"; msg.textContent = "not saved: " + e.message; }
+}
+
+function editorBody() {
+  const b = {build: $("e-build").value, stats: {}, sp: Number($("e-sp").value)};
+  for (const s of STATS) b.stats[s] = Number($("e-" + s).value);
+  return b;
+}
+
+$("tsave").onclick = async () => {
+  const b = editorBody();
+  await postTargets({...b, scope: "run"}, "saved for this run");
+  if ($("tchar").checked) await postTargets({...b, scope: "character"}, "saved for this run and as the character default");
+};
+$("tsugg").onclick = () => {
+  const S = lastTargets && lastTargets.T.suggestion;
+  if (!S) return;
+  fillEditor({build: S.build, sp: S.sp ?? lastTargets.T.sp.target, ...S.stats});
+  editorDirty = true;
+  $("editmsg").className = ""; $("editmsg").textContent = `filled from the suggestion (${S.reason}); Save to apply`;
+};
+$("treset").onclick = () => postTargets({scope: "run", reset: true}, "override cleared");
+
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = false;
-  renderTop(d); renderPace(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  renderTop(d); renderPace(d); renderTargets(d); renderPick(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }

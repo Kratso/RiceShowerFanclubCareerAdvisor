@@ -117,6 +117,30 @@ class GoldenFixtures(unittest.TestCase):
         summer = {c.id for c in parse("t39_summer_camp").commands if c.enabled}
         self.assertNotIn("rest", summer)
 
+    def test_goddess_outing_needs_unlock(self):
+        data = load("t17_x2_outing_rest")
+        unlocked = {c.id for c in parse_response(data, no_master()).commands}
+        self.assertIn("outing:goddess", unlocked)
+        for e in data["data"]["chara_info"]["evaluation_info_array"]:      # before the unlock
+            e["is_outing"] = 0
+            for g in e.get("group_outing_info_array") or ():
+                g["is_outing"] = 0
+        locked = [c.id for c in parse_response(data, no_master()).commands if c.kind == "outing"]
+        self.assertEqual(locked, ["outing"])
+
+    def test_goddess_outing_progress(self):
+        data = load("t17_x2_outing_rest")
+        s = parse_response(data, no_master())
+        self.assertEqual((s.goddess_outings_done, s.goddess_outing_pick), (1, Color.RED))  # Yellow done, Red next
+        for e in data["data"]["chara_info"]["evaluation_info_array"]:          # all five done
+            if e.get("group_outing_info_array"):
+                e["story_step"] = 2
+                for g in e["group_outing_info_array"]:
+                    g["story_step"] = 1
+        s = parse_response(data, no_master())
+        self.assertEqual(s.goddess_outings_done, 5)
+        self.assertEqual([c.id for c in s.commands if c.kind == "outing"], ["outing"])
+
     def test_supports_without_master(self):
         s = parse("t16_event_pending")
         partners = [(c.id, [x.card_id for x in c.supports]) for c in s.commands if c.kind == "train"]
@@ -157,6 +181,13 @@ class WithMasterMdb(unittest.TestCase):
         self.assertFalse(parse("t19_mid_tree", self.m).objective_race_next_turn)
         race = next(c for c in parse("t25_objective_race", self.m).commands if c.kind == "race")
         self.assertIn("program 178", race.note)
+
+    def test_fan_goal_is_not_an_objective_race(self):
+        # Inari One's route: turn 24 is "3000 fans by this turn" (condition_type 3), not a race.
+        inari = [705, 706, 707, 708, 709, 710, 711, 712, 713, 990000]
+        turns = self.m.objective_turns(inari)
+        self.assertNotIn(24, turns)
+        self.assertEqual(sorted(turns), [12, 37, 48, 56, 60, 67, 68, 72, 78])
 
 
 class Formulas(unittest.TestCase):

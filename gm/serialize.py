@@ -4,12 +4,13 @@ from __future__ import annotations
 from . import calendar as cal
 from .evaluate import Advice, Recommendation
 from .mechanics import (
-    GODDESS_NAME, STAT_CAPS, TREE_SIZE, Color, Crystal, Fragment,
+    GODDESS_NAME, TREE_SIZE, Color, Crystal, Fragment,
     colour_decides_slot, crystal_bonus, tree_flat_bonus,
 )
 from .pacing import pressure
 from .plan import load_plan
-from .state import STATS, Command, RunState
+from .state import APTITUDE_KEYS, APTITUDE_LETTERS, STATS, Command, RunState
+from .targets import StatModel, builds_of, preset, run_key
 
 MOOD_LABELS = {1: "awful", 2: "bad", 3: "normal", 4: "good", 5: "great"}
 COLORS = [Color.BLUE, Color.RED, Color.YELLOW]
@@ -116,18 +117,47 @@ def action_dict(rank: int, r: Recommendation) -> dict:
     }
 
 
+def targets_dict(state: RunState, m: StatModel, cfg: dict) -> dict:
+    """Targets strip + editor data: per-stat value / target / cap / projection / pace."""
+    t = m.targets
+    builds = builds_of(cfg)
+    return {
+        "build": t.build,
+        "source": t.source,                    # override | character | suggestion | config
+        "reason": t.reason,
+        "sp": {"value": m.sp_value, "target": t.sp, "projected": m.sp_projected, "weight_mult": m.sp_mult},
+        "clamped": list(t.clamped),
+        "suggestion": None if not t.suggestion else {
+            "build": t.suggestion.build, "distance": t.suggestion.distance, "reason": t.suggestion.reason,
+            "stats": {s: min(builds[t.suggestion.build].get(s, 0), state.cap(s)) for s in STATS},
+            "sp": builds[t.suggestion.build].get("sp")},
+        "presets": {name: {k: v for k, v in b.items() if k in STATS or k == "sp"} for name, b in builds.items()},
+        "aptitudes": {k: APTITUDE_LETTERS.get(state.aptitudes[k], "?") for k in APTITUDE_KEYS if state.aptitudes.get(k)},
+        "run_key": run_key(state),
+        "chara_id": state.chara_id,
+        "chara_name": state.chara_name,
+        "curve": m.curve_source,
+    }
+
+
 def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> dict:
     """Everything the panel shows, as plain JSON types. `cfg` adds stat targets and plan levels."""
     p = advice.pace
-    targets = cfg["builds"][cfg["build"]] if cfg else {}
+    m = advice.stats
+    targets = m.targets.stats if m else (preset(cfg, cfg.get("build"))[1] if cfg else {})
+    lines = m.lines if m else {}
     out = {
         "turn": state.turn,
         "turn_label": advice.turn_label,
         "year": cal.year(state.turn),
         "summer": cal.is_summer(state.turn),
         "last_turn": cal.LAST_TURN,
-        "stats": [{"stat": s, "value": state.stats.get(s, 0), "target": targets.get(s),
-                   "cap": STAT_CAPS[s]} for s in STATS],
+        "stats": [{"stat": s, "value": state.stats.get(s, 0), "target": targets.get(s), "cap": state.cap(s),
+                   **({"projected": lines[s].projected, "gain_left": lines[s].gain_left, "ref_now": lines[s].ref_now,
+                       "pace": lines[s].pace, "gap": lines[s].projected - lines[s].target,
+                       "weight": round(m.weight(s), 3)} if s in lines else {})}
+                  for s in STATS],
+        "targets": targets_dict(state, m, cfg) if (m and cfg) else None,
         "energy": state.energy,
         "max_energy": state.max_energy,
         "mood": state.mood,
@@ -137,6 +167,9 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "bursts_done": state.total_bursts,
         "goddess": goddess_dict(state, cfg) if cfg else
                    [{"color": c.value, "name": GODDESS_NAME[c], "level": state.goddess_levels.get(c, 0)} for c in COLORS],
+        "goddess_outings": None if state.goddess_outings_done is None else {
+            "done": state.goddess_outings_done, "total": 5, "open": state.goddess_outing_open,
+            "pick": state.goddess_outing_pick.value if state.goddess_outing_pick else None},
         "plan_status": list(advice.plan_status),
         "tree": tree_dict(state, advice.wisdom_probs),
         "wisdom_probs": {c.value: round(advice.wisdom_probs.get(c, 0.0), 4) for c in COLORS},
@@ -145,6 +178,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "pace": {
             "deadline": p.deadline,
             "deadline_label": cal.label(p.deadline) if p.deadline else None,
+            "full_by": p.deadline - 1 if p.deadline else None,   # the tree must be full by the end of this turn
             "deadline_reason": p.deadline_reason,
             "red_tree": p.red_tree,
             "slack": p.slack,

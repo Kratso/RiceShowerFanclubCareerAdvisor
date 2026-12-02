@@ -4,9 +4,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .mechanics import Color, Crystal, Fragment, FragType
+from .mechanics import STAT_CAPS, Color, Crystal, Fragment, FragType
 
 STATS = ("speed", "stamina", "power", "guts", "wit")
+# Aptitude keys (packet `proper_*`), 1 = G ... 8 = S.
+DISTANCES = ("short", "mile", "middle", "long")
+STYLES = ("nige", "senko", "sashi", "oikomi")
+GROUNDS = ("turf", "dirt")
+APTITUDE_KEYS = DISTANCES + STYLES + GROUNDS
+APTITUDE_LETTERS = {1: "G", 2: "F", 3: "E", 4: "D", 5: "C", 6: "B", 7: "A", 8: "S"}
 
 
 @dataclass
@@ -63,6 +69,32 @@ class RunState:
     sp_bonus_on_board: int = 0          # flat SP bonus currently given by the tree
     wisdom_color: Optional[Color] = None  # colour of the formed Wisdom (node 15) when the packet says
     absorbed_this_turn: bool = False    # a Wisdom was absorbed this turn (tree spent, no drops until next turn)
+    goddess_outings_done: Optional[int] = None   # Progenitors goddess outings done (of 5); None = unknown
+    goddess_outing_pick: Optional[Color] = None  # goddess to pick on the next one (each once, then Darley/Red x2)
+    goddess_outing_open: bool = True             # the goddess outing is unlocked (parser drops it when not)
+    # Milestone 4: per-run targets.
+    stat_caps: dict[str, int] = field(default_factory=dict)   # chara_info.max_*; empty = mechanics.STAT_CAPS
+    aptitudes: dict[str, int] = field(default_factory=dict)   # APTITUDE_KEYS -> 1 (G) .. 8 (S)
+    card_id: int = 0                    # trainee card (chara_info.card_id); chara id = card_id // 100
+    chara_name: str = ""                # from master.mdb when available
+    run_id: str = ""                    # chara_info.single_mode_chara_id (one per career); "" = hand-made state
+    start_time: str = ""                # chara_info.start_time
+    objective_distances: list[int] = field(default_factory=list)  # metres of the route's objective races
+    objective_turns: list[int] = field(default_factory=list)      # turns of the route's objective races (master.mdb)
+    stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
+
+    @property
+    def chara_id(self) -> int:
+        return self.card_id // 100 if self.card_id else 0
+
+    @property
+    def debut_turn(self) -> int | None:
+        """The first objective race is the Make Debut; None = unknown (calendar default)."""
+        return min(self.objective_turns) if self.objective_turns else None
+
+    def cap(self, stat: str) -> int:
+        """The packet's stat cap when known, else the scenario default."""
+        return int(self.stat_caps.get(stat) or STAT_CAPS[stat])
 
     @property
     def total_bursts(self) -> int:

@@ -43,6 +43,10 @@ def state_from_dict(d: dict) -> RunState:
         objective_race_next_turn=d.get("objective_race_next_turn", False),
         bursts_done=d.get("bursts_done"), sp_bonus_on_board=d.get("sp_bonus_on_board", 0),
         wisdom_color=Color(d["wisdom_color"]) if d.get("wisdom_color") else None,
+        stat_caps=dict(d.get("stat_caps", {})), aptitudes=dict(d.get("aptitudes", {})),
+        card_id=d.get("card_id", 0), chara_name=d.get("chara_name", ""), run_id=str(d.get("run_id", "")),
+        start_time=d.get("start_time", ""), objective_distances=list(d.get("objective_distances", [])),
+        objective_turns=list(d.get("objective_turns", [])),
     )
 
 

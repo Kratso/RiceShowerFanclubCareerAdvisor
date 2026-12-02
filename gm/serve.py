@@ -34,6 +34,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--source", choices=["json", "dump", "carrotblender", "relay"], default="json")
     ap.add_argument("path", nargs="?", help="state JSON file/folder (json) or dump folder (dump)")
     ap.add_argument("--config", help="config.yaml (re-read on every new state)")
+    ap.add_argument("--targets", help="target overrides JSON (default: config targets.store, runs/targets.json)")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--forward", help="relay: forward every packet to this URL (UmaLauncher)")
@@ -49,7 +50,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"{e}. Run: pip install -r requirements.txt")
 
     source = build_source(a)
-    app = create_app(source, a.config)
+    app = create_app(source, a.config, a.targets)
     print(f"gm-advisor panel: http://{a.host}:{a.port}   source: {source.describe()}")
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 

@@ -6,6 +6,10 @@ Messages on `/ws` (server -> client), all JSON:
 A new client first gets the latest advice (if any) and the latest status.
 `config.yaml` is re-read on every new state, so tuning shows up on the next turn
 (or the next save of the state file).
+
+`POST /api/targets` (Milestone 4) saves a target override for the current run (or a
+default for its character, `"scope": "character"`), or clears it (`"reset": true`), then
+re-scores the latest state and pushes the new advice to every page.
 """
 from __future__ import annotations
 
@@ -14,22 +18,28 @@ import contextlib
 import time
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
 from gm.serialize import advice_to_dict
+from gm.state import STATS, RunState
+from gm.targets import TargetStore, default_store, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
 
 
 class Hub:
-    def __init__(self, source: StateSource, config_path: str | Path | None):
+    def __init__(self, source: StateSource, config_path: str | Path | None,
+                 store_path: str | Path | None = None):
         self.source = source
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
+        self.store_path = Path(store_path) if store_path else None
         self.cfg: dict | None = None
+        self.last_state: RunState | None = None
+        self.last_origin = ""
         self.latest: dict | None = None        # last "advice" message
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
@@ -54,8 +64,9 @@ class Hub:
             self.status = self._status("error" if ev.kind == "error" else "skip", ev.message, ev.origin)
             return [self.status]
         warn = self._load_cfg()
+        self.last_state, self.last_origin = ev.state, ev.origin
         try:
-            data = advice_to_dict(ev.state, advise(ev.state, self.cfg), self.cfg)
+            data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
         except Exception as e:      # noqa: BLE001 – a bad hand-made state must not kill the server
             self.status = self._status("error", f"advise failed: {type(e).__name__}: {e}", ev.origin)
             return [self.status]
@@ -65,6 +76,65 @@ class Hub:
                                 "seq": self.count, "config": str(self.config_path), "warning": warn}}
         self.status = self._status("warn" if warn else "ok", warn or f"turn {ev.state.turn} from {ev.origin}", ev.origin)
         return [self.latest, self.status]
+
+    def store(self) -> TargetStore:
+        return TargetStore(self.store_path) if self.store_path else default_store(self.cfg or {})
+
+    def rescore(self) -> list[dict]:
+        """Re-run the advisor on the latest state (after a target edit)."""
+        if self.last_state is None:
+            return []
+        return self.handle(SourceEvent("state", self.last_origin or "targets", state=self.last_state))
+
+    def save_targets(self, body: dict) -> tuple[int, dict]:
+        """Validate and store a target edit. Returns (HTTP status, response body)."""
+        if self.last_state is None:
+            return 409, {"ok": False, "error": "no run state yet"}
+        if self.cfg is None:
+            self._load_cfg()
+        state, store = self.last_state, self.store()
+        scope = body.get("scope", "run")
+        if scope not in ("run", "character"):
+            return 400, {"ok": False, "error": "scope must be 'run' or 'character'"}
+        if scope == "character" and not state.chara_id:
+            return 400, {"ok": False, "error": "this state has no character id"}
+        if body.get("reset"):
+            entry = None
+        else:
+            build = body.get("build")
+            if build is not None and build not in (self.cfg.get("builds") or {}):
+                return 400, {"ok": False, "error": f"unknown build {build!r}"}
+            entry = {"build": build} if build else {}
+            stats = body.get("stats") or {}
+            if not isinstance(stats, dict):
+                return 400, {"ok": False, "error": "stats must be an object"}
+            clean = {}
+            for k, v in stats.items():
+                if k not in STATS:
+                    return 400, {"ok": False, "error": f"unknown stat {k!r}"}
+                try:
+                    clean[k] = int(v)
+                except (TypeError, ValueError):
+                    return 400, {"ok": False, "error": f"{k} must be a number"}
+                if not 0 <= clean[k] <= 2000:
+                    return 400, {"ok": False, "error": f"{k} out of range 0..2000"}
+            if clean:
+                entry["stats"] = clean
+            if body.get("sp") is not None:
+                try:
+                    entry["sp"] = max(0, min(int(body["sp"]), 9999))
+                except (TypeError, ValueError):
+                    return 400, {"ok": False, "error": "sp must be a number"}
+            entry["saved_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            if state.start_time:
+                entry["start_time"] = state.start_time
+            if state.chara_name:
+                entry["chara_name"] = state.chara_name
+        if scope == "run":
+            store.set_run(run_key(state), entry)
+        else:
+            store.set_character(state.chara_id, entry)
+        return 200, {"ok": True, "scope": scope, "run_key": run_key(state), "entry": entry}
 
     async def broadcast(self, msgs: list[dict]) -> None:
         for ws in list(self.clients):
@@ -91,8 +161,10 @@ class Hub:
         return ([self.latest] if self.latest else []) + [self.status]
 
 
-def create_app(source: StateSource, config_path: str | Path | None = None) -> FastAPI:
-    hub = Hub(source, config_path)
+def create_app(source: StateSource, config_path: str | Path | None = None,
+               store_path: str | Path | None = None) -> FastAPI:
+    """`store_path`: target overrides JSON (default: config `targets.store`, runs/targets.json)."""
+    hub = Hub(source, config_path, store_path)
     hub._load_cfg()   # fail fast on a broken config at startup
 
     @contextlib.asynccontextmanager
@@ -118,6 +190,16 @@ def create_app(source: StateSource, config_path: str | Path | None = None) -> Fa
     @app.get("/api/latest")
     async def latest():
         return JSONResponse({"advice": hub.latest, "status": hub.status})
+
+    @app.post("/api/targets")
+    async def post_targets(body: dict = Body(...)):
+        code, resp = hub.save_targets(body)
+        if code == 200:
+            await hub.broadcast(hub.rescore())
+            data = (hub.latest or {}).get("data") or {}
+            resp["targets"] = data.get("targets")
+            resp["stats"] = data.get("stats")
+        return JSONResponse(resp, status_code=code)
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

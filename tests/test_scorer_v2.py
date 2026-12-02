@@ -191,7 +191,9 @@ class Bugs(Base):
 
     def test_red_held_only_within_red_hold_max(self):
         self.assertTrue(advise(self.ready(R, turn=45, energy=80), self.cfg).ranked[0].hold)
-        far = advise(self.ready(R, turn=44, energy=80), self.cfg)
+        # Milestone 4 fix: t44 is 4 turns from 48 but a fresh tree from 45 can't be full by 47,
+        # so it is held now (red_hold_far_max). At t42 a fresh tree (43-47) can fill: no hold.
+        far = advise(self.ready(R, turn=42, energy=80), self.cfg)
         self.assertEqual(next(r for r in far.ranked if r.hold).breakdown["wait"], 0)
 
     def test_unreachable_anchor_is_skipped_by_pacing(self):
@@ -354,3 +356,23 @@ class Harness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GoddessOutingChain(unittest.TestCase):
+    """Finish the five Progenitors outings by the end of the run."""
+
+    def value(self, turn, done):
+        from gm.evaluate import outing_chain_value
+        from gm.io import load_config
+        from gm.state import Command, RunState
+        st = RunState(turn=turn, stats={}, energy=50)
+        st.goddess_outings_done = done
+        cmd = Command(id="outing:goddess", kind="outing")
+        return outing_chain_value(cmd, st, load_config())[0]
+
+    def test_rises_as_turns_run_out(self):
+        early, late = self.value(20, 2), self.value(70, 2)
+        self.assertLess(early, 20)
+        self.assertGreater(late, early * 3)
+        self.assertEqual(self.value(76, 3), 150)          # 2 usable turns (76, 77), 2 left: must go
+        self.assertEqual(self.value(50, 5), 0)            # chain finished

@@ -19,9 +19,10 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import calendar as cal
 from .master import GODDESS_COLOR, Master, get_master
 from .mechanics import Color, Crystal, Fragment, FragType
-from .state import Command, FragmentIcon, RunState, SupportOnFacility
+from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
 
 # Training command_id -> facility. 60x are the summer-camp versions (603/604/605 checked
 # against the gains in the captures; 601/602 follow the same order).
@@ -37,6 +38,43 @@ TARGET_TYPE: dict[int, str] = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 
 #   3: outing (301 normal, 304 summer outing, 390 goddess outing via the Progenitors card)
 #   4: race (401 opens the race list), 7: rest (701), 8: infirmary (801)
 OUTING_IDS = {301: "outing", 304: "outing", 390: "outing:goddess"}
+GODDESS_IDS = (9040, 9041, 9042)
+
+
+GODDESS_OUTINGS = 5        # one per goddess (any order), then two more with Darley Arabian (card story_step 1, 2)
+
+
+def goddess_outings(chara: dict) -> tuple[int, Color | None] | None:
+    """(outings done, goddess to pick next) from the Progenitors card's evaluation entry.
+
+    Recorded runs: each goddess's story_step goes 0 -> 1 on her first outing, then the card's
+    own story_step goes 1 and 2 on two more outings (both picked Darley Arabian). None = no
+    Progenitors card in the packet."""
+    for e in chara.get("evaluation_info_array") or ():
+        group = [g for g in e.get("group_outing_info_array") or () if g.get("chara_id") in GODDESS_IDS]
+        if group:
+            done = sum(min(g.get("story_step", 0) or 0, 1) for g in group) + (e.get("story_step", 0) or 0)
+            pending = [GODDESS_COLOR[g["chara_id"]] for g in group if not g.get("story_step")]
+            if done >= GODDESS_OUTINGS:
+                return GODDESS_OUTINGS, None
+            return done, (pending[0] if pending else Color.RED)
+    return None
+
+
+def goddess_outing_unlocked(chara: dict) -> bool | None:
+    """The goddess outing (command 390) is listed from turn 1, but the game only offers it
+    once the Progenitors card's outing is unlocked: its evaluation_info_array entry (the one
+    with the goddesses in group_outing_info_array) gets is_outing = 1, around turns 13-20 in
+    the recorded runs. Before that the outing button is a regular outing.
+    None = the packet has no evaluation info at all (leave the command as listed)."""
+    evs = chara.get("evaluation_info_array")
+    if not evs:
+        return None
+    for e in evs:
+        group = e.get("group_outing_info_array") or ()
+        if any(g.get("chara_id") in GODDESS_IDS for g in group):
+            return bool(e.get("is_outing")) or any(g.get("is_outing") for g in group)
+    return False
 # Nominal energy of non-training actions (the packet gives no preview for them). The scorer
 # overrides these from config.yaml `nominal_energy`; values checked on the capture in
 # docs/scorer_v2_report.md (rest +50, summer outing +40, race -15, objective race 0,
@@ -48,6 +86,12 @@ ICON_KEY = {"outing": (3, 0), "race": (4, 401), "rest": (7, 701)}
 
 FRIENDSHIP_BOND = 80
 NPC_PARTNER_MIN = 100   # training_partner_id >= 101 are scenario NPCs (Tazuna, Akikawa, Etsuko, ...)
+
+# chara_info.max_<x> -> stat (the trainee's real caps; they rise a little during a GM run)
+CAP_KEYS = {"speed": "max_speed", "stamina": "max_stamina", "power": "max_power", "guts": "max_guts", "wit": "max_wiz"}
+# chara_info.proper_<group>_<key> -> aptitude key, 1 = G .. 8 = S
+APTITUDE_FIELDS = {k: f"proper_{grp}_{k}" for grp, keys in
+                   (("distance", DISTANCES), ("running_style", STYLES), ("ground", GROUNDS)) for k in keys}
 
 GM_KEY_HINTS = ("venus", "spirit", "goddess", "grand", "gm_", "wisdom", "fragment")
 
@@ -169,6 +213,13 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
         mood=chara.get("motivation", 3), skill_pts=chara.get("skill_point", 0),
         fans=chara.get("fans", 0), scenario_id=chara.get("scenario_id"),
     )
+    state.stat_caps = {s: int(chara[k]) for s, k in CAP_KEYS.items() if chara.get(k)}
+    state.aptitudes = {a: int(chara[k]) for a, k in APTITUDE_FIELDS.items() if chara.get(k)}
+    state.card_id = int(chara.get("card_id") or 0)
+    state.chara_name = master.chara_names.get(state.chara_id, "") if state.card_id else ""
+    if chara.get("single_mode_chara_id"):
+        state.run_id = str(chara["single_mode_chara_id"])
+    state.start_time = str(chara.get("start_time") or "")
 
     venus = data.get("venus_data_set") or {}
     icons: dict[tuple[int, int], FragmentIcon] = {}
@@ -195,9 +246,23 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
     objectives = master.objective_turns(chara.get("route_race_id_array"))
+    # The route table is shared with other scenarios: URA finals rows sit on 74/76, where
+    # Grand Masters has no race (finals training 73-77, GM race on 78). Keep only turns a
+    # race can run on.
+    debut = min(objectives) if objectives else None
+    objectives = {t: v for t, v in objectives.items() if cal.race_available(t, debut)}
+    state.objective_distances = master.objective_distances(chara.get("route_race_id_array"))
+    state.objective_turns = sorted(objectives)
     state.objective_race_next_turn = (turn + 1) in objectives
 
     cmds = home.get("command_info_array") or ()
+    goddess_outing = goddess_outing_unlocked(chara)
+    chain = goddess_outings(chara)
+    if chain is not None:
+        state.goddess_outings_done, state.goddess_outing_pick = chain
+        if chain[0] >= GODDESS_OUTINGS:
+            goddess_outing = False        # all five done: the button is a regular outing again
+    state.goddess_outing_open = goddess_outing is not False
     trains_enabled = any(c.get("is_enable") for c in cmds if c.get("command_type") == 1)
     for c in cmds:
         ctype, cid = c.get("command_type"), c.get("command_id")
@@ -216,6 +281,8 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
             ))
         elif ctype == 3:
             oid = OUTING_IDS.get(cid, "outing")
+            if oid == "outing:goddess" and goddess_outing is False:
+                continue          # locked or all five done: only the regular outing (301) is on offer
             nominal = NOMINAL_ENERGY["summer_outing" if cid == 304 else oid]
             state.commands.append(Command(
                 id=oid, kind="outing", energy=nominal, fragment=icons.get(ICON_KEY["outing"]), enabled=enabled,

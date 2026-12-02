@@ -34,6 +34,21 @@ def year_anchors(y: int) -> dict[str, int]:
 SUMMER_TURNS = set(range(37, 41)) | set(range(61, 65))   # Classic + Senior Jul–Aug
 
 
+DEBUT_TURN = 12      # Junior Make Debut when the route doesn't say (both Taiki runs: turn 12)
+
+
+def race_available(turn: int, debut_turn: int | None = None) -> bool:
+    """Can a race be run on this turn at all? No races before the debut, none on the
+    finals training turns 73-77; after Senior Late Dec the only race is the GM final (78).
+    The year-end races on 24/48/72 run by themselves at the end of the turn; the turn is
+    race-only when it is also a route objective (run 3: 48 and 72). The parser follows
+    the packet's command list; this is for assumptions about future turns."""
+    debut = DEBUT_TURN if debut_turn is None else debut_turn
+    if turn < debut or turn > LAST_TURN:
+        return False
+    return turn <= SWBC_TURN or turn == GM_TURN
+
+
 def year(turn: int) -> int:
     """1 = Junior, 2 = Classic, 3 = Senior (4 = post-SWBC finals stretch)."""
     return min((turn - 1) // TURNS_PER_YEAR + 1, 4)

@@ -24,7 +24,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/relay.py` – capture + forward to UmaLauncher | optional; default port 17229 |
 | `capture/source.py` – state sources: JSON replay, dump-folder watcher, HTTP relay | Milestone 1, tested |
 | `gm/serialize.py` + `web/` – live browser panel (`py -m gm.serve`) | Milestone 1, tested |
-| Tree simulator (M4), run log/report (M5), in-game overlay (M6) | later milestones |
+| `gm/targets.py` – per-run target stats: caps, aptitude suggestion, overrides, projection, pace, smooth taper | **Milestone 4**: targets strip + editor in the panel (`POST /api/targets`); checked against the recorded runs ([report](docs/targets_report.md)) |
+| `tools/build_pace_curve.py` – stat-by-turn reference curve from captures → `data/pace_curve.json` | Milestone 4 |
+| Event advice (M5), races & continues (M6), skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -96,6 +98,24 @@ py tools\compare.py captures --until <ns> --out report.md   # freeze a growing c
 Before/after on the recorded career (top-1 48% → 62%, top-3 73% → 88%, absorb-or-hold
 40% → 81%) and the evidence behind each rule: [docs/scorer_v2_report.md](docs/scorer_v2_report.md).
 
+## Milestone 4 / target stats
+
+Each run gets five stat targets and an SP budget. They come from this run's override, the
+character's default, the aptitude suggestion (best distance aptitude, ties broken by the
+objective races' distances) or `config.build`, in that order, and are clamped to the run's
+real caps. The scorer's stat value tapers smoothly through each target, and a stat projected
+to finish short gets extra weight. The panel shows a targets strip (current, projected,
+target, cap, ahead/behind) and an **Edit targets** editor. Saving re-scores at once;
+overrides are kept in `runs/targets.json` (git-ignored).
+
+```powershell
+py tools\build_pace_curve.py captures --check   # rebuild data/pace_curve.json + projection error
+py -m gm.serve --source dump captures            # targets strip + editor
+py -m gm.serve --source dump captures --targets my_targets.json   # another overrides file
+```
+
+Method, numbers and the burst / race-window fixes: [docs/targets_report.md](docs/targets_report.md).
+
 ## Phase 0 checklist (done)
 
 Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
@@ -119,7 +139,7 @@ Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SET
 
 ## Tuning
 
-Everything subjective is in `config.yaml`: build targets, stat weights, energy price, fragment
+Everything subjective is in `config.yaml`: build presets and the `targets:` section (taper, projection, pace), stat weights, energy price, fragment
 and Wisdom values, the goddess plan (default 4 Blue / 5 Red / 3 Yellow, sum 12), absorb rules.
 `python -m gm.cli <state.json>` prints a full score breakdown per action so you can see which
 term is driving each recommendation.

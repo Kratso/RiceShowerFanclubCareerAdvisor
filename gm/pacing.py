@@ -6,6 +6,13 @@ From Victoria Frontier's min-max guide (transcripts in the plan doc, section 3.3
   set slot 1 Red, Late Dec = pop Red. Finals: set Red on 73, pop on the GM race (78).
 * Slack = collection turns left - ceil((8 - filled) / 2). Zero slack -> take doubles
   and lock the anchor; positive slack -> a strong click, recovery or a 1-turn hold is OK.
+
+Deadlines are POP turns. A Wisdom is absorbed at the start of a turn, so the tree must be
+full by the end of the turn before: popping on A means the tree is full by A-1, and the
+pop turn's own action (on 24/48/72/78 the race, the only action) never counts as a
+collection turn. Collection turns for a pop on A, from the current turn t: t .. A-1
+(A - t turns). After a pop on P the fresh tree collects from P+1 (the parser sees no
+drops on the absorb turn).
 """
 from __future__ import annotations
 
@@ -34,6 +41,17 @@ class Pace:
 
 def min_collect_turns(filled: int) -> int:
     return math.ceil(max(TREE_SIZE - filled, 0) / 2)
+
+
+def full_by(pop_turn: int) -> int:
+    """Last turn whose action can still add to a tree popped on `pop_turn`."""
+    return pop_turn - 1
+
+
+def fresh_tree_can_fill(turn: int, pop_turn: int) -> bool:
+    """Can a tree emptied on `turn` (collecting from turn+1) be full by pop_turn - 1,
+    with doubles every turn?"""
+    return 2 * max(pop_turn - turn - 1, 0) >= TREE_SIZE
 
 
 def required_doubles(turns_left_incl_pop: int, filled: int) -> int | None:
@@ -94,8 +112,11 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
             deadline = anchor
         else:
             deadline = latest_prev
-        reason = missed + (f"Red anchor turn {anchor} ({cal.label(anchor)})" if red_tree
-                           else f"pop by turn {deadline} to leave room for the Red tree for turn {anchor}")
+        reason = missed + (
+            f"Red anchor turn {anchor} ({cal.label(anchor)}): tree full by turn {full_by(anchor)}, pop on {anchor}"
+            if red_tree else
+            f"tree full by turn {full_by(deadline)}, pop by {deadline}, to leave room for the Red tree "
+            f"(full by {full_by(anchor)}, pop on {anchor})")
         y = cal.year(turn)
         if not red_tree and y in (2, 3):
             ya = cal.year_anchors(y)
@@ -105,7 +126,7 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
                 if done_this_year >= nth:
                     continue          # this year's nth burst is already done
                 if turn <= ya[key] < deadline:
-                    deadline, reason = ya[key], label
+                    deadline, reason = ya[key], f"{label}: tree full by turn {full_by(ya[key])}, pop by {ya[key]}"
                     break
 
     slack = min_doubles = None
