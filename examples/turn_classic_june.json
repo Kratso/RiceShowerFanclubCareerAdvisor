@@ -1,0 +1,176 @@
+{
+  "_comment": "Hand-made example (numbers invented) to exercise the scorer before packet parsing works.",
+  "turn": 34,
+  "stats": {
+    "speed": 520,
+    "stamina": 380,
+    "power": 410,
+    "guts": 260,
+    "wit": 400
+  },
+  "energy": 46,
+  "mood": 4,
+  "skill_pts": 420,
+  "goddess_levels": {
+    "blue": 2,
+    "red": 1,
+    "yellow": 1
+  },
+  "tree": [
+    {
+      "color": "yellow",
+      "type": "speed"
+    },
+    {
+      "color": "blue",
+      "type": "power"
+    },
+    {
+      "color": "yellow",
+      "type": "skill_pts"
+    }
+  ],
+  "commands": [
+    {
+      "id": "speed",
+      "kind": "train",
+      "gains": {
+        "speed": 52,
+        "power": 15
+      },
+      "sp": 12,
+      "energy": -21,
+      "fail_rate": 0.08,
+      "supports": [
+        {
+          "card_id": 1,
+          "bond": 100,
+          "is_friendship": true,
+          "card_type": "speed"
+        },
+        {
+          "card_id": 2,
+          "bond": 100,
+          "is_friendship": true,
+          "card_type": "speed"
+        },
+        {
+          "card_id": 3,
+          "bond": 60,
+          "card_type": "wit"
+        }
+      ],
+      "fragment": {
+        "color": "red",
+        "type": "speed",
+        "count": 2
+      }
+    },
+    {
+      "id": "stamina",
+      "kind": "train",
+      "gains": {
+        "stamina": 14,
+        "guts": 7
+      },
+      "sp": 5,
+      "energy": -20,
+      "fail_rate": 0.09,
+      "supports": [],
+      "fragment": {
+        "color": "yellow",
+        "type": "stamina"
+      }
+    },
+    {
+      "id": "power",
+      "kind": "train",
+      "gains": {
+        "stamina": 6,
+        "power": 16
+      },
+      "sp": 6,
+      "energy": -20,
+      "fail_rate": 0.09,
+      "supports": [
+        {
+          "card_id": 4,
+          "bond": 70,
+          "has_hint": true,
+          "card_type": "power"
+        }
+      ],
+      "fragment": {
+        "color": "blue",
+        "type": "power"
+      }
+    },
+    {
+      "id": "guts",
+      "kind": "train",
+      "gains": {
+        "speed": 4,
+        "power": 5,
+        "guts": 13
+      },
+      "sp": 5,
+      "energy": -21,
+      "fail_rate": 0.1,
+      "supports": [
+        {
+          "card_id": 6,
+          "bond": 55,
+          "card_type": "friend",
+          "is_ancestors": true
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "guts"
+      }
+    },
+    {
+      "id": "wit",
+      "kind": "train",
+      "gains": {
+        "speed": 4,
+        "wit": 15
+      },
+      "sp": 7,
+      "energy": 5,
+      "fail_rate": 0.0,
+      "supports": [
+        {
+          "card_id": 5,
+          "bond": 100,
+          "is_friendship": true,
+          "card_type": "wit"
+        }
+      ],
+      "fragment": {
+        "color": "yellow",
+        "type": "wit"
+      }
+    },
+    {
+      "id": "rest",
+      "kind": "rest",
+      "energy": 50,
+      "fragment": {
+        "color": "red",
+        "type": "stamina",
+        "count": 2
+      }
+    },
+    {
+      "id": "outing",
+      "kind": "outing",
+      "energy": 10,
+      "fragment": {
+        "color": "blue",
+        "type": "skill_pts"
+      }
+    }
+  ],
+  "bursts_done": 5
+}

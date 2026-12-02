@@ -1,0 +1,126 @@
+"""Pacing: how fast the tree must fill, and which tree is the Red anchor tree.
+
+From Victoria Frontier's min-max guide (transcripts in the plan doc, section 3.3):
+* ~12 bursts: Junior 3 (+4 shards, ideally 4), Classic 4, Senior 4, finals Red.
+* Classic/Senior: Early Jul = latest 2nd burst, Late Sep = latest 3rd, Early Oct =
+  set slot 1 Red, Late Dec = pop Red. Finals: set Red on 73, pop on the GM race (78).
+* Slack = collection turns left - ceil((8 - filled) / 2). Zero slack -> take doubles
+  and lock the anchor; positive slack -> a strong click, recovery or a 1-turn hold is OK.
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from . import calendar as cal
+from .mechanics import TREE_SIZE, Color
+
+BURST_TARGETS = {1: 3.5, 2: 4, 3: 4}   # Junior target = 3 bursts + 4 shards
+# Approximate bursts already done when a year starts (used to tell which of the
+# year's bursts the current tree is). Real counts come from packets when known.
+YEAR_START_BURSTS = {1: 0, 2: 3, 3: 7}
+
+
+@dataclass
+class Pace:
+    deadline: int | None          # turn by which the current tree should be popped
+    deadline_reason: str
+    red_tree: bool                # the current tree is the one popped at a Red anchor
+    slack: int | None             # spare turns before the deadline (None = no deadline)
+    min_doubles: int | None       # doubles still required to make the deadline (None if impossible)
+    bursts_vs_target: str
+    burst_deficit: float = 0.0    # expected - have (positive = behind pace)
+
+
+def min_collect_turns(filled: int) -> int:
+    return math.ceil(max(TREE_SIZE - filled, 0) / 2)
+
+
+def required_doubles(turns_left_incl_pop: int, filled: int) -> int | None:
+    """Doubles needed to fill the tree by the pop turn (pop turn collects nothing).
+
+    None = impossible with ordinary 1-2 shard actions.
+    """
+    opportunities = turns_left_incl_pop - 1
+    needed = TREE_SIZE - filled
+    if needed > 2 * opportunities:
+        return None
+    return max(0, needed - opportunities)
+
+
+def latest_pop_before(anchor: int, buffer: int = 1) -> int:
+    """Latest turn to pop the previous tree so a fresh Red tree can still fill
+    with doubles (4 collection turns) plus `buffer` spare turns before `anchor`."""
+    return anchor - min_collect_turns(0) - buffer - 1
+
+
+def next_red_anchor(turn: int, include_junior: bool) -> int | None:
+    anchors = ((cal.JUNIOR_RED_ANCHOR,) if include_junior else ()) + cal.RED_ANCHORS
+    for a in anchors:
+        if a >= turn:
+            return a
+    return None
+
+
+def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
+         include_junior_red: bool = False, buffer: int = 1) -> Pace:
+    anchor = next_red_anchor(turn, include_junior_red)
+    red_tree = False
+    deadline, reason = None, "no deadline"
+    if anchor is not None:
+        latest_prev = latest_pop_before(anchor, buffer)
+        est_fill = turn + min_collect_turns(filled)
+        if wisdom_ready:
+            # A full tree: it is the Red tree only if we're already past the latest pop.
+            red_tree = turn > latest_prev
+            deadline = anchor if red_tree else latest_prev
+        elif est_fill > latest_prev:
+            red_tree = True
+            deadline = anchor
+        else:
+            deadline = latest_prev
+        reason = (f"Red anchor turn {anchor} ({cal.label(anchor)})" if red_tree
+                  else f"pop by turn {deadline} to leave room for the Red tree for turn {anchor}")
+        y = cal.year(turn)
+        if not red_tree and y in (2, 3):
+            ya = cal.year_anchors(y)
+            done_this_year = total_levels - YEAR_START_BURSTS[y]
+            for key, nth, label in (("latest_second", 2, "latest 2nd burst (Early Jul)"),
+                                    ("latest_third", 3, "latest 3rd burst (Late Sep)")):
+                if done_this_year >= nth:
+                    continue          # this year's nth burst is already done
+                if turn <= ya[key] < deadline:
+                    deadline, reason = ya[key], label
+                    break
+
+    slack = min_doubles = None
+    if deadline is not None:
+        if wisdom_ready:
+            slack = deadline - turn
+            min_doubles = 0
+        else:
+            collect_left = deadline - turn          # turns before the pop turn
+            slack = collect_left - min_collect_turns(filled)
+            min_doubles = required_doubles(deadline - turn + 1, filled)
+
+    y = min(cal.year(turn), 3)
+    done_target = sum(BURST_TARGETS[k] for k in range(1, y))
+    year_frac = ((turn - 1) % cal.TURNS_PER_YEAR + 1) / cal.TURNS_PER_YEAR
+    expected = done_target + BURST_TARGETS[y] * year_frac
+    have = total_levels + filled / TREE_SIZE
+    return Pace(deadline, reason, red_tree, slack, min_doubles,
+                f"{have:.1f} bursts vs ~{expected:.1f} on pace", round(expected - have, 2))
+
+
+def pressure(p: Pace) -> float:
+    """Multiplier on fragment progress value: 1.0 relaxed, up to ~2.5 at zero slack."""
+    behind = 1.0 + min(max(p.burst_deficit, 0.0), 1.5) * 0.4   # up to 1.6 when far behind
+    if p.slack is None:
+        return behind
+    if p.min_doubles is None or p.slack < 0:
+        return 2.5
+    return max({0: 2.2, 1: 1.6, 2: 1.2}.get(p.slack, 1.0), behind)
+
+
+def red_target(p: Pace) -> Color | None:
+    return Color.RED if p.red_tree else None
