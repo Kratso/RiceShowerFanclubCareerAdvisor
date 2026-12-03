@@ -126,6 +126,9 @@ body { padding: 12px 16px 24px; }
 #absorb .tag { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; padding: 4px 10px; border-radius: 6px; color: #111; white-space: nowrap; }
 #ancestors { margin-top: 8px; color: var(--dim); font-size: 13px; }
 #ancestors:empty { display: none; }
+#reminders { margin-top: 6px; font-size: 13px; color: var(--fg, inherit); }
+#reminders:empty { display: none; }
+#reminders div { margin-top: 4px; }
 
 /* main */
 #main { display: grid; grid-template-columns: minmax(440px, 30%) 1fr; gap: 12px; margin-top: 10px; align-items: start; }
@@ -219,6 +222,7 @@ tr.r1 .score { color: var(--gold); }
   <div id="pick" class="card"></div>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
   <div id="ancestors"></div>
+  <div id="reminders"></div>
 
   <div id="pace" class="card"></div>
   <div id="targets" class="card">
@@ -331,6 +335,7 @@ function renderAbsorb(d) {
     el.classList.add("show");
   }
   $("ancestors").textContent = d.ancestors_pick ? "◆ " + d.ancestors_pick : "";
+  $("reminders").innerHTML = (d.reminders || []).map(r => `<div>▸ ${esc(r)}</div>`).join("");
 }
 
 function node(cls, color, main, sub, extra = "") {

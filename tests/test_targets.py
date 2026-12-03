@@ -385,28 +385,28 @@ class StatPressure(unittest.TestCase):
         self.cfg = load_config()
         self.cfg["stat_pressure"]["enabled"] = True
         self.s = state_with(stats={"speed": 900, "stamina": 500, "power": 700, "guts": 400, "wit": 600},
-                            stat_caps={"speed": 1500, "stamina": 1400, "power": 1500, "guts": 1300, "wit": 1300})
+                            stat_caps={"speed": 1500, "stamina": 1400, "power": 1500, "guts": 1300, "wit": 1600})
 
     def model(self):
         return build_model(self.s, self.cfg, resolve_targets(self.s, self.cfg))
 
     def test_order(self):
-        """Speed > Stamina required > Power<1100 > Wit<1000 > Power 1100-1300 > Guts > Wit>1000 > Power>1300."""
+        """Speed > Stamina required > Power<1200 > Wit<1300 > Power 1200-1300 > Guts > Wit>1300 > Power>1300."""
         m = self.model()
         for ln in m.lines.values():
             ln.boost = 1.0
         req = m.lines["stamina"].target
         seq = [m.weight_at("speed", 1000), m.weight_at("stamina", req - 100), m.weight_at("power", 1000),
-               m.weight_at("wit", 900), m.weight_at("power", 1200), m.weight_at("guts", 800),
-               m.weight_at("wit", 1100), m.weight_at("power", 1400)]
+               m.weight_at("wit", 900), m.weight_at("power", 1250), m.weight_at("guts", 800),
+               m.weight_at("wit", 1400), m.weight_at("power", 1450)]
         self.assertEqual(seq, sorted(seq, reverse=True))
         self.assertLess(m.weight_at("stamina", req + 100), m.weight_at("guts", 800))
 
     def test_targets(self):
         m = self.model()
         self.assertEqual(m.targets.stats["speed"], 1500 - 60)
-        self.assertEqual(m.targets.stats["power"], 1100)
-        self.assertEqual(m.targets.stats["wit"], 1000)
+        self.assertEqual(m.targets.stats["power"], 1200)
+        self.assertEqual(m.targets.stats["wit"], 1300)
         front = m.targets.stats["stamina"]
         self.cfg["goal"]["style"] = "oikomi"
         self.assertEqual(self.model().targets.stats["stamina"], front - 75)

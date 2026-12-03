@@ -105,6 +105,7 @@ class Advice:
     ancestors_pick: str | None = None
     stats: StatModel | None = None    # Milestone 4: targets, projection, pace per stat
     event: object | None = None       # Milestone 5: gm.events.EventAdvice when an event with choices is on screen
+    reminders: list = field(default_factory=list)   # VF checks: end-of-Junior pace, Ramonu shop
 
 
 # ---------------------------------------------------------------- helpers
@@ -119,10 +120,12 @@ DEFAULTS: dict[str, dict] = {
     "fragments": {"avg_per_turn": 1.4, "wisdom_value": 160, "colour_premium": 40, "red_anchor_mult": 1.8,
                   "future_mix": {"blue": 1, "red": 1, "yellow": 1}, "wisdom_active_value": 30,
                   "wisdom_value_floor": 40, "hold_slack_mult": 0.25, "ancestors_extra_prob": 0.5},
-    "absorb": {"yellow_min_new_rainbows": 3, "blue_min_cards": 3, "red_energy_below": 45, "red_hold_max": 3,
+    "absorb": {"yellow_min_new_rainbows": 2, "blue_min_cards": 2, "red_energy_below": 45, "red_hold_max": 3,
                "red_hold_far_max": 6, "max_wait_turns": 2, "red_energy": 50, "red_race_bonus": 70,
                "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
-    "pacing": {"junior_red": False, "buffer": 1},
+    "pacing": {"junior_red": False, "buffer": 1, "junior_holds": False,
+               "junior_check": {"turn": 24, "bursts": 3, "shards": 4}},
+    "ramonu": {"max_skills": 5, "heads": 4, "rainbow_heads": 3, "min_hint": 4, "course_part_min_hint": 3},
     "hints": {"irrelevant_mult": 0.1, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
     "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
              "nominal": {"outing": 1, "outing:goddess": 1, "summer_outing": 1}},
@@ -928,6 +931,8 @@ def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: 
                     f"hold Red for turn {anchor} ({cal.label(anchor)}): a new tree can't be full by "
                     f"{pacing.full_by(anchor)}"], wait
         return 0.0, ["Red has no anchor within reach: an energy / pacing pop"], 1
+    if state.turn <= cal.JUNIOR_RED_ANCHOR and not _c(cfg, "pacing", "junior_holds"):
+        return 0.0, ["Junior: don't hold a Wisdom, more shards beat a better burst (VF)"], 1
     nxt = next_tree_pace(state, cfg, 1)
     if (p.slack is not None and p.slack <= 0) or (nxt.slack is not None and nxt.slack < 1):
         return 0.0, ["no slack: waiting costs pace"], 1
@@ -997,6 +1002,65 @@ def absorb_text(state: RunState, ranked: list[Recommendation]) -> str | None:
     return f"Hold {name} and {best.command.id}{gap}: {why}."
 
 
+# ---------------------------------------------------------------- reminders (VF)
+
+def junior_check(state: RunState, cfg: dict) -> str | None:
+    """VF's restart benchmark at the end of Junior: 3 bursts + 4 shards (3.5 bursts)."""
+    jc = _c(cfg, "pacing", "junior_check") or {}
+    turn = jc.get("turn", cal.GROWTH_RACE_TURN)
+    if not jc or state.turn not in (turn, turn + 1):
+        return None
+    bursts, shards = state.total_bursts, len(state.tree)
+    want = jc.get("bursts", 3) + jc.get("shards", 4) / TREE_SIZE
+    have = bursts + shards / TREE_SIZE
+    head = f"End of Junior: {bursts} burst(s) + {shards} shard(s)"
+    if have >= want:
+        return f"{head}, on VF's pace ({jc.get('bursts', 3)} + {jc.get('shards', 4)}). Classic needs 4 bursts."
+    return (f"{head}, behind VF's benchmark of {jc.get('bursts', 3)} + {jc.get('shards', 4)}: "
+            "he restarts runs here. Otherwise push for 4 bursts in Classic.")
+
+
+def ramonu_reminder(state: RunState, cfg: dict) -> str | None:
+    """Ramonu on a 4+ head training (or rainbowed on 3+) while few speed skills are learned:
+    check the shop for speed skills at hint 4-5, or corner / straight ones at hint 3 (VF)."""
+    from .master import ANY_SKILL, RAMONU_WIT
+    from .parse import default_master
+    rc = _sec(cfg, "ramonu")
+    if state.velocity_skills is None or state.velocity_skills >= rc["max_skills"]:
+        return None
+    spots = []
+    for c in state.commands:
+        if c.kind != "train" or not c.enabled:
+            continue
+        ram = next((s for s in c.supports if s.card_id == RAMONU_WIT), None)
+        heads = len(c.supports)
+        if ram and (heads >= rc["heads"] or (ram.is_friendship and heads >= rc["rainbow_heads"])):
+            spots.append(f"{c.id} ({heads} heads{', rainbow' if ram.is_friendship else ''})")
+    if not spots:
+        return None
+    m = default_master()
+    picks, groups = [], set()
+    for sid, lvl in sorted(state.speed_skill_hints.items(), key=lambda kv: (-kv[1], m.skill_cost.get(kv[0], 0))):
+        grp = m.skill_group.get(sid, (sid, 0))[0]
+        if grp in groups:
+            continue                # one skill per family (○ / ◎ / gold): the cheapest comes first
+        part = sid in m.course_part_skills
+        if lvl < rc["min_hint"] and not (part and lvl >= rc["course_part_min_hint"]):
+            continue
+        if skill_relevance(m.skill_tags.get(sid, ANY_SKILL), state, cfg) < 0.99:
+            continue
+        groups.add(grp)
+        picks.append(f"{m.skill_names.get(sid, sid)} (hint {lvl}{', corner/straight' if part else ''})")
+    if not picks:
+        return None
+    return (f"Ramonu on {', '.join(spots)} with {state.velocity_skills}/{rc['max_skills']} speed skills: "
+            f"buy before training for her TE. Shop: {'; '.join(picks[:4])}")
+
+
+def reminders(state: RunState, cfg: dict) -> list[str]:
+    return [r for r in (junior_check(state, cfg), ramonu_reminder(state, cfg)) if r]
+
+
 # ---------------------------------------------------------------- entry point
 
 def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
@@ -1054,6 +1118,7 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         ancestors_pick=pick,
         stats=state.stat_model,
         event=event,
+        reminders=reminders(state, cfg),
     )
 
 

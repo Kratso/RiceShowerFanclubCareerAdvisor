@@ -97,6 +97,7 @@ class RunState:
     tree: list[Fragment] = field(default_factory=list)
     crystals: list[Crystal] = field(default_factory=list)
     velocity_skills: Optional[int] = None   # learned target-speed skills, when Ramonu Wit is in the deck
+    speed_skill_hints: dict = field(default_factory=dict)   # unlearned target-speed skill id -> hint level (Ramonu decks)
     skill_hints: dict = field(default_factory=dict)   # skill id -> hint level now (0..5), for the deck's hint skills
     learned_skills: frozenset = frozenset()            # skill ids already learned
     race_turns: list[int] = field(default_factory=list)   # turns raced so far this run (gm.races.RaceLog)

@@ -31,8 +31,8 @@ goal:
   sp: {cm: 3000, loh: 3000, tt: 3500}   # recorded runs earn ~2500: SP isn't tapered before that
 
 # Stat pressure: what one more point of each stat is worth, by band. Default order:
-# Speed > Stamina up to required > Power to 1100 > Wit to 1000 > Power 1100-1300 > Guts >
-# Wit past 1000 > Power past 1300. Speed's target is the cap minus speed_cap_margin (Speed
+# Speed > Stamina up to required > Power to 1200 > Wit to 1300 > Power 1200-1300 > Guts >
+# Wit past 1300 > Power past 1300. Speed's target is the cap minus speed_cap_margin (Speed
 # should end within 60 of its cap); Stamina's is the build's stamina for the goal distance
 # (Front / Pace baseline; Late / End need backliner_stamina_cut less), editable per run in the
 # panel. Bands: [[upto, weight], ...], "required" = the Stamina target, null = no end. Replaces
@@ -44,9 +44,9 @@ stat_pressure:
   blend: 30                    # points over which a band change is smoothed
   speed: 1.0
   stamina: [[required, 0.95], [null, 0.12]]
-  power: [[1100, 0.9], [1300, 0.55], [null, 0.15]]
-  wit: [[1000, 0.75], [null, 0.35]]
-  guts: 0.45
+  power: [[1200, 0.9], [1300, 0.55], [null, 0.15]]   # VF: Power 1200+ is "human" in GM
+  wit: [[1300, 0.7], [null, 0.3]]                    # VF aces: Wit ~1300 (UF3-4 samples: ~1288)
+  guts: 0.35                                         # VF: Guts only takes the surplus
 
 # A hint picks one of the card's hint groups (master.mdb single_mode_hint_gain): a skill it can
 # still hint, at 1 + the card's Hint Lv Up levels, or the card's stat hint (e.g. Wit +6, SP +5).
@@ -223,8 +223,8 @@ facility:                      # facility level progress (mechanics.FACILITY_LEV
 # sum 12 upgrades the final gold hint to Lv3; all >= 3 unlocks Firm Course Menace.
 goddess_plan:
   - {color: blue,   level: 1, by_turn: 24}
+  - {color: red,    level: 1, by_turn: 24}      # VF: Junior is Red or Blue first; Yellow does nothing early
   - {color: yellow, level: 1, by_turn: 24}
-  - {color: red,    level: 1, by_turn: 24}
   - {color: blue,   level: 2, by_turn: 47}
   - {color: yellow, level: 2, by_turn: 47}
   - {color: red,    level: 3, by_turn: 48}
@@ -239,10 +239,23 @@ colour_preference: [blue, yellow, red]   # outside Red anchor trees (VF: Yellow 
 pacing:
   junior_red: false   # VF: Junior December Red is optional; don't sacrifice pace for it
   buffer: 1           # spare turns kept before a Red anchor tree must start
+  junior_holds: false # VF: "Year one is whatever": never hold a Blue / Yellow Wisdom in Junior
+  # VF's restart benchmark at the end of Junior: 3 bursts + 4 shards (3.5); Classic needs 4 bursts.
+  junior_check: {turn: 24, bursts: 3, shards: 4}
+
+# Ramonu Wit: Training Effectiveness per learned target-speed skill (up to max_skills; uniques and
+# evos count). VF checks the shop when she is on a 4-5 head training or rainbowed on a 3-head one:
+# speed skills at hint 4-5, or corner / straight speed skills at hint 3 that fit the run.
+ramonu:
+  max_skills: 5
+  heads: 4
+  rainbow_heads: 3
+  min_hint: 4
+  course_part_min_hint: 3
 
 absorb:
-  yellow_min_new_rainbows: 3   # 2 = neutral, 3+ = good (ideally not Speed/Wit)
-  blue_min_cards: 3            # 20 SP/head, 25 for Wit cards
+  yellow_min_new_rainbows: 2   # VF: Yellow needs 2 new rainbows, Blue 2 hints ("affect at least two people")
+  blue_min_cards: 2            # 20 SP/head, 25 for Wit cards. 3 -> 2: wisdom-turn agreement 95 -> 105 / 115
   red_energy_below: 45
   red_hold_max: 3              # max turns to hold a ready Red for its anchor; farther = energy pop ...
   # ... unless a fresh tree started next turn can't be full by anchor-1 even with doubles

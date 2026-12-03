@@ -154,6 +154,7 @@ class Master:
         self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
         self.route_goals: dict[int, tuple[int, int, int, int, int, int]] = {}   # route_race id -> (turn, sort, type, cond, v1, v2)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
+        self.course_part_skills: set[int] = set()  # white / gold skills for corners / straights (Corner Adept, Medium Straightaways...)
         if self.path and self.path.is_file():
             try:
                 self._load()
@@ -246,6 +247,9 @@ class Master:
                 self.skill_group[sid] = (grp, rar)
                 if VELOCITY_ABILITY in (a1, a2, a3, b1, b2, b3):
                     self.velocity_skills.add(sid)
+                if rar <= 2 and re.search(r"corner_random|straight_random|corner==|is_straight|straight_front_type",
+                                          f"{c1 or ''} {c2 or ''}"):
+                    self.course_part_skills.add(sid)
             hints: dict[int, list[int]] = {}
             for cid, sid in q("select support_card_id, hint_value_1 from single_mode_hint_gain "
                               "where hint_gain_type = 0 order by id"):

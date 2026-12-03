@@ -199,6 +199,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         },
         "absorb": advice.absorb,
         "ancestors_pick": advice.ancestors_pick,
+        "reminders": list(advice.reminders),
         "event": event_dict(advice.event) if advice.event is not None else None,
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],

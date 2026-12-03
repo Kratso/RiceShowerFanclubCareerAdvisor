@@ -264,6 +264,11 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     if master.velocity_skills and any(c.get("support_card_id") == RAMONU_WIT for c in chara.get("support_card_array") or ()):
         state.velocity_skills = sum(1 for k in chara.get("skill_array") or ()
                                     if isinstance(k, dict) and k.get("skill_id") in master.velocity_skills)
+        tips = {(t.get("group_id"), t.get("rarity")): t.get("level", 0)
+                for t in chara.get("skill_tips_array") or () if isinstance(t, dict)}
+        state.speed_skill_hints = {sid: lvl for sid in master.velocity_skills
+                                   if sid not in state.learned_skills
+                                   and (lvl := tips.get(master.skill_group.get(sid), 0))}
     state.race_turns = sorted({r.get("turn") for r in data.get("race_history") or () if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn})
     state.race_results = sorted((r["turn"], r.get("program_id"), r.get("result_rank"))
                                 for r in data.get("race_history") or ()

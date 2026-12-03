@@ -33,14 +33,18 @@ class Evaluate(unittest.TestCase):
         adv = advise(s, self.cfg)
         self.assertTrue(all(r.breakdown.get("fragments", 0) == 0 for r in adv.ranked))
 
-    def test_yellow_needs_three_new_rainbows(self):
+    def test_yellow_needs_two_new_rainbows(self):
+        """VF: Yellow is worth it at 2 new rainbows (absorb.yellow_min_new_rainbows)."""
         s = self.state
         s.tree, s.wisdom_ready = full_tree(Y), True
+        for c in s.commands:
+            if new_rainbows(c.supports):
+                c.supports = []
         adv = advise(s, self.cfg)
         self.assertTrue(adv.ranked[0].hold)
         self.assertIn("Hold YELLOW", adv.absorb)
         power = next(c for c in s.commands if c.id == "power")
-        power.supports = [S(10, card_type="speed"), S(11, card_type="wit"), S(12, card_type="guts")]
+        power.supports = [S(10, card_type="speed"), S(11, card_type="wit")]
         speed = next(c for c in s.commands if c.id == "speed")
         power.gains, power.energy, power.fail_rate = dict(speed.gains), speed.energy, speed.fail_rate
         adv = advise(s, self.cfg)

@@ -150,6 +150,14 @@ counts is worth the drop in the risk of missing the objective, which ends the ca
 (`races.goal_objectives`). It's small while chances are plenty and large when every chance is
 needed. Results count after the objective before it, and year-end races count as fan chances.
 
+**Victoria Frontier's stream rules.** Blue and Yellow bursts are worth it at 2 heads / 2 new
+rainbows; no Blue / Yellow Wisdom is held in Junior (`pacing.junior_holds`); Junior goes Blue,
+Red, then Yellow. Stat bands aim Power at 1200 and Wit at 1300, with Guts as the dump stat. On
+turns 24-25 the panel checks his restart benchmark (3 bursts + 4 shards). With Ramonu Wit in the
+deck and fewer than 5 speed skills learned, a training where she has 4+ heads (or a rainbow on 3+)
+lists the speed skills worth buying first: hint 4-5, or corner / straight skills at hint 3, for
+the run's style and distance (`ramonu`).
+
 ## Milestone 5 / events
 
 On an event screen with options, the top card turns into **Event**: the option to pick (and its
