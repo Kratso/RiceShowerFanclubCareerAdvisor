@@ -208,8 +208,30 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
             "runners": advice.race_result[0].runners,
             "retry": None if advice.race_result[1] is None else advice.race_result[1][0],
             "why": None if advice.race_result[1] is None else advice.race_result[1][1]},
+        "skills": skills_dict(advice.skills),
         "event": event_dict(advice.event) if advice.event is not None else None,
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],
     }
     return out
+
+
+def _skill(o) -> dict:
+    return {"id": o.id, "name": o.name, "price": o.price, "hint": o.hint, "value": round(o.value, 2),
+            "needs": list(o.needs), "why": [w for w in o.why if w]}
+
+
+def skills_dict(a) -> dict | None:
+    """Milestone 7: the skill shop advice (gm.skills.SkillAdvice)."""
+    if a is None:
+        return None
+    return {
+        "sp": a.sp, "sp_end": a.sp_end,
+        "plan": [_skill(o) for o in a.end_plan], "plan_cost": sum(o.price for o in a.end_plan),
+        "now": [_skill(o) for o in a.buy_now], "now_why": a.now_why,
+        "evolutions": [{"name": e.name, "rank": e.rank, "base": e.base_name, "base_owned": e.base_owned,
+                        "unlocked": e.unlocked, "ready": e.ready,
+                        "groups": [[{"text": c.text, "current": c.current, "total": c.total, "met": c.met}
+                                    for c in g] for g in e.groups]}
+                       for e in a.evolutions],
+    }

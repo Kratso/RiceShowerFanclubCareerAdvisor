@@ -94,6 +94,22 @@ class SkillTags:
 
 
 ANY_SKILL = SkillTags()
+
+
+@dataclass(frozen=True)
+class SkillMeta:
+    """skill_data row, as the shop needs it. group_rate: tier in the group (1 = ○ / white,
+    2 = ◎ or gold, 3 = gold after ◎; negative = × debuff, never bought). tags: tag_id parts
+    (10x style, 20x distance, 30x race phase, 40x stat, 50x ground, 6xx course / season /
+    weather). abilities: (ability_type, target_type) per effect (target 1 = self)."""
+    id: int
+    group: int
+    rarity: int
+    group_rate: int
+    tags: frozenset
+    category: int          # 0 = passive (green)
+    condition: str
+    abilities: tuple
 _STYLE_BY_ID = {1: "nige", 2: "senko", 3: "sashi", 4: "oikomi"}
 _DIST_BY_ID = {1: "short", 2: "mile", 3: "middle", 4: "long"}
 _GROUND_BY_ID = {1: "turf", 2: "dirt"}
@@ -157,6 +173,14 @@ class Master:
         self.route_goals: dict[int, tuple[int, int, int, int, int, int]] = {}   # route_race id -> (turn, sort, type, cond, v1, v2)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         self.course_part_skills: set[int] = set()  # white / gold skills for corners / straights (Corner Adept, Medium Straightaways...)
+        # Milestone 7: the skill shop. skill id -> SkillMeta; group id -> its skills by tier;
+        # trainee card -> [(skill id, talent rank needed)] (available_skill_set); evolutions per
+        # trainee card: [(evolved skill id, talent rank, [(num, sub_num, condition id)])].
+        self.skill_meta: dict[int, SkillMeta] = {}
+        self.skill_groups: dict[int, list[int]] = {}
+        self.card_skill_set: dict[int, list[tuple[int, int]]] = {}
+        self.upgrades: dict[int, list[tuple[int, int, list[tuple[int, int, int]]]]] = {}
+        self.upgrade_text: dict[int, str] = {}       # text_data 290: evolution condition texts
         if self.path and self.path.is_file():
             try:
                 self._load()
@@ -219,6 +243,7 @@ class Master:
             except sqlite3.Error:
                 self.program_course, self.fan_counts = {}, {}
             self._load_skill_tags(q)
+            self._load_skill_shop(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
                     "select rr.id, cs.distance from single_mode_route_race rr "
@@ -274,6 +299,30 @@ class Master:
             self.skill_cost = dict(q("select id, need_skill_point from single_mode_skill_need_point"))
         except sqlite3.Error:
             self.skill_tags, self.card_hint_skills, self.card_hint_stats = {}, {}, {}
+
+    def _load_skill_shop(self, q) -> None:
+        try:
+            for row in q("select id, group_id, rarity, group_rate, tag_id, skill_category, condition_1, condition_2, "
+                         "ability_type_1_1, target_type_1_1, ability_type_1_2, target_type_1_2, "
+                         "ability_type_1_3, target_type_1_3, ability_type_2_1, target_type_2_1 from skill_data"):
+                sid, grp, rar, rate, tag, cat, c1, c2 = row[:8]
+                abil = tuple((a, t) for a, t in zip(row[8::2], row[9::2]) if a)
+                self.skill_meta[sid] = SkillMeta(sid, grp, rar, rate, frozenset((tag or "").split("/")) - {""},
+                                                 cat, f"{c1 or ''} {c2 or ''}".strip(), abil)
+                self.skill_groups.setdefault(grp, []).append(sid)
+            for ids in self.skill_groups.values():
+                ids.sort(key=lambda s: self.skill_meta[s].group_rate)
+            for card, sid, rank in q("select c.id, a.skill_id, a.need_rank from card_data c "
+                                     "join available_skill_set a on a.available_skill_set_id = c.available_skill_set_id"):
+                self.card_skill_set.setdefault(card, []).append((sid, rank))
+            conds: dict[int, list[tuple[int, int, int]]] = {}
+            for cid, desc, num, sub in q("select id, description_id, num, sub_num from skill_upgrade_condition"):
+                conds.setdefault(desc, []).append((num, sub, cid))
+            for did, card, rank, sid in q("select id, card_id, rank, skill_id from skill_upgrade_description"):
+                self.upgrades.setdefault(card, []).append((sid, rank, sorted(conds.get(did, []))))
+            self.upgrade_text = dict(q('select "index", text from text_data where category = 290'))
+        except sqlite3.Error:
+            self.skill_meta, self.skill_groups, self.card_skill_set, self.upgrades = {}, {}, {}, {}
 
     def card_hint_tags(self, card_id: int) -> tuple:
         """Tags of the skills this support card can hint (empty when unknown)."""

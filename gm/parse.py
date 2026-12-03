@@ -271,9 +271,13 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     deck = {s.get("position"): (int(s.get("exp") or 0), int(s.get("limit_break_count") or 0))
             for s in chara.get("support_card_array") or ()}
     state.learned_skills = frozenset(k.get("skill_id") for k in chara.get("skill_array") or () if isinstance(k, dict))
+    state.skill_tips = {(t.get("group_id"), t.get("rarity")): t.get("level", 0)
+                        for t in chara.get("skill_tips_array") or () if isinstance(t, dict)}
+    state.talent_level = int(chara.get("talent_level") or 0)
+    state.skill_upgrades = tuple((u.get("condition_id"), u.get("current_count", 0), u.get("total_count", 0))
+                                 for u in chara.get("skill_upgrade_info_array") or () if isinstance(u, dict))
     if master.skill_group:
-        tips = {(t.get("group_id"), t.get("rarity")): t.get("level", 0)
-                for t in chara.get("skill_tips_array") or () if isinstance(t, dict)}
+        tips = state.skill_tips
         pool = {sid for cid in cards.values() for sid in master.card_hint_skills.get(cid, ())}
         state.skill_hints = {sid: tips.get(master.skill_group.get(sid), 0) for sid in pool}
     if master.velocity_skills and any(c.get("support_card_id") == RAMONU_WIT for c in chara.get("support_card_array") or ()):

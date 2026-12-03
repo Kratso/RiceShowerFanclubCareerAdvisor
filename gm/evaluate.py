@@ -109,6 +109,7 @@ class Advice:
     reminders: list = field(default_factory=list)   # VF checks: end-of-Junior pace, Ramonu shop
     races: list = field(default_factory=list)       # Milestone 6: gm.racelist.RaceOption, best first
     race_result: object | None = None               # Milestone 6: (RaceResult, (retry?, why) | None)
+    skills: object | None = None                    # Milestone 7: gm.skills.SkillAdvice
 
 
 # ---------------------------------------------------------------- helpers
@@ -1147,7 +1148,16 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         races=race_list(state, cfg),
         race_result=(state.race_result, racelist.continue_advice(state, state.race_result, cfg))
         if state.race_result is not None else None,
+        skills=skill_advice(state, cfg),
     )
+
+
+def skill_advice(state: RunState, cfg: dict):
+    from . import skills
+    try:
+        return skills.advise(state, cfg)
+    except Exception:              # noqa: BLE001 – advice extra, never break the main ranking
+        return None
 
 
 def option_label(rec: Recommendation, state: RunState | None = None, adv: Advice | None = None) -> str:

@@ -297,3 +297,22 @@ absorb:
 characters:
   enabled: true
   win_prob: 0.85               # chance to win a race a secret event needs
+
+# Milestone 7 skill shop (gm/skills.py). Value 1.0 = a white speed / acceleration skill that fits
+# the run; price = base x (1 - hint discount), floored. The end-of-run list is the best set for
+# the SP projected at turn 78. Weights checked on the recorded careers (tools/compare_skills.py).
+skills:
+  tier: {white: 1.0, double: 0.5, gold: 1.5, inherited: 0.9}   # double = ◎ on top of ○; gold = on top of its white
+  effect:
+    speed: 1.0                 # target speed / acceleration / current speed
+    recovery: {short: 0.3, mile: 0.6, middle: 0.9, long: 1.1}
+    navigation: 0.5
+    passive: 0.35              # green stat skills
+    debuff: 0.3
+    gate: 0.3
+    other: 0.3
+  irrelevant: 0.05             # another style / distance / ground
+  situational: 0.35            # course, season, weather, ground condition
+  wrong_position: 0.5          # front-half skills for a back runner and the reverse
+  evolution_value: 3.0         # an evolution: to its base skill, or split over the skills a condition still needs
+  buy_now: {min_hint: 4, min_value: 0.8, max: 3, race_window: 3}   # buy early: before scenario races, planned, hint 4+

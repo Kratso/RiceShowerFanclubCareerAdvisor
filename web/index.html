@@ -137,6 +137,14 @@ body { padding: 12px 16px 24px; }
 #races .rc .nm { font-weight: 600; } #races .rc .sc { text-align: right; font-family: var(--mono); color: var(--dim); }
 #races .rc .r { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
 #pick.race { border-left-color: var(--warn); }
+#skills { margin-top: 10px; padding: 10px 14px; font-size: 13px; }
+#skills .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
+#skills .now { padding: 6px 8px; border-radius: 6px; outline: 2px solid var(--good); margin-bottom: 6px; }
+#skills .evo { margin-top: 4px; } #skills .evo .ok { color: var(--good); } #skills .evo .no { color: var(--warn); }
+#skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px; gap: 8px; padding: 2px 4px; }
+#skills .sk .p, #skills .sk .v { text-align: right; font-family: var(--mono); color: var(--dim); }
+#skills .sk .w { grid-column: 1 / -1; color: var(--dim); font-size: 12px; margin-top: -2px; }
+#skills summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
 
 /* main */
 #main { display: grid; grid-template-columns: minmax(440px, 30%) 1fr; gap: 12px; margin-top: 10px; align-items: start; }
@@ -232,6 +240,7 @@ tr.r1 .score { color: var(--gold); }
   <div id="ancestors"></div>
   <div id="reminders"></div>
   <div id="races" class="card" hidden></div>
+  <div id="skills" class="card" hidden></div>
 
   <div id="pace" class="card"></div>
   <div id="targets" class="card">
@@ -428,6 +437,28 @@ function renderRaces(d) {
   el.innerHTML = `<div class="head">If you race</div>` + rs.slice(0, 4).map((r, i) => `<div class="rc${i === 0 ? " best" : ""}">
       <span class="nm">${esc(r.name)}</span><span>${esc(r.grade)}</span><span>${r.distance}m ${esc(r.ground)}</span>
       <span class="sc">${r.value.toFixed(0)}</span>${r.reasons.length ? `<span class="r">${esc(r.reasons.join(" · "))}</span>` : ""}</div>`).join("");
+}
+
+let skillsOpen = false;
+function renderSkills(d) {
+  const el = $("skills"), k = d.skills;
+  if (!k || d.event) { el.hidden = true; return; }
+  el.hidden = false;
+  const old = el.querySelector("details");
+  if (old) skillsOpen = old.open;
+  const row = o => `<div class="sk"><span>${esc(o.name)}</span><span class="p">${o.price} SP</span>`
+    + `<span class="p">h${o.hint}</span><span class="v">${o.value.toFixed(1)}</span>`
+    + (o.why.length ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
+  const now = k.now.length ? `<div class="now"><b>Buy now</b> (${esc(k.now_why)}): `
+    + k.now.map(o => `${esc(o.name)} ${o.price}`).join(" · ") + `</div>` : "";
+  const evo = k.evolutions.map(e => {
+    const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.current}/${c.total}</span>`).join(" or ")).join(" · ");
+    const base = e.base ? (e.base_owned ? `${esc(e.base)} ✓` : `<span class="no">buy ${esc(e.base)}</span>`) : "";
+    return `<div class="evo"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}: ${base}${base && conds ? " · " : ""}${conds}</div>`;
+  }).join("");
+  el.innerHTML = `<div class="head">Skills · ${k.sp} SP${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""}</div>` + now + evo
+    + `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary>End-of-run list: ${k.plan.length} skills, ${k.plan_cost} SP</summary>`
+    + k.plan.map(row).join("") + `</details>`;
 }
 
 function renderPick(d) {
@@ -670,7 +701,7 @@ function goalChip(T) {
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = false;
-  renderTop(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  renderTop(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }

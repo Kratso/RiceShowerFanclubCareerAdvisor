@@ -100,6 +100,9 @@ class RunState:
     speed_skill_hints: dict = field(default_factory=dict)   # unlearned target-speed skill id -> hint level (Ramonu decks)
     skill_hints: dict = field(default_factory=dict)   # skill id -> hint level now (0..5), for the deck's hint skills
     learned_skills: frozenset = frozenset()            # skill ids already learned
+    skill_tips: dict = field(default_factory=dict)     # (group_id, rarity) -> hint level, every hint (skill_tips_array)
+    talent_level: int = 0                              # trainee's talent rank (evolutions, card skill set)
+    skill_upgrades: tuple = ()                         # (condition id, current, total) per evolution condition
     race_turns: list[int] = field(default_factory=list)   # turns raced so far this run (gm.races.RaceLog)
     race_results: list = field(default_factory=list)      # (turn, program id, finish) per race run (race_history)
     races_on_offer: frozenset = frozenset()               # optional races on offer this turn (race_condition_array)

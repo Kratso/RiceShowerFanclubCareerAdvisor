@@ -1,0 +1,98 @@
+"""Milestone 7: skill prices, the end-of-run plan, evolutions and their conditions."""
+from __future__ import annotations
+
+import copy
+import unittest
+from pathlib import Path
+
+from gm import skills
+from gm.io import load_config, load_state
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _master():
+    from gm.parse import default_master
+    return default_master()
+
+
+HAS = _master().available and bool(_master().skill_meta)
+
+
+@unittest.skipUnless(HAS, "needs master.mdb (skill_data, skill upgrades)")
+class Skills(unittest.TestCase):
+    def setUp(self):
+        self.m = _master()
+        self.cfg = copy.deepcopy(load_config(ROOT / "config.yaml"))
+        self.cfg["goal"] = {"type": "cm", "distance": "mile", "style": "senko"}
+        s = load_state(ROOT / "examples" / "turn_classic_june.json")
+        s.card_id, s.talent_level, s.learned_skills, s.conditions = 101001, 5, frozenset(), frozenset()
+        s.skill_upgrades, s.velocity_skills, s.turn = (), None, 50
+        self.s = s
+        self.id = {v: k for k, v in self.m.skill_names.items()}
+
+    def tip(self, name, level):
+        meta = self.m.skill_meta[self.id[name]]
+        self.s.skill_tips[(meta.group, meta.rarity)] = level
+
+    def test_price_floors_per_skill(self):
+        self.s.skill_tips = {}
+        self.tip("Pace Chaser Corners ○", 4)                  # 130 x 0.65 = 84.5
+        self.tip("On the Attack", 3)                          # 180 x 0.7 = 126
+        self.assertEqual(skills.price(self.id["Pace Chaser Corners ○"], self.s), 84)
+        self.assertEqual(skills.price(self.id["On the Attack"], self.s), 126)
+        self.s.conditions = frozenset({skills.FAST_LEARNER})
+        self.assertEqual(skills.price(self.id["On the Attack"], self.s), 108)
+
+    def test_gold_comes_with_its_white(self):
+        self.s.skill_tips = {}
+        self.tip("In Body and Mind", 1)                       # gold hinted, its white (Homestretch Haste) not
+        opts = {o.name: o for o in skills.options(self.s, self.cfg)}
+        self.assertIn("Homestretch Haste", opts)
+        self.assertEqual(opts["In Body and Mind"].needs, [self.id["Homestretch Haste"]])
+        plan = {o.name for o in skills.plan(self.s, self.cfg, 10_000)}
+        self.assertTrue({"In Body and Mind", "Homestretch Haste"} <= plan)
+        cheap = {o.name for o in skills.plan(self.s, self.cfg, opts["Homestretch Haste"].price)}
+        self.assertNotIn("In Body and Mind", cheap)           # the gold alone is never bought
+
+    def test_plan_stays_in_budget(self):
+        self.s.skill_tips = {}
+        for n in ("Pace Chaser Corners ○", "On the Attack", "Mile Straightaways ○", "Shifting Gears"):
+            self.tip(n, 2)
+        for sp in (0, 100, 300, 700):
+            self.assertLessEqual(sum(o.price for o in skills.plan(self.s, self.cfg, sp)), sp)
+
+    def test_off_style_skills_wait(self):
+        self.s.skill_tips = {}
+        self.tip("Pace Chaser Corners ○", 3)
+        self.tip("End Closer Corners ○", 3)
+        v = {o.name: o.value for o in skills.options(self.s, self.cfg)}
+        self.assertGreater(v["Pace Chaser Corners ○"], 5 * v["End Closer Corners ○"])
+
+    def test_conditions_that_count(self):
+        ct = skills.counts_toward
+        self.assertTrue(ct("Obtain at least 2 Pace Chaser skills", self.id["Prepared to Pass"]))
+        self.assertTrue(ct("Obtain at least 2 mile race skills", self.id["Mile Maven"]))
+        self.assertTrue(ct("Obtain at least 2 skills that recover endurance", self.id["Triple 7s"]))
+        self.assertFalse(ct("Obtain at least 2 skills that recover endurance", self.id["Mile Maven"]))
+        self.assertIsNone(ct("Attain at least 800 Power", self.id["Mile Maven"]))
+
+    def test_evolution_needs_its_base_skill(self):
+        done = tuple((c, 9, 1) for c in (10100101, 10100102, 10100103, 10100104, 10100105))
+        self.s.skill_upgrades = done
+        evo = {e.name: e for e in skills.evolutions(self.s)}
+        self.assertEqual(evo["Frontier Spirit"].base_name, "Mile Maven")
+        self.assertFalse(evo["Frontier Spirit"].ready)
+        self.s.learned_skills = frozenset({self.id["Mile Maven"], self.id["Mile Straightaways ○"]})
+        self.assertTrue({e.name: e for e in skills.evolutions(self.s)}["Frontier Spirit"].ready)
+
+    def test_base_skill_is_worth_its_evolution(self):
+        self.s.skill_tips = {}
+        self.s.skill_upgrades = tuple((c, 9, 1) for c in (10100101, 10100102, 10100103, 10100104, 10100105))
+        opts = {o.name: o for o in skills.options(self.s, self.cfg)}
+        self.assertTrue(any("evolves into Frontier Spirit" in w for w in opts["Mile Maven"].why))
+        self.assertGreater(opts["Mile Maven"].value, opts["Changing Gears"].value - 0.01)
+
+
+if __name__ == "__main__":
+    unittest.main()

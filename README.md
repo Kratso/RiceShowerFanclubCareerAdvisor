@@ -30,7 +30,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/compare_events.py` / `tools/build_event_table.py` – event picks vs the player; outcome table from captured previews | Milestone 5 |
 | `gm/racelist.py` – race list ranking, race replay decoding, the continue rule | **Milestone 6**: "If you race" card and a race-result card; advisor = player on 26/29 recorded race entries (28/29 in its top 3) and 17/17 continue decisions |
 | `tools/compare_races.py` – race entries and continues vs the player | Milestone 6 |
-| Skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/skills.py` – skill shop: prices, end-of-run list, buy-now, evolutions | **Milestone 7**: Skills card; 75% of the player's final buys in the advisor's list, the evolution pick matched on 7/7 careers |
+| `tools/compare_skills.py` – skill buys and evolutions vs the player | Milestone 7 |
+| Lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -203,6 +205,29 @@ loss the top card says **Retry** or **Accept** and why:
 
 ```powershell
 py tools\compare_races.py captures             # race entries and continues vs the player
+```
+
+## Milestone 7 / skills
+
+The **Skills** card shows the SP now and projected at turn 78, what to buy now, the trainee's
+evolutions, and the end-of-run list (the best set of skills for that SP). The shop opens without
+a packet, so everything comes from the turn's data:
+
+- **On offer:** hinted skills (`skill_tips_array`) and the trainee's own skills (by talent rank).
+  A gold needs its white, and ◎ needs ○.
+- **Price:** base × (1 − hint discount: 10/20/30/35/40% at hint 1–5; Fast Learner another 10%),
+  rounded down per skill. This matches every recorded purchase.
+- **Value:** tier × effect × fit. Fit covers the run's style, distance and ground. Course,
+  season and weather skills count less, and so do position skills that don't suit the style.
+- **Evolutions:** each needs its base skill (the trainee's own skill at that talent rank) plus
+  its conditions; progress comes live from `skill_upgrade_info_array`. The base skill is worth
+  the evolution, and the skills an "Obtain at least N … skills" condition still needs share it.
+- **Buy now:** only planned skills at hint 4+, in the turns before a scenario race (or velocity
+  skills for Ramonu). Everything else waits for the end. Weights are under `skills:` in
+  `config.yaml`.
+
+```powershell
+py tools\compare_skills.py captures            # final buys, mid-run buys and evolutions vs the player
 ```
 
 ## Phase 0 checklist (done)

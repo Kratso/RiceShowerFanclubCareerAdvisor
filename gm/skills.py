@@ -1,0 +1,416 @@
+"""Milestone 7: what to buy in the skill shop, when, and the evolutions it leads to.
+
+The shop opens on the client without a packet; what it offers comes with every turn:
+
+* hinted skills (`skill_tips_array`, by skill group and rarity, with the hint level);
+* the trainee's own skills (master.mdb `available_skill_set`, by talent rank);
+* a higher tier needs the lower ones in its group (○ before ◎, white before gold: `group_rate`).
+
+Price = base cost (`single_mode_skill_need_point`) x (1 - hint discount), floored per skill
+(10/20/30/35/40% at hint 1-5; Fast Learner another 10%). Checked on every recorded purchase.
+
+Value (1.0 = a white speed / acceleration skill that fits the run):
+
+* tier: white / ○ 1.0, ◎ on top of ○ +0.5, gold on top of its white +1.5;
+* effect: speed / acceleration 1.0, recovery by distance, navigation, passives, debuffs, gate
+  less (`skills.effect`);
+* fit: a style / distance / ground the run doesn't use -> `skills.irrelevant`; course, season,
+  weather and ground-condition skills x `skills.situational`;
+* evolutions: a skill that counts toward an unmet "Obtain at least N ... skills" condition of
+  the trainee's evolutions gets `skills.evolution_value` / skills still needed.
+
+The end-of-run list is the best set within the SP (group knapsack, tiers bought in order). Buy
+now only what that list would buy anyway and whose price can't drop much more (hint 4+), before
+the scenario races or when Ramonu wants velocity skills.
+"""
+from __future__ import annotations
+
+import copy
+import math
+import re
+from dataclasses import dataclass, field
+
+from . import calendar as cal
+from .state import RunState
+
+DISCOUNT = (0.0, 0.10, 0.20, 0.30, 0.35, 0.40)
+FAST_LEARNER = 7                     # chara_effect id
+DEFAULTS = {
+    "tier": {"white": 1.0, "double": 0.5, "gold": 1.5, "inherited": 0.9},
+    "effect": {"speed": 1.0, "navigation": 0.5, "passive": 0.35, "debuff": 0.3, "gate": 0.3, "other": 0.3,
+               "recovery": {"short": 0.3, "mile": 0.6, "middle": 0.9, "long": 1.1}},
+    "irrelevant": 0.05,
+    "situational": 0.35,
+    "wrong_position": 0.5,             # front-half skills for a back runner and the reverse
+    "evolution_value": 3.0,
+    "buy_now": {"min_hint": 4, "min_value": 0.8, "max": 3, "race_window": 3},
+}
+SPEED_ABILITIES = {21, 22, 27, 31}   # current speed, target speed, acceleration
+RECOVERY, NAVIGATION, GATE = 9, 28, 10
+SITUATIONAL = re.compile(r"season==|weather==|ground_condition==|rotation==|track_id==|is_basis_distance|"
+                         r"time==|post_number|is_dirtgrade|grade==")
+STYLE_TAG = {"Front Runner": "101", "Pace Chaser": "102", "Late Surger": "103", "End Closer": "104"}
+DIST_TAG = {"sprint": "201", "mile": "202", "medium": "203", "long": "204"}
+SCENARIO_RACE_TURNS = (cal.GROWTH_RACE_TURN, cal.WBC_TURN, cal.SWBC_TURN, cal.GM_TURN)
+
+
+def _cfg(cfg: dict) -> dict:
+    out = copy.deepcopy(DEFAULTS)
+    for k, v in (cfg.get("skills") or {}).items():
+        out[k] = {**out[k], **v} if isinstance(out.get(k), dict) and isinstance(v, dict) else v
+    return out
+
+
+def _m():
+    from .parse import default_master
+    return default_master()
+
+
+def price(sid: int, state: RunState, m=None) -> int:
+    m = m or _m()
+    meta = m.skill_meta.get(sid)
+    lvl = state.skill_tips.get((meta.group, meta.rarity), 0) if meta else 0
+    d = DISCOUNT[min(max(lvl, 0), 5)] + (0.1 if FAST_LEARNER in state.conditions else 0.0)
+    return math.floor(m.skill_cost.get(sid, 0) * (1 - d) + 1e-9)
+
+
+def hint_level(sid: int, state: RunState, m=None) -> int:
+    m = m or _m()
+    meta = m.skill_meta.get(sid)
+    return state.skill_tips.get((meta.group, meta.rarity), 0) if meta else 0
+
+
+# ---------------------------------------------------------------- value
+
+def effect_mult(sid: int, state: RunState, cfg: dict, m=None) -> tuple[float, str]:
+    m = m or _m()
+    meta = m.skill_meta[sid]
+    e = _cfg(cfg)["effect"]
+    best, what = e["other"], "other"
+    for a, t in meta.abilities:
+        if t not in (0, 1):
+            v, k = e["debuff"], "debuff"
+        elif a in SPEED_ABILITIES:
+            v, k = e["speed"], "speed"
+        elif a == RECOVERY:
+            v, k = e["recovery"].get(_distance(state, cfg), 0.8), "recovery"
+        elif a == NAVIGATION:
+            v, k = e["navigation"], "navigation"
+        elif a == GATE:
+            v, k = e["gate"], "gate"
+        elif meta.category == 0 or a in (1, 2, 3, 4, 5):
+            v, k = e["passive"], "passive"
+        else:
+            continue
+        if v > best:
+            best, what = v, k
+    return best, what
+
+
+def _goal(state: RunState, cfg: dict):
+    from . import evaluate as ev
+    from .targets import run_goal
+    try:
+        return ev.stat_model(state, cfg).targets.goal or run_goal(state, cfg)
+    except Exception:              # noqa: BLE001
+        return run_goal(state, cfg)
+
+
+def _distance(state: RunState, cfg: dict) -> str:
+    return getattr(_goal(state, cfg), "distance", "middle")
+
+
+def fit(sid: int, state: RunState, cfg: dict, m=None) -> tuple[float, str]:
+    m = m or _m()
+    from .master import ANY_SKILL
+    c = _cfg(cfg)
+    rel = _goal(state, cfg).hint_relevance(m.skill_tags.get(sid, ANY_SKILL), c["irrelevant"])
+    if rel < 1:
+        return rel, "not this run's style / distance / ground"
+    meta = m.skill_meta[sid]
+    if SITUATIONAL.search(meta.condition) or any(t.startswith("6") for t in meta.tags):
+        return c["situational"], "course / season / weather"
+    style = getattr(_goal(state, cfg), "style", "senko")
+    front = style in ("nige", "senko")
+    if (front and re.search(r"order_rate>=?[5-9]\d", meta.condition)) or             (not front and re.search(r"order_rate<=?[1-5]\d|order==1|order<=[1-3]", meta.condition)):
+        return c["wrong_position"], "position doesn't suit the style"
+    return 1.0, ""
+
+
+def tier_value(sid: int, cfg: dict, m=None) -> float:
+    """What this tier adds on top of the tiers below it in its group."""
+    m = m or _m()
+    t = _cfg(cfg)["tier"]
+    meta = m.skill_meta[sid]
+    if meta.rarity >= 2:
+        return t["gold"] if any(m.skill_meta[s].group_rate > 0 and m.skill_meta[s].rarity == 1
+                                for s in m.skill_groups.get(meta.group, ())) else t["gold"] + t["white"]
+    if sid >= 900000:
+        return t["inherited"]                        # a parent's unique skill (inherited)
+    return t["double"] if meta.group_rate >= 2 else t["white"]
+
+
+# ---------------------------------------------------------------- evolutions
+
+@dataclass
+class Condition:
+    id: int
+    text: str
+    current: int
+    total: int
+
+    @property
+    def met(self) -> bool:
+        return self.total > 0 and self.current >= self.total
+
+
+@dataclass
+class Evolution:
+    skill: int
+    name: str
+    rank: int
+    groups: list[list[Condition]]      # every group needed; any condition in a group does
+    unlocked: bool                     # talent rank reached
+    base: int | None = None            # the trainee's own skill at that rank, which evolves
+    base_name: str = ""
+    base_owned: bool = False
+
+    @property
+    def conditions_met(self) -> bool:
+        return all(any(c.met for c in g) for g in self.groups)
+
+    @property
+    def ready(self) -> bool:
+        return self.unlocked and self.base_owned and self.conditions_met
+
+    def fixable(self) -> bool:
+        """Every unmet condition group can still be met by buying skills."""
+        return all(any(c.met or counts_toward(c.text, 0) is not None for c in g) for g in self.groups)
+
+
+def evolutions(state: RunState, m=None) -> list[Evolution]:
+    m = m or _m()
+    prog = {cid: (cur, tot) for cid, cur, tot in state.skill_upgrades}
+    out = []
+    for sid, rank, conds in m.upgrades.get(state.card_id, ()):
+        groups: dict[int, list[Condition]] = {}
+        for num, _sub, cid in conds:
+            cur, tot = prog.get(cid, (0, 0))
+            groups.setdefault(num, []).append(Condition(cid, m.upgrade_text.get(cid, str(cid)), cur, tot))
+        bases = [b for b, r in m.card_skill_set.get(state.card_id, ()) if r == rank]
+        base = bases[0] if len(bases) == 1 else None
+        out.append(Evolution(sid, m.skill_names.get(sid, str(sid)), rank, list(groups.values()),
+                             state.talent_level >= rank, base, m.skill_names.get(base, "") if base else "",
+                             base is None or base in state.learned_skills))
+    return out
+
+
+def counts_toward(text: str, sid: int, m=None):
+    """Whether skill `sid` counts for an "Obtain at least N ... skills" condition (None = the
+    text isn't one)."""
+    m = m or _m()
+    meta = m.skill_meta.get(sid)
+    mm = re.match(r'Obtain the skill "(.+)"', text)
+    if mm:
+        return meta is not None and m.skill_names.get(sid) == mm.group(1)
+    mm = re.match(r"Obtain at least \d+ (?:skills? (that .+)|(.+?) skills?)$", text)
+    if not mm:
+        return None
+    if meta is None:
+        return False
+    what = mm.group(1) or mm.group(2)
+    for k, tag in {**STYLE_TAG, **{f"{d} race": t for d, t in DIST_TAG.items()}}.items():
+        if what == k:
+            return tag in meta.tags
+    self_ab = {a for a, t in meta.abilities if t in (0, 1)}
+    return {"dirt race": "502" in meta.tags, "turf race": "501" in meta.tags,
+            "passive": meta.category == 0,
+            "that increase velocity": 27 in self_ab, "that increase acceleration": 31 in self_ab,
+            "that recover endurance": RECOVERY in self_ab,
+            "that increase navigation": NAVIGATION in self_ab}.get(what, False)
+
+
+def evolution_bonuses(cands: dict[int, tuple[float, int]], state: RunState, cfg: dict,
+                      evos=None, m=None) -> dict[int, tuple[float, str]]:
+    """Bonus per skill for unmet "Obtain at least N ... skills" conditions of evolutions the
+    trainee can reach: the N still needed go to the best-value-per-SP skills that count
+    (`cands`: skill id -> (value, price)), `evolution_value` / N each."""
+    m = m or _m()
+    c = _cfg(cfg)
+    out: dict[int, tuple[float, str]] = {}
+    def add(s, v, w):
+        v0, w0 = out.get(s, (0.0, ""))
+        out[s] = (v0 + v, (w0 + "; " if w0 else "") + w)
+
+    for evo in evos if evos is not None else evolutions(state, m):
+        if not evo.unlocked or evo.ready or not evo.fixable():
+            continue
+        if not evo.base_owned:
+            if evo.base not in cands:
+                continue
+            add(evo.base, c["evolution_value"], f"evolves into {evo.name}"
+                + ("" if evo.conditions_met else " (conditions still open)"))
+        for g in evo.groups:
+            if any(x.met for x in g):
+                continue
+            for x in g:
+                who = [s for s in cands if counts_toward(x.text, s, m)]
+                if not who:
+                    continue
+                need = max(x.total - x.current, 1)
+                who.sort(key=lambda s: (-cands[s][0] / max(cands[s][1], 1), cands[s][1]))
+                for s in who[:need]:
+                    add(s, c["evolution_value"] / need, f"{evo.name}: {x.text} ({x.current}/{x.total})")
+                break
+    return out
+
+
+# ---------------------------------------------------------------- the shop
+
+@dataclass
+class SkillOption:
+    id: int
+    name: str
+    price: int
+    hint: int
+    value: float
+    needs: list[int] = field(default_factory=list)   # lower tiers bought with it
+    why: list[str] = field(default_factory=list)
+
+
+def offered(state: RunState, m=None) -> set[int]:
+    """Skills the shop lists now (not learned): hinted ones and the trainee's own skills."""
+    m = m or _m()
+    out = set()
+    tipped = {k for k, v in state.skill_tips.items() if v is not None}
+    for grp, ids in m.skill_groups.items():
+        for sid in ids:
+            meta = m.skill_meta[sid]
+            if meta.group_rate > 0 and (meta.group, meta.rarity) in tipped:
+                out.add(sid)
+    for sid, rank in m.card_skill_set.get(state.card_id, ()):
+        if rank <= state.talent_level and sid in m.skill_meta:
+            out.add(sid)
+    for sid in list(out):                            # a higher tier brings its lower tiers into the shop
+        meta = m.skill_meta[sid]
+        out.update(s for s in m.skill_groups.get(meta.group, ()) if 0 < m.skill_meta[s].group_rate < meta.group_rate)
+    return {s for s in out if s not in state.learned_skills and m.skill_cost.get(s)}
+
+
+def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
+    m = m or _m()
+    evos = evolutions(state, m)
+    base = {}
+    for sid in offered(state, m):
+        f, fwhy = fit(sid, state, cfg, m)
+        e, ewhy = effect_mult(sid, state, cfg, m)
+        base[sid] = (tier_value(sid, cfg, m) * f * e, [ewhy] + ([fwhy] if fwhy else []))
+    bonus = evolution_bonuses({s: (v, price(s, state, m)) for s, (v, _w) in base.items()}, state, cfg, evos, m)
+    out = []
+    for sid, (v, why) in base.items():
+        meta = m.skill_meta[sid]
+        if sid in bonus:
+            v += bonus[sid][0]
+            why = why + ["evolution · " + bonus[sid][1]]
+        needs = [s for s in m.skill_groups.get(meta.group, ())
+                 if 0 < m.skill_meta[s].group_rate < meta.group_rate and s not in state.learned_skills]
+        out.append(SkillOption(sid, m.skill_names.get(sid, str(sid)), price(sid, state, m),
+                               hint_level(sid, state, m), round(v, 3), needs, why))
+    return sorted(out, key=lambda o: (-o.value, o.price))
+
+
+def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None) -> list[SkillOption]:
+    """The best set of skills for `sp` SP (default: SP now): per group, buy tiers in order
+    (a tier's lower tiers come with it), maximising the total value."""
+    m = m or _m()
+    sp = state.skill_pts if sp is None else sp
+    opts = opts if opts is not None else options(state, cfg, m)
+    by = {o.id: o for o in opts}
+    groups: dict[int, list[SkillOption]] = {}
+    for o in opts:
+        groups.setdefault(m.skill_meta[o.id].group, []).append(o)
+    choices = []                                     # per group: [(cost, value, [options])]
+    for grp, os_ in groups.items():
+        chain = sorted(os_, key=lambda o: m.skill_meta[o.id].group_rate)
+        alts, cost, val, picked = [], 0, 0.0, []
+        for o in chain:
+            extra = [by[n] for n in o.needs if n in by and by[n] not in picked]
+            if len(extra) != len([n for n in o.needs if n not in {p.id for p in picked}]):
+                break                                # a lower tier the shop doesn't offer
+            for x in extra + [o]:
+                cost += x.price
+                val += x.value
+                picked.append(x)
+            alts.append((cost, val, list(picked)))
+        if alts:
+            choices.append(alts)
+    best = {0: (0.0, [])}                            # cost -> (value, picks)
+    for alts in choices:
+        nxt = dict(best)
+        for c0, (v0, p0) in best.items():
+            for c, v, p in alts:
+                cc = c0 + c
+                if cc <= sp and v > 0 and (cc not in nxt or nxt[cc][0] < v0 + v):
+                    nxt[cc] = (v0 + v, p0 + p)
+        best = _prune(nxt)
+    _v, picks = max(best.values(), key=lambda t: t[0])
+    return sorted(picks, key=lambda o: (-o.value, o.price))
+
+
+def _prune(table: dict) -> dict:
+    """Keep only entries that beat every cheaper one."""
+    out, top = {}, -1.0
+    for c in sorted(table):
+        if table[c][0] > top + 1e-9:
+            out[c], top = table[c], table[c][0]
+    return out
+
+
+@dataclass
+class SkillAdvice:
+    sp: int
+    sp_end: int
+    end_plan: list[SkillOption]
+    buy_now: list[SkillOption]
+    now_why: str
+    evolutions: list[Evolution]
+
+
+def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
+    m = _m()
+    if not m.skill_meta:
+        return None
+    c = _cfg(cfg)
+    try:
+        from . import evaluate as ev
+        sp_end = max(ev.stat_model(state, cfg).sp_projected, state.skill_pts)
+    except Exception:              # noqa: BLE001
+        sp_end = state.skill_pts
+    if state.turn >= cal.GM_TURN:
+        sp_end = state.skill_pts
+    opts = options(state, cfg, m)
+    end = plan(state, cfg, sp_end, opts, m)
+    now, why = [], ""
+    bn = c["buy_now"]
+    next_race = next((t for t in SCENARIO_RACE_TURNS if t >= state.turn), None)
+    near_race = next_race is not None and next_race - state.turn <= bn["race_window"]
+    ramonu = state.velocity_skills is not None and state.velocity_skills < 5
+    if state.turn >= cal.GM_TURN:
+        now, why = plan(state, cfg, state.skill_pts, opts, m), "last chance: spend it all"
+    elif near_race or ramonu:
+        budget = state.skill_pts
+        for o in end:
+            if len(now) >= bn["max"]:
+                break
+            speedy = ramonu and o.id in m.velocity_skills
+            if o.value < bn["min_value"] and not speedy:
+                continue
+            if o.hint < bn["min_hint"] and not speedy:
+                continue
+            cost = o.price + sum(x.price for x in end if x.id in o.needs and x not in now)
+            if cost <= budget:
+                now.append(o)
+                budget -= cost
+        if now:
+            why = (f"before the scenario race on turn {next_race}" if near_race else "Ramonu: velocity skills raise her TE")
+    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m))
