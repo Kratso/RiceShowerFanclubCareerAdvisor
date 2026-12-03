@@ -131,6 +131,18 @@ a card with no skill left always gives the stats. A skill hint is worth the SP i
 skill's cost (10% per level for 1-3, 5% for 4-5), more for a skill's first hint, scaled by
 style / distance relevance. All of it comes from master.mdb, the same data GameTora shows.
 
+**Trainees.** `data/characters.json` (from GameTora) holds per-trainee tuning, now for Mr. C.B.,
+Narita Taishin (Steampunk) and Oguri Cap (Christmas):
+- **Secret events.** A race on a turn a secret event needs won is worth p(win)^(wins left) x the
+  reward, with stats and SP x (1 + Race Bonus). Wins are tracked across packets, and objective
+  copies of races count.
+- **Heals.** Taishin's infirmary gets extra value while Practice Poor is on before the Nikkei Sho.
+- **Event choices.** A choice that unlocks a secret event, or steers an event chain, gets extra
+  value.
+- **Default goal.** The trainee's default goal (CM 23, style, variant) is used until one is picked.
+
+Track-specific hint skills (e.g. Nakayama Racecourse) count only at the event's track.
+
 ## Milestone 5 / events
 
 On an event screen with options, the top card turns into **Event**: the option to pick (and its

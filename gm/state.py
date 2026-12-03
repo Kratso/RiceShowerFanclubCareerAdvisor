@@ -100,6 +100,9 @@ class RunState:
     skill_hints: dict = field(default_factory=dict)   # skill id -> hint level now (0..5), for the deck's hint skills
     learned_skills: frozenset = frozenset()            # skill ids already learned
     race_turns: list[int] = field(default_factory=list)   # turns raced so far this run (gm.races.RaceLog)
+    race_results: list = field(default_factory=list)      # (turn, program id, finish) per race run (race_history)
+    races_on_offer: frozenset = frozenset()               # optional races on offer this turn (race_condition_array)
+    conditions: frozenset = frozenset()                   # condition ids on the trainee (chara_effect_id_array)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})
     wisdom_ready: bool = False

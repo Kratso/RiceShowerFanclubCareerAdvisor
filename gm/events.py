@@ -354,6 +354,13 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
     if not ev.name and master is not None:
         ev.name = clean(master.story_names.get(ev.story_id, ""))
     ranked = [score_choice(c, state, cfg, ctx, master) for c in ev.choices]
+    from .characters import choice_bonus
+    for r in ranked:
+        bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg)
+        if bonus and r.score is not None:
+            r.score = round(r.score + bonus, 1)
+            r.breakdown["secret"] = round(bonus, 1)
+        r.reasons.extend(why)
     ranked.sort(key=lambda r: (r.score is None, -(r.score or 0.0)))
     best = ranked[0]
     name = ev.name or f"event {ev.event_id}"

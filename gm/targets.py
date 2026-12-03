@@ -128,16 +128,21 @@ class Goal:
     picked: bool = False       # set for this run on the panel's run-setup picker
     event: str | None = None   # PvP event key (data/pvp_events.json), e.g. "cm-23"
     variant: str = ""          # the event's stat-line variant ("" = base line)
+    track: int | None = None   # racecourse id of the event (None = hints aren't judged by track)
 
     def hint_relevance(self, tags, irrelevant: float) -> float:
-        """1 for a skill that works at this style / distance / ground (or any), else `irrelevant`."""
+        """1 for a skill that works at this style / distance / ground / track (or any), else `irrelevant`."""
         ok = ((not tags.styles or self.style in tags.styles)
               and (not tags.distances or self.distance in tags.distances)
-              and (not tags.grounds or self.ground is None or self.ground in tags.grounds))
+              and (not tags.grounds or self.ground is None or self.ground in tags.grounds)
+              and (not getattr(tags, "tracks", None) or self.track is None or self.track in tags.tracks))
         return 1.0 if ok else irrelevant
 
 
 _EVENTS_CACHE: dict[str, tuple[float, dict]] = {}
+# Racecourse ids (skill_data `track_id==N`) by the names data/pvp_events.json uses.
+TRACK_IDS = {"sapporo": 10001, "hakodate": 10002, "niigata": 10003, "fukushima": 10004, "nakayama": 10005,
+             "tokyo": 10006, "chukyo": 10007, "kyoto": 10008, "hanshin": 10009, "kokura": 10010, "oi": 10101}
 
 
 def pvp_events(cfg: dict) -> dict[str, dict]:
@@ -204,7 +209,9 @@ def best_style(state: RunState, order=STYLES) -> str:
 def run_goal(state: RunState, cfg: dict, picked: dict | None = None) -> Goal:
     """The run's goal: what was picked for this run on the panel (`picked`, saved with the
     run's targets), else config `goal:`, with "auto" filled from the aptitudes."""
-    g = {**(cfg.get("goal") or {}), **(picked or {})}
+    from .characters import default_goal
+    # The trainee's default (data/characters.json) stands in until a goal is picked on the panel.
+    g = {**(cfg.get("goal") or {}), **((default_goal(state, cfg) or {}) if not picked else {}), **(picked or {})}
     event = pvp_events(cfg).get(g.get("event") or "")
     kind = str(g.get("type", "cm")).lower()
     if event:
@@ -236,7 +243,8 @@ def run_goal(state: RunState, cfg: dict, picked: dict | None = None) -> Goal:
         bool(event) or all(picked.get(k) for k in ("type", "distance")))
     return Goal(kind, dist, style, ground, f"{kind.upper()}: " + ", ".join(why)
                 + (" · picked for this run" if picked_all else ""), picked_all,
-                event["key"] if event else None, variant)
+                event["key"] if event else None, variant,
+                TRACK_IDS.get(str(event.get("track", "")).lower()) if event else None)
 
 
 def pressure_cfg(cfg: dict) -> dict:

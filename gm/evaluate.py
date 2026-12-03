@@ -662,6 +662,13 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         bd.update(rbd)
         reasons += rr
 
+    if cmd.kind in ("race", "infirmary"):
+        from . import characters as ch
+        sv, sr = (ch.race_secret_value if cmd.kind == "race" else ch.infirmary_secret_value)(cmd, state, cfg)
+        if sv:
+            bd["secret"] = sv
+            reasons += sr
+
     fac = facility_value(cmd, state, cfg)
     if fac:
         bd["facility"] = ok * fac

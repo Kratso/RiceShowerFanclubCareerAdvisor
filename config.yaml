@@ -251,3 +251,10 @@ absorb:
   # 2 new on power +100% stats +10 SP (t67), 1 new +25..60% (t15).
   yellow_gain_frac: 0.25
   yellow_sp_per_rainbow: 6
+
+# Per-trainee tuning (gm/characters.py, data/characters.json from GameTora): secret events that
+# need race wins (stats / SP x Race Bonus), heals before them, unlocking choices, event chains,
+# and the trainee's default goal on the run-setup picker.
+characters:
+  enabled: true
+  win_prob: 0.85               # chance to win a race a secret event needs

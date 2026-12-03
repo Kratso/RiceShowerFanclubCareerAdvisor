@@ -87,6 +87,7 @@ class SkillTags:
     styles: frozenset = frozenset()      # STYLES names: nige / senko / sashi / oikomi
     distances: frozenset = frozenset()   # DISTANCES names: short / mile / middle / long
     grounds: frozenset = frozenset()     # turf / dirt
+    tracks: frozenset = frozenset()      # racecourse ids (track_id: 10005 Nakayama, 10006 Tokyo, ...)
 
 
 ANY_SKILL = SkillTags()
@@ -101,7 +102,8 @@ def skill_tags_of(condition: str) -> SkillTags:
     def ids(key, table):
         return frozenset(table[int(m)] for m in re.findall(key + r"==(\d)", condition) if int(m) in table)
     return SkillTags(ids("running_style", _STYLE_BY_ID), ids("distance_type", _DIST_BY_ID),
-                     ids("ground_type", _GROUND_BY_ID))
+                     ids("ground_type", _GROUND_BY_ID),
+                     frozenset(int(m) for m in re.findall(r"track_id==(\d+)", condition)))
 
 
 VELOCITY_ABILITY = 27                       # skill_data ability_type: target speed up
@@ -145,6 +147,7 @@ class Master:
         self.card_hint_stats: dict[int, dict[str, int]] = {}    # hint_gain_type 1: the card's stat/SP hint
         self.skill_cost: dict[int, int] = {}                    # single_mode_skill_need_point
         self.skill_group: dict[int, tuple[int, int]] = {}       # skill id -> (group_id, rarity), as skill_tips_array keys
+        self.program_base: dict[int, int] = {}      # single_mode_program id -> base program (objective copies)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         if self.path and self.path.is_file():
             try:
@@ -187,6 +190,10 @@ class Master:
                 self.crystal_groups[(chara, lvl)] = (passive, active, aturns)
             self.chara_names = dict(q('select "index", text from text_data where category = 6'))
             self._load_race_bonus(q)
+            try:
+                self.program_base = {i: b for i, b in q("select id, base_program_id from single_mode_program") if b}
+            except sqlite3.Error:
+                self.program_base = {}
             self._load_skill_tags(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(

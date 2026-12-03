@@ -265,6 +265,12 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
         state.velocity_skills = sum(1 for k in chara.get("skill_array") or ()
                                     if isinstance(k, dict) and k.get("skill_id") in master.velocity_skills)
     state.race_turns = sorted({r.get("turn") for r in data.get("race_history") or () if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn})
+    state.race_results = sorted((r["turn"], r.get("program_id"), r.get("result_rank"))
+                                for r in data.get("race_history") or ()
+                                if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn)
+    state.races_on_offer = frozenset(r.get("program_id") for r in data.get("race_condition_array") or ()
+                                     if isinstance(r, dict))
+    state.conditions = frozenset(int(x) for x in chara.get("chara_effect_id_array") or () if isinstance(x, int))
     objectives = master.objective_turns(chara.get("route_race_id_array"))
     # The route table is shared with other scenarios: URA finals rows sit on 74/76, where
     # Grand Masters has no race (finals training 73-77, GM race on 78). Keep only turns a
