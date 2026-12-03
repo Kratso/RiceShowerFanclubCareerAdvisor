@@ -60,6 +60,7 @@ from .mechanics import (
     fragments_awarded, wisdom_color_from_full, wisdom_color_probs,
 )
 from .plan import load_plan, status_lines
+from . import racelist
 from .state import Command, RunState, SupportOnFacility
 from .targets import StatModel, TargetStore, Targets, build_model, run_goal, stat_model
 
@@ -106,6 +107,8 @@ class Advice:
     stats: StatModel | None = None    # Milestone 4: targets, projection, pace per stat
     event: object | None = None       # Milestone 5: gm.events.EventAdvice when an event with choices is on screen
     reminders: list = field(default_factory=list)   # VF checks: end-of-Junior pace, Ramonu shop
+    races: list = field(default_factory=list)       # Milestone 6: gm.racelist.RaceOption, best first
+    race_result: object | None = None               # Milestone 6: (RaceResult, (retry?, why) | None)
 
 
 # ---------------------------------------------------------------- helpers
@@ -564,7 +567,7 @@ def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, floa
     return bd, reasons
 
 
-GRADE_NAMES = {100: "G1", 200: "G2", 300: "G3", 400: "OP", 700: "Pre-OP"}
+GRADE_NAMES = {100: "G1", 200: "G2", 300: "G3", 400: "OP", 700: "Pre-OP", 800: "Maiden", 900: "Debut"}
 
 
 def goal_progress(goal: dict, state: RunState) -> int:
@@ -1065,6 +1068,16 @@ def ramonu_reminder(state: RunState, cfg: dict) -> str | None:
             f"buy before training for her TE. Shop: {'; '.join(picks[:4])}")
 
 
+def race_list(state: RunState, cfg: dict) -> list:
+    """The races on offer, ranked, when racing is an option this turn (not on objective turns)."""
+    if not any(c.kind == "race" and c.enabled for c in state.commands):
+        return []
+    try:
+        return racelist.rank_races(state, cfg)
+    except Exception:              # noqa: BLE001 – advice extra, never break the main ranking
+        return []
+
+
 def reminders(state: RunState, cfg: dict) -> list[str]:
     return [r for r in (junior_check(state, cfg), ramonu_reminder(state, cfg)) if r]
 
@@ -1131,6 +1144,9 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         stats=state.stat_model,
         event=event,
         reminders=reminders(state, cfg),
+        races=race_list(state, cfg),
+        race_result=(state.race_result, racelist.continue_advice(state, state.race_result, cfg))
+        if state.race_result is not None else None,
     )
 
 

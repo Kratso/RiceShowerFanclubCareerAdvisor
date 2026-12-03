@@ -13,6 +13,7 @@ skeleton it may return None, which becomes a "skip" event instead of a crash.
 """
 from __future__ import annotations
 
+import copy
 import json
 import queue
 import threading
@@ -178,6 +179,20 @@ EVENTS = EventTracker()
 RACES = RaceLog()          # turns raced this run (consecutive-race penalty)
 
 
+def race_result_state(body, last: RunState | None) -> RunState | None:
+    """Milestone 6: a response with a race replay (result / continue screen) shows the last
+    parsed state with the trainee's finish, for the continue advice."""
+    from gm.racelist import race_result
+    if last is None or not isinstance(body, dict):
+        return None
+    res = race_result(body)
+    if res is None:
+        return None
+    st = copy.copy(last)
+    st.race_result, st.stat_model = res, None
+    return st
+
+
 def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> SourceEvent:
     tracker = tracker or EVENTS
     try:
@@ -189,6 +204,9 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
             state = tracker.preview(data.get("data", data))
             if state is not None:
                 return SourceEvent("state", origin, state, message="event preview")
+            state = race_result_state(data.get("data", data), tracker.last)
+            if state is not None:
+                return SourceEvent("state", origin, state, message="race result")
         elif state is not None:
             tracker.state(state)
     except Exception as e:              # noqa: BLE001 – skeleton parser: never crash the loop

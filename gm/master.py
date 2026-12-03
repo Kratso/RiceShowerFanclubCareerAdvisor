@@ -152,6 +152,8 @@ class Master:
         self.skill_group: dict[int, tuple[int, int]] = {}       # skill id -> (group_id, rarity), as skill_tips_array keys
         self.program_base: dict[int, int] = {}      # single_mode_program id -> base program (objective copies)
         self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
+        self.program_course: dict[int, tuple[str, int, int, int]] = {}  # program -> (name, distance m, ground 1 turf / 2 dirt, fan_set_id)
+        self.fan_counts: dict[int, dict[int, int]] = {}                # fan_set_id -> {finish (1-based): fans}
         self.route_goals: dict[int, tuple[int, int, int, int, int, int]] = {}   # route_race id -> (turn, sort, type, cond, v1, v2)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         self.course_part_skills: set[int] = set()  # white / gold skills for corners / straights (Corner Adept, Medium Straightaways...)
@@ -206,6 +208,16 @@ class Master:
                     "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id")}
             except sqlite3.Error:
                 self.program_base, self.program_info = {}, {}
+            try:    # race-list data (Milestone 6): name, course, fans by finish
+                names = dict(q('select "index", text from text_data where category = 28'))
+                self.program_course = {pid: (names.get(ri, f"race {pid}"), dist, ground, fset) for pid, ri, dist, ground, fset in q(
+                    "select p.id, p.race_instance_id, cs.distance, cs.ground, p.fan_set_id from single_mode_program p "
+                    "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id "
+                    "join race_course_set cs on cs.id = r.course_set")}
+                for fset, order, fans in q("select fan_set_id, \"order\", fan_count from single_mode_fan_count"):
+                    self.fan_counts.setdefault(fset, {})[order] = fans
+            except sqlite3.Error:
+                self.program_course, self.fan_counts = {}, {}
             self._load_skill_tags(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
@@ -324,6 +336,15 @@ class Master:
                 out[turn] = cond
         return out
 
+
+    def objective_places(self, route_race_ids) -> dict[int, tuple[int, int]]:
+        """Objective race turn -> (program id, the finish it needs; 0 = just run it)."""
+        out = {}
+        for rid in route_race_ids or ():
+            g = self.route_goals.get(rid)
+            if g and g[2] == RACE_CONDITION:
+                out[g[0]] = (g[3], g[4])
+        return out
 
     def run_goals(self, route_race_ids) -> list[dict]:
         """The run's non-race objectives: fan counts and race-result counts with their deadline

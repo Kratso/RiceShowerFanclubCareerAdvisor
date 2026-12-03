@@ -210,6 +210,15 @@ races:
     miss_value: 600
     place_prob: 0.85           # chance to place well enough in a counting race
     fans_prob: 0.9             # chance a race brings `fans_per_race` fans
+  # Milestone 6 race list: value = race_base x grade_mult x fit (+ fans for 1st x fit x win_prob
+  # while behind the fan curve, + secret events / result objectives x fit).
+  entry:
+    grade_mult: {100: 1.0, 200: 0.75, 300: 0.6, 400: 0.45, 700: 0.3}   # G1 G2 G3 OP Pre-OP
+    fit: {8: 1.0, 7: 1.0, 6: 0.75, 5: 0.45, 4: 0.2, 3: 0.1, 2: 0.05, 1: 0.0}   # worst aptitude S..G
+    win_prob: 0.85
+  # Continues after a loss: always the GM final and a missed objective place; year-end races
+  # while more than `reserve` are left; a secret event's win while at least `secret_min` are left.
+  continues: {reserve: 1, secret_min: 2}
   # Racing 3+ turns in a row risks an after-race penalty: mood down, stats down, sometimes a bad
   # condition. Chance by position in the streak (the last entry holds for longer streaks).
   # Estimates, not measured: the captures have one 3-race streak (23-25, run 0), no penalty.

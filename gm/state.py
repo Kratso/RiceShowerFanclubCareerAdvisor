@@ -127,6 +127,9 @@ class RunState:
     run_id: str = ""                    # chara_info.single_mode_chara_id (one per career); "" = hand-made state
     start_time: str = ""                # chara_info.start_time
     objective_distances: list[int] = field(default_factory=list)  # metres of the route's objective races
+    objective_places: dict = field(default_factory=dict)          # objective race turn -> (program, finish it needs; 0 = run it)
+    race_result: Optional[object] = None                           # gm.racelist.RaceResult on a race's result screen
+    continues_left: Optional[int] = None                          # home_info.available_continue_num (alarm clocks)
     objective_turns: list[int] = field(default_factory=list)      # turns of the route's objective races (master.mdb)
     event: Optional[PendingEvent] = None   # Milestone 5: event on screen (first of unchecked_event_array)
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)

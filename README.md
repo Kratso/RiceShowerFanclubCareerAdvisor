@@ -28,7 +28,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/build_pace_curve.py` – stat-by-turn reference curve from captures → `data/pace_curve.json` | Milestone 4 |
 | `gm/events.py` – event screens: which option to pick and why (server preview, else `data/events.json`) | **Milestone 5**: ranked options in the Suggested card; advisor = player on 56% of 93 recorded event screens, 87% within 5 points ([report](docs/events_report.md)) |
 | `tools/compare_events.py` / `tools/build_event_table.py` – event picks vs the player; outcome table from captured previews | Milestone 5 |
-| Races & continues (M6), skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/racelist.py` – race list ranking, race replay decoding, the continue rule | **Milestone 6**: "If you race" card and a race-result card; advisor = player on 26/29 recorded race entries (28/29 in its top 3) and 17/17 continue decisions |
+| `tools/compare_races.py` – race entries and continues vs the player | Milestone 6 |
+| Skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -181,6 +183,27 @@ py tools\build_event_table.py captures          # add new previews to data/event
 ```
 
 Coverage, decoding and the comparison: [docs/events_report.md](docs/events_report.md).
+
+## Milestone 6 / races and continues
+
+The race list opens without a packet, so the races on offer come with the main turn. On a turn
+where racing is allowed (and not an objective race), the **If you race** card ranks them. Each
+race is valued by grade x course fit (the worse of the distance and ground aptitudes), plus fans
+for 1st while the run is behind its fan curve, plus the trainee's secret events and the run's
+result objectives. Weights are under `races.entry` in `config.yaml`.
+
+After a race the client gets the replay, and the panel reads the trainee's finish from it. On a
+loss the top card says **Retry** or **Accept** and why:
+
+- retry the Grand Masters final;
+- retry a career objective missed on its required place;
+- retry a year-end race while more than `races.continues.reserve` continues are left;
+- retry a secret event's required win while at least `secret_min` are left;
+- otherwise keep the continue.
+
+```powershell
+py tools\compare_races.py captures             # race entries and continues vs the player
+```
 
 ## Phase 0 checklist (done)
 

@@ -200,6 +200,14 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "absorb": advice.absorb,
         "ancestors_pick": advice.ancestors_pick,
         "reminders": list(advice.reminders),
+        "races": [{"program": r.program, "name": r.name, "grade": r.grade, "distance": r.distance,
+                   "ground": r.ground, "fit": round(r.fit, 2), "value": r.value, "reasons": r.reasons}
+                  for r in advice.races],
+        "race_result": None if advice.race_result is None else {
+            "program": advice.race_result[0].program, "finish": advice.race_result[0].finish,
+            "runners": advice.race_result[0].runners,
+            "retry": None if advice.race_result[1] is None else advice.race_result[1][0],
+            "why": None if advice.race_result[1] is None else advice.race_result[1][1]},
         "event": event_dict(advice.event) if advice.event is not None else None,
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],

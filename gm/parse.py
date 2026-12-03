@@ -300,6 +300,9 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     objectives = {t: v for t, v in objectives.items() if cal.race_available(t, debut)}
     state.objective_distances = master.objective_distances(chara.get("route_race_id_array"))
     state.objective_turns = sorted(objectives)
+    state.objective_places = master.objective_places(chara.get("route_race_id_array"))
+    if isinstance(home.get("available_continue_num"), int):
+        state.continues_left = home["available_continue_num"]
     state.objective_race_next_turn = (turn + 1) in objectives
 
     cmds = home.get("command_info_array") or ()
