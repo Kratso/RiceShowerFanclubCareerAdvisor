@@ -103,6 +103,15 @@ body { padding: 12px 16px 24px; }
 #pick .gains { display: flex; flex-wrap: wrap; gap: 4px; }
 #pick .why { grid-column: 1 / -1; color: var(--dim); font-size: 14px; }
 #pick .alt { font-size: 13px; color: var(--dim); text-align: right; white-space: nowrap; }
+#pick.event { border-left-color: var(--warn); }
+#pick .evname { font-size: 15px; color: var(--text); font-weight: 600; }
+#pick .choices { grid-column: 1 / -1; display: grid; gap: 4px; margin-top: 4px; }
+#pick .ch { display: grid; grid-template-columns: 92px 56px 1fr; gap: 10px; align-items: baseline; font-size: 13px;
+  padding: 4px 8px; border-radius: 6px; background: var(--panel2); }
+#pick .ch.best { outline: 2px solid var(--good); }
+#pick .ch .n { font-weight: 700; } #pick .ch .sc { text-align: right; font-family: var(--mono); color: var(--dim); }
+#pick .ch .r { color: var(--dim); }
+#pick .src { font-size: 11px; color: var(--faint); }
 
 /* absorb */
 #absorb { display: none; margin-top: 10px; padding: 14px 18px; border-radius: 10px; font-size: 19px; font-weight: 600;
@@ -357,7 +366,28 @@ function actLabel(a) {
     + esc(a.id.replace(/^race:/, "race ")) + (a.objective ? ' <span class="pill red">objective</span>' : "");
 }
 
+function renderEvent(d) {
+  const el = $("pick"), e = d.event, best = e.choices[0];
+  el.classList.add("event");
+  const what = e.known ? `Choice ${best.number} <span style="font-size:16px;color:var(--dim)">(${esc(best.position)} option)</span>` : "pick by hand";
+  const nxt = e.choices.find((c, i) => i > 0 && c.score != null);
+  const alt = e.known && nxt ? `next: choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
+  const chips = e.known ? best.effects.map(x => `<span class="chip ${/[-−]\d/.test(x) || /^bad /.test(x) ? "neg" : ""}">${esc(x)}</span>`) : [];
+  const src = { preview: "server preview", table: "outcome table (data/events.json)", "": "no data" };
+  const rows = e.choices.slice().sort((x, y) => x.number - y.number).map(c => `<div class="ch${c.rank === 1 && e.known ? " best" : ""}">
+      <span class="n">${c.number} · ${esc(c.position)}</span><span class="sc">${c.score == null ? "?" : c.score.toFixed(1)}</span>
+      <span>${esc(c.effects.join(", ") || "unknown")}${c.reasons.length ? ` <span class="r">— ${esc(c.reasons.join(" · "))}</span>` : ""}</span></div>`);
+  el.innerHTML = `<div class="tag">Event</div>
+    <div class="what">${what}</div>
+    <div class="alt">${esc(alt)}</div>
+    <div class="evname" style="grid-column:2/-1">${esc(e.name)} <span class="src">${esc(src[best ? best.source : ""] || "")}</span></div>
+    <div class="gains" style="grid-column:2/-1">${chips.join("")}</div>
+    <div class="choices">${rows.join("")}</div>`;
+}
+
 function renderPick(d) {
+  if (d.event) return renderEvent(d);
+  $("pick").classList.remove("event");
   const el = $("pick"), [a, b] = d.actions;
   if (!a) { el.innerHTML = `<div class="tag">Suggested</div><div class="what">–</div><div class="alt">no action available</div>`; return; }
   const chips = Object.entries(a.gains).map(([s, v]) => `<span class="chip">${TYPE[s] || s} ${sign(v)}</span>`);

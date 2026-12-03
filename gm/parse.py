@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import calendar as cal
+from .events import parse_event
 from .master import GODDESS_COLOR, Master, get_master
 from .mechanics import Color, Crystal, Fragment, FragType
 from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
@@ -220,6 +221,7 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     if chara.get("single_mode_chara_id"):
         state.run_id = str(chara["single_mode_chara_id"])
     state.start_time = str(chara.get("start_time") or "")
+    state.event = parse_event(data, master)     # Milestone 5: outcomes are attached by gm.events
 
     venus = data.get("venus_data_set") or {}
     icons: dict[tuple[int, int], FragmentIcon] = {}
@@ -245,6 +247,8 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
 
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
+    state.race_bonus = master.race_bonus(chara.get("support_card_array"))
+    state.race_turns = sorted({r.get("turn") for r in data.get("race_history") or () if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn})
     objectives = master.objective_turns(chara.get("route_race_id_array"))
     # The route table is shared with other scenarios: URA finals rows sit on 74/76, where
     # Grand Masters has no race (finals training 73-77, GM race on 78). Keep only turns a

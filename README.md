@@ -26,7 +26,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/serialize.py` + `web/` – live browser panel (`py -m gm.serve`) | Milestone 1, tested |
 | `gm/targets.py` – per-run target stats: caps, aptitude suggestion, overrides, projection, pace, smooth taper | **Milestone 4**: targets strip + editor in the panel (`POST /api/targets`); checked against the recorded runs ([report](docs/targets_report.md)) |
 | `tools/build_pace_curve.py` – stat-by-turn reference curve from captures → `data/pace_curve.json` | Milestone 4 |
-| Event advice (M5), races & continues (M6), skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/events.py` – event screens: which option to pick and why (server preview, else `data/events.json`) | **Milestone 5**: ranked options in the Suggested card; advisor = player on 56% of 93 recorded event screens, 87% within 5 points ([report](docs/events_report.md)) |
+| `tools/compare_events.py` / `tools/build_event_table.py` – event picks vs the player; outcome table from captured previews | Milestone 5 |
+| Races & continues (M6), skills (M7), lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -116,6 +118,23 @@ py -m gm.serve --source dump captures --targets my_targets.json   # another over
 
 Method, numbers and the burst / race-window fixes: [docs/targets_report.md](docs/targets_report.md).
 
+## Milestone 5 / events
+
+On an event screen with options, the top card turns into **Event**: the option to pick (and its
+position, "top" / "bottom"), every option's outcomes and score, and where the numbers come from.
+The best source is the server's own preview, which the client fetches when it shows the options.
+Otherwise the outcomes come from `data/events.json`, which holds previews harvested from earlier
+captures plus hand entries for the Progenitors events. Values reuse the scorer: stat targets, SP
+and energy prices, and the shard's fragment value (so the Ancestors colour pick follows the plan).
+Mood, bond, hints and conditions are priced under `events:` in `config.yaml`.
+
+```powershell
+py tools\compare_events.py captures             # advisor vs player on every event screen
+py tools\build_event_table.py captures          # add new previews to data/events.json
+```
+
+Coverage, decoding and the comparison: [docs/events_report.md](docs/events_report.md).
+
 ## Phase 0 checklist (done)
 
 Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).
@@ -165,6 +184,9 @@ term is driving each recommendation.
     anchor within `red_hold_max`; Blue/Yellow about the VF threshold) − the next turn's lost
     fragments, scaled by the next tree's slack (free once no later tree can fill).
   - Fragment colour value = ΔP(colour) × that colour's Wisdom value, plus a small plan premium.
+  - Mood: each step is worth ~10% of a training's stat gains for the next few turns
+    (`mood:` in `config.yaml`), so outings below Great, mood events, Red's max mood and the
+    mood a failed training costs are all priced from this turn's trainings.
   - Rest/outing/race energy and the goddess outing's expected gains come from `config.yaml`
     (`nominal_energy`, `nominal_gains`): the packet has no preview for them.
 - Using mods / packet capture may breach the game's terms of service. This tool is read-only.

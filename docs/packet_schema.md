@@ -22,7 +22,8 @@ Scenario id: `data.chara_info.scenario_id == 5`.
 ### Which responses are decision points
 
 The parser returns a `RunState` only when `data` has both `chara_info` and `home_info`.
-Everything else returns None ("skip" in the panel): event choice previews (`choice_reward_array`),
+Everything else returns None ("skip" in the panel): event choice previews (`choice_reward_array`;
+since Milestone 5 the packet sources re-emit the event state with them, see "Events" below),
 race replays (`race_start_info`/`race_scenario`), and the race continue/result screens (`chara_info`
 + `venus_data_set` with no `home_info`). Event responses (with a pending `unchecked_event_array`)
 are full states and parse normally.
@@ -36,7 +37,8 @@ are full states and parse normally.
 | `{command_type: 7, command_id: 701}` | rest (energy 43 → 93) |
 | `{program_id: N, current_turn}` | enter race N (the race list opens through home command 401) |
 | `{current_turn}` alone, answered by `chara_info + home_info + venus_data_set` with a level +1 | **absorb a Wisdom** |
-| `{event_id, chara_id, choice_number, current_turn}` | event choice |
+| `{event_id, chara_id, choice_number, current_turn}` | event choice. `choice_number` = the response's `select_index` (1 = top option); 0 on single-choice events |
+| `{event_id}` alone (plus device fields) | ask for the choice preview of the event on screen; answered by `{choice_reward_array}` |
 
 ## Generic career fields (`data.chara_info`, `data.home_info`)
 
@@ -198,6 +200,50 @@ empty and `is_friendship`/`is_ancestors` are False. The Progenitors card is stil
 59, 66, 70, plus the GM final, id 990000, on turn 78). This needs master.mdb. Without it, the flag stays
 False. The current turn's race is still flagged `objective` because only 401 is enabled.
 
+## Events (Milestone 5, confirmed)
+
+`gm/events.py` implements this section. Counts are from the two recorded careers (2,919 files).
+
+**The event on screen** is `data.unchecked_event_array[0]` in a full state response (it has
+`chara_info` + `home_info`, so it parses like any other state; `RunState.event`):
+
+| Field | Meaning |
+|---|---|
+| `event_id` | event kind, shared by many stories: 10000/10002/20000 trainee/support events, 3001-3136 trainee story, 21074/21084/21078 Progenitors card, 205xxx Grand Masters scenario |
+| `story_id` | the specific event; title in master.mdb `text_data` category 181 (e.g. 830137003 "A Change of Pace with the Goddesses") |
+| `chara_id`, `event_contents_info.support_card_id` | who it is about (0 when none) |
+| `event_contents_info.choice_array[]` | one entry per option, top first (`gain_select_id_index` 1..n). One entry = nothing to choose (the request then sends `choice_number: 0`) |
+
+Further events of the same turn stay in the array and come back one at a time. 760 choice requests:
+467 single-choice, 138 with 2-3 options (the rest answer events listed before the first parsed state).
+
+**Choice preview.** When an event with options is shown, the client often (47 of 138 times) sends
+`{event_id}` and gets `data.choice_reward_array` only: `[{select_index, gain_param_array: [{display_id,
+effect_value_0, effect_value_1, effect_value_2}]}]`. A `select_index` listed twice has two possible
+outcomes (random success/fail). It has no story id: it belongs to the state shown just before it.
+Checked on all 47 against the stat change after the pick:
+
+| display_id | Meaning | effect_value_0 / _1 |
+|---|---|---|
+| 1 / 2 | parameter up / down | 1-5 speed..wit, 10 energy, 11 max energy, 20 mood, 30 SP / amount |
+| 4, 5 | bond | support card id (4) or chara id (5) / amount (+5 in every case seen) |
+| 6 | skill hint | skill id (`text_data` 47) / hint level |
+| 9 | condition gained | condition id (`text_data` 142): 7 Fast Learner, 9 Hot Topic, 10 Practice Perfect, 102 Pure Passion: Progenitors ...; 1-6, 12, 19-21 are bad |
+| 37 | condition gained | seen once: 4 Slow Metabolism, next to Speed -5 / Power +5 (**VERIFY**) |
+| 24 | goddess shard | 9040 Red / 9041 Blue / 9042 Yellow (the Change of Pace colour pick) |
+| 8, 10, 12, 13, 21 | not decoded | 10:1 and 10:2 appear on the first Change of Pace, 13:9 on "From Goddesses to Students"; valued 0 |
+
+**master.mdb has no per-event outcomes.** `single_mode_event_choice_reward (id, disp_type,
+effect_value_type_0..2)` and `single_mode_event_cr_priority` only describe how each `display_id`
+is drawn and sorted. Outcomes come from the preview, or from `data/events.json` (previews harvested
+from captures by `tools/build_event_table.py`, plus hand entries).
+
+The Progenitors card's **"A Change of Pace with the Goddesses"** (story 830137003, event 21074, later
+21084) is the Ancestors colour pick: choice 1 Darley Arabian (Red shard, +4 SP), 2 Godolphin Barb
+(Blue, +4 Speed), 3 Byerley Turk (Yellow, +4 Stamina), all with +5 Progenitors bond. One preview
+(turn 26, first career) also listed Pure Passion (condition 102) on every choice; one (turn 36) had
++4 SP on all three.
+
 ## Other master.mdb tables (`%USERPROFILE%\AppData\LocalLow\Cygames\Umamusume\master\master.mdb`)
 
 `gm/master.py` loads these read-only. The path comes from the env var `GM_MASTER_MDB`, then
@@ -212,7 +258,8 @@ False. The current turn's race is still flagged `objective` because only 401 is 
 | `single_mode_route_race` | objective race turns (above) |
 | `support_card_data` | card type (above) |
 | `single_mode_venus_training_plate (value_min, value_max)` | 1–5 / 6–19 / 20+: probably the gain-preview tiers. **VERIFY** (not used) |
-| `text_data` | names (category 6 = characters, 75 = support cards) |
+| `text_data` | names (category 6 = characters, 75 = support cards, 181 = event titles by story id, 47 = skills, 142 = conditions) |
+| `single_mode_event_choice_reward`, `single_mode_event_cr_priority` | how a preview `display_id` is drawn and sorted; no outcomes |
 
 ## Still open (VERIFY)
 

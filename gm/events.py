@@ -1,0 +1,385 @@
+"""Milestone 5: advice on event screens (which choice to pick, and why).
+
+Where the outcomes come from (docs/packet_schema.md, "Events"):
+
+1. **The server's preview.** When an event with choices is on screen the client asks for
+   `{event_id}` and gets `data.choice_reward_array`: per `select_index` (= the request's
+   `choice_number`, 1 = top option) a `gain_param_array` of `{display_id, effect_value_0..2}`.
+   A choice listed twice has two possible outcomes (random success / failure). These are
+   exact for this run, and `EventTracker` attaches them to the state on screen.
+2. **`data/events.json`**: previews harvested from earlier captures
+   (`tools/build_event_table.py`) plus hand entries (`"hand": true`) for the Progenitors /
+   goddess events. Used when the client didn't ask for a preview (about 2 in 3 picks in the
+   recorded runs).
+3. Nothing: the choices are listed with "no outcome data".
+
+master.mdb has no per-event outcomes (only `single_mode_event_choice_reward`, the display
+types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
+
+`display_id` (checked on 47 previews against the stat change after the pick):
+
+| id | meaning | effect_value_0 / _1 |
+|---|---|---|
+| 1 / 2 | parameter up / down | target (1-5 stats, 10 energy, 11 max energy, 20 mood, 30 SP) / amount |
+| 4, 5 | bond | support card id or chara id / amount |
+| 6 | skill hint | skill id / hint level |
+| 9, 37 | condition gained (37 seen once: Slow Metabolism) | condition id (text_data 142; 1-6, 12, 19-21 are bad) |
+| 24 | goddess shard (Change of Pace) | 9040 Red / 9041 Blue / 9042 Yellow |
+| 8, 10, 12, 13, 21 | not decoded | shown as "other", valued 0 |
+"""
+from __future__ import annotations
+
+import copy
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .master import GODDESS_COLOR, Master
+from .mechanics import Color, FragType
+from .state import Command, EventChoice, EventEffect, FragmentIcon, PendingEvent, RunState
+
+ROOT = Path(__file__).resolve().parent.parent
+TABLE_PATH = ROOT / "data" / "events.json"
+
+PARAM_TARGET = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit",
+                10: "energy", 11: "max_energy", 20: "mood", 30: "sp"}
+STATS = ("speed", "stamina", "power", "guts", "wit")
+BAD_CONDITIONS = {1, 2, 3, 4, 5, 6, 12, 19, 20, 21}
+CHANGE_OF_PACE = 830137003     # Progenitors card: "A Change of Pace with the Goddesses" (the Ancestors colour pick)
+
+DEFAULTS = {
+    "max_energy_value": 1.5,    # one point of max energy, x energy price
+    "bond_point": 0.9,          # one bond point, x the training bond decay; x ancestors_bond_mult for Progenitors
+    "hint_value": 15,           # one hint level (weights.hint)
+    "status_good": 20, "status_bad": -40,
+    "status": {10: 35, 11: 35, 102: 60},   # Practice Perfect, Pure Passion: Progenitors (friendship with the card)
+    "unknown_gap": 0.0,
+}
+
+
+def _ev_cfg(cfg: dict) -> dict:
+    out = dict(DEFAULTS)
+    out.update(cfg.get("events") or {})
+    out["status"] = {int(k): v for k, v in {**DEFAULTS["status"], **(out.get("status") or {})}.items()}
+    return out
+
+
+# ---------------------------------------------------------------- decoding
+
+def decode_gain(g: dict) -> EventEffect:
+    d, v0, v1, v2 = (g.get("display_id", 0), g.get("effect_value_0", 0), g.get("effect_value_1", 0),
+                     g.get("effect_value_2", 0))
+    raw = (d, v0, v1, v2)
+    if d in (1, 2) and v0 in PARAM_TARGET:
+        t = PARAM_TARGET[v0]
+        return EventEffect(t if t not in STATS else "stat", t, v1 if d == 1 else -v1, raw)
+    if d in (4, 5):
+        return EventEffect("bond", str(v0), v1, raw)
+    if d == 6:
+        return EventEffect("hint", str(v0), v1, raw)
+    if d in (9, 37):            # 37: seen once with Slow Metabolism (4) next to Speed -5 / Power +5
+        return EventEffect("status", str(v0), 1, raw)
+    if d == 24 and v0 in GODDESS_COLOR:
+        return EventEffect("shard", GODDESS_COLOR[v0].value, 1, raw)
+    return EventEffect("other", f"{d}:{v0}", v1, raw)
+
+
+def choices_from_rewards(arr, n_choices: int = 0, source: str = "preview") -> list[EventChoice]:
+    """`choice_reward_array` (or a table entry in the same shape) -> one EventChoice per option."""
+    by: dict[int, list[list[EventEffect]]] = {}
+    for c in arr or ():
+        idx = int(c.get("select_index", 0))
+        by.setdefault(idx, []).append([decode_gain(g) for g in c.get("gain_param_array") or ()])
+    n = max([n_choices] + list(by))
+    return [EventChoice(i, by.get(i, []), source if by.get(i) else "") for i in range(1, n + 1)]
+
+
+def parse_event(data: dict, master: Master | None = None) -> PendingEvent | None:
+    """The event on screen: the first of `unchecked_event_array` (None when there is none)."""
+    arr = data.get("unchecked_event_array") or ()
+    if not arr:
+        return None
+    e = arr[0]
+    info = e.get("event_contents_info") or {}
+    n = len(info.get("choice_array") or ())
+    story = int(e.get("story_id") or 0)
+    name = (master.story_names.get(story, "") if master else "") or ""
+    return PendingEvent(event_id=int(e.get("event_id") or 0), story_id=story, n_choices=n,
+                        chara_id=int(e.get("chara_id") or 0),
+                        support_card_id=int(info.get("support_card_id") or 0), name=clean(name))
+
+
+def clean(text: str) -> str:
+    """master.mdb text without the replacement chars (emoji the font lacks) and literal '\\n'."""
+    text = (text or "").replace("\\n", " ").replace("\n", " ")
+    text = re.sub("[�\x00-\x1f]+", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+# ---------------------------------------------------------------- outcome table
+
+class EventTable:
+    """data/events.json: {"events": {story_id: {"name", "choices": choice_reward_array, "hand", "seen"}}}."""
+
+    def __init__(self, path: str | Path | None = TABLE_PATH):
+        self.path = Path(path) if path else None
+        self.events: dict[int, dict] = {}
+        if self.path and self.path.is_file():
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+            self.events = {int(k): v for k, v in (d.get("events") or {}).items()}
+
+    def lookup(self, story_id: int) -> dict | None:
+        return self.events.get(story_id)
+
+    def choices(self, ev: PendingEvent) -> list[EventChoice]:
+        e = self.lookup(ev.story_id)
+        if not e:
+            return []
+        return choices_from_rewards(e.get("choices"), ev.n_choices, "table")
+
+
+_table: EventTable | None = None
+
+
+def default_table() -> EventTable:
+    global _table
+    if _table is None:
+        _table = EventTable()
+    return _table
+
+
+def fill_choices(ev: PendingEvent, preview=None, table: EventTable | None = None) -> PendingEvent:
+    """Attach outcomes: the server preview when given, else the table, else unknown."""
+    if preview:
+        ev.choices = choices_from_rewards(preview, ev.n_choices, "preview")
+    else:
+        ev.choices = (table or default_table()).choices(ev) or \
+            [EventChoice(i) for i in range(1, ev.n_choices + 1)]
+    return ev
+
+
+class EventTracker:
+    """Live glue: a preview response (`choice_reward_array`, nothing else) belongs to the event
+    on screen in the last parsed state. `observe` returns that state with exact outcomes."""
+
+    def __init__(self):
+        self.last: RunState | None = None
+
+    def state(self, st: RunState) -> None:
+        self.last = st
+
+    def preview(self, data: dict) -> RunState | None:
+        if not isinstance(data, dict) or "choice_reward_array" not in data or self.last is None:
+            return None
+        ev = self.last.event
+        if ev is None or not ev.is_choice:
+            return None
+        st = copy.copy(self.last)
+        st.event = fill_choices(copy.copy(ev), data["choice_reward_array"])
+        st.stat_model = None
+        self.last = st
+        return st
+
+
+# ---------------------------------------------------------------- scoring
+
+@dataclass
+class ChoiceAdvice:
+    number: int
+    score: float | None                      # None = no outcome data
+    effects: list[str] = field(default_factory=list)   # "Speed +10", "Red shard", ...
+    reasons: list[str] = field(default_factory=list)
+    breakdown: dict[str, float] = field(default_factory=dict)
+    source: str = ""
+    variants: int = 1
+
+
+@dataclass
+class EventAdvice:
+    event: PendingEvent
+    ranked: list[ChoiceAdvice]
+    summary: str
+
+
+STAT_LABEL = {"speed": "Speed", "stamina": "Stamina", "power": "Power", "guts": "Guts", "wit": "Wit",
+              "sp": "SP", "energy": "Energy", "max_energy": "Max energy", "mood": "Mood"}
+POSITION = {1: "top", 2: "2nd", 3: "3rd", 4: "4th", 5: "5th"}
+
+
+def position(number: int, n: int) -> str:
+    if n == 2:
+        return "top" if number == 1 else "bottom"
+    if number == n and n > 2:
+        return "bottom"
+    if n == 3 and number == 2:
+        return "middle"
+    return POSITION.get(number, f"#{number}")
+
+
+def effect_label(e: EventEffect, master: Master | None) -> str:
+    if e.kind in ("stat", "sp", "energy", "max_energy", "mood"):
+        return f"{STAT_LABEL[e.target]} {e.amount:+d}"
+    if e.kind == "bond":
+        tid = int(e.target)
+        name = ""
+        if master:
+            name = clean(master.card_names.get(tid) or master.chara_names.get(tid) or "")
+            name = re.sub(r"^\[[^\]]*\]\s*", "", name)
+        return f"bond {e.amount:+d}" + (f" ({name})" if name else "")
+    if e.kind == "hint":
+        name = clean(master.skill_names.get(int(e.target), "")) if master else ""
+        return f"hint {name or 'skill ' + e.target} Lv{e.amount}"
+    if e.kind == "status":
+        cid = int(e.target)
+        name = clean(master.condition_names.get(cid, "")) if master else ""
+        return ("bad condition " if cid in BAD_CONDITIONS else "condition ") + (name or f"#{cid}")
+    if e.kind == "shard":
+        return f"{e.target.capitalize()} shard"
+    return f"other ({e.target})"
+
+
+def _bond_full(state: RunState, card_or_chara: int) -> bool:
+    for c in state.commands:
+        for s in c.supports:
+            if s.card_id == card_or_chara and s.bond >= 80:
+                return True
+    return False
+
+
+def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict) -> tuple[str, float]:
+    """(breakdown key, value) of one effect, in the scorer's weighted-stat units."""
+    from . import evaluate as ev
+    from .targets import stat_value
+    if e.kind == "stat":
+        return "stats", stat_value(state, e.target, e.amount, cfg)
+    if e.kind == "sp":
+        return "skill_pts", e.amount * ev.sp_weight(state, cfg)
+    if e.kind == "energy":
+        price = ev.energy_price(state, cfg)
+        if e.amount > 0:
+            return "energy", min(e.amount, max(state.max_energy - state.energy, 0)) * price
+        return "energy", max(e.amount, -state.energy) * price
+    if e.kind == "max_energy":
+        return "energy", e.amount * ec["max_energy_value"] * ev.energy_price(state, cfg)
+    if e.kind == "mood":
+        return "mood", ev.mood_change_value(e.amount, state, cfg)
+    if e.kind == "bond":
+        tid = int(e.target)
+        if _bond_full(state, tid):
+            return "bond", 0.0
+        w = ev._sec(cfg, "weights")
+        decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
+        mult = w["ancestors_bond_mult"] if tid in (30137, 9040) else 1.0
+        return "bond", e.amount * ec["bond_point"] * decay * mult
+    if e.kind == "hint":
+        return "hints", e.amount * ec["hint_value"]
+    if e.kind == "status":
+        cid = int(e.target)
+        if cid in ec["status"]:
+            return "status", float(ec["status"][cid])
+        return "status", float(ec["status_bad"] if cid in BAD_CONDITIONS else ec["status_good"])
+    if e.kind == "shard":
+        return "fragments", shard_value(Color(e.target), state, cfg, ctx)
+    return "other", 0.0
+
+
+def shard_value(color: Color, state: RunState, cfg: dict, ctx: dict) -> float:
+    """One fragment of `color` on the next slot: the scorer's fragment value (type unknown, so
+    averaged over the six types). 0 with a full tree or a Wisdom waiting."""
+    from . import evaluate as ev
+    vals = []
+    for t in FragType:
+        cmd = Command(id="event", kind="event", fragment=FragmentIcon(color, t, 1))
+        v, _ = ev.fragment_value(cmd, state, cfg, ctx.get("target"), ctx.get("press", 1.0),
+                                 ctx.get("wisdom_v"), ctx.get("cvals"))
+        vals.append(v)
+    return sum(vals) / len(vals)
+
+
+def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master: Master | None) -> ChoiceAdvice:
+    ec = _ev_cfg(cfg)
+    if not ch.outcomes:
+        return ChoiceAdvice(ch.number, None, [], ["no outcome data for this event"], {}, "")
+    totals: list[float] = []
+    bd: dict[str, float] = {}
+    for outcome in ch.outcomes:
+        t = 0.0
+        for e in outcome:
+            k, v = effect_value(e, state, cfg, ctx, ec)
+            t += v
+            bd[k] = bd.get(k, 0.0) + v / len(ch.outcomes)
+        totals.append(t)
+    # Effects common to every outcome first, then "or: ..." per outcome that adds something.
+    per = [[effect_label(e, master) for e in o] for o in ch.outcomes]
+    labels = [lb for lb in per[0] if all(lb in o for o in per[1:])]
+    if len(per) > 1:
+        labels += ["or: " + ", ".join(x for x in o if x not in labels) for o in per if any(x not in labels for x in o)]
+    reasons = []
+    for e in ch.outcomes[0]:
+        if e.kind == "shard":
+            pick = ctx.get("ancestors")
+            if pick and pick[0] is not None:
+                reasons.append(f"Ancestors pick is {pick[0].value.upper()} ({pick[1]})"
+                               if pick[0].value == e.target else f"not the Ancestors pick ({pick[0].value})")
+            if state.wisdom_ready or len(state.tree) >= 8:
+                reasons.append("tree full: the shard is lost")
+        if e.kind == "energy" and e.amount > 0 and state.energy + e.amount > state.max_energy:
+            reasons.append("energy would overflow")
+        if e.kind == "mood" and e.amount > 0 and state.mood >= 5:
+            reasons.append("mood already great")
+        if e.kind == "bond" and _bond_full(state, int(e.target)):
+            reasons.append("bond already 80+")
+    if len(ch.outcomes) > 1:
+        reasons.append(f"{len(ch.outcomes)} possible outcomes (averaged)")
+    score = sum(totals) / len(totals)
+    top = sorted(((k, v) for k, v in bd.items() if abs(v) >= 0.5), key=lambda kv: -abs(kv[1]))[:3]
+    if top:
+        reasons.insert(0, ", ".join(f"{k} {v:+.0f}" for k, v in top))
+    return ChoiceAdvice(ch.number, round(score, 1), labels, reasons, {k: round(v, 1) for k, v in bd.items()},
+                        ch.source, len(ch.outcomes))
+
+
+def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = None) -> EventAdvice | None:
+    ev = state.event
+    if ev is None or not ev.is_choice:
+        return None
+    if not ev.choices:
+        fill_choices(ev)
+    if not ev.name and master is not None:
+        ev.name = clean(master.story_names.get(ev.story_id, ""))
+    ranked = [score_choice(c, state, cfg, ctx, master) for c in ev.choices]
+    ranked.sort(key=lambda r: (r.score is None, -(r.score or 0.0)))
+    best = ranked[0]
+    name = ev.name or f"event {ev.event_id}"
+    if best.score is None:
+        summary = f"{name}: no outcome data ({ev.n_choices} choices). Pick by hand."
+    else:
+        nxt = next((r for r in ranked[1:] if r.score is not None), None)
+        if nxt and best.score - nxt.score < 3:
+            gap = f" (near tie with choice {nxt.number}, +{best.score - nxt.score:.1f})"
+        else:
+            gap = f" (+{best.score - nxt.score:.0f} over choice {nxt.number})" if nxt else ""
+        src = "server preview" if best.source == "preview" else "outcome table"
+        what = ", ".join(best.effects[:4])
+        summary = (f"{name}: pick choice {best.number} ({position(best.number, ev.n_choices)}){gap}"
+                   f": {what} [{src}]")
+    return EventAdvice(ev, ranked, summary)
+
+
+def event_dict(adv: EventAdvice) -> dict:
+    """JSON for the panel's Suggested card."""
+    ev = adv.event
+    best = adv.ranked[0] if adv.ranked else None
+    return {
+        "name": ev.name or f"event {ev.event_id}",
+        "event_id": ev.event_id,
+        "story_id": ev.story_id,
+        "n_choices": ev.n_choices,
+        "summary": adv.summary,
+        "known": best is not None and best.score is not None,
+        "choices": [{"number": r.number, "position": position(r.number, ev.n_choices), "rank": i,
+                     "score": r.score, "effects": list(r.effects), "reasons": list(r.reasons),
+                     "breakdown": dict(r.breakdown), "source": r.source, "variants": r.variants}
+                    for i, r in enumerate(adv.ranked, 1)],
+    }

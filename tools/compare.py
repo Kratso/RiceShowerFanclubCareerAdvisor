@@ -15,7 +15,8 @@ response before the turn's action request:
 * `{current_turn}` alone, answered by a response with `absorbed_this_turn` while the
   state before it was `wisdom_ready`: a Wisdom absorb. The decision state for that
   turn is then the pre-absorb state and the action is "absorb <colour> + <action>".
-* `{event_id, choice_number, ...}`   event choice (listed, not scored)
+* `{event_id, choice_number, ...}`   event choice (listed, not scored here: see
+  tools/compare_events.py, Milestone 5)
 
 On a Wisdom-ready turn every option is "absorb <colour> + <action>" or
 "hold + <action>". A new career (the turn number going backwards) starts a new
@@ -39,6 +40,7 @@ from gm.evaluate import advise  # noqa: E402
 from gm.io import load_config  # noqa: E402
 from gm.master import no_master  # noqa: E402
 from gm.mechanics import Color  # noqa: E402
+from gm.races import RaceLog  # noqa: E402
 from gm.parse import COMMAND_IDS, OUTING_IDS, default_master, parse_response  # noqa: E402
 from gm.state import RunState  # noqa: E402
 
@@ -115,6 +117,7 @@ def load(folder: Path, master, until: int | None = None) -> tuple[list[Decision]
     events: list[tuple[int, int]] = []
     pending_q: dict | None = None
     career, last_turn, done_turn = 0, 0, None
+    races = RaceLog()
     for p in files:
         data = msgpack.unpackb(p.read_bytes(), raw=False, strict_map_key=False)
         if not isinstance(data, dict):
@@ -130,9 +133,11 @@ def load(folder: Path, master, until: int | None = None) -> tuple[list[Decision]
                                     absorbed if state is pre_absorb else None, list(events)))
                 done_turn = cur.turn
             continue
+        races.feed(data)
         state = parse_response(data, master)
         if state is None:
             continue
+        races.apply(state)
         if state.turn < last_turn:
             career += 1
             done_turn = None

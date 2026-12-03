@@ -1,0 +1,1533 @@
+{
+ "events": {
+  "501010506": {
+   "name": "Dance Lesson",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010510": {
+   "name": "Hide-and-Seek",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010511": {
+   "name": "Embracing Guidance",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010513": {
+   "name": "Quick Draw Showdown",
+   "event_id": 3022,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010514": {
+   "name": "Must-Win Match",
+   "event_id": 3022,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010515": {
+   "name": "To the Top!",
+   "event_id": 3022,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 9,
+       "effect_value_0": 7,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 9,
+       "effect_value_0": 7,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010520": {
+   "name": "Harvest Festival",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 6,
+       "effect_value_0": 200582,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501010708": {
+   "name": "Victory!",
+   "event_id": 7005,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 21,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 2,
+       "effect_value_0": 10,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 8,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 21,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 2,
+       "effect_value_0": 10,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 8,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 21,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 2,
+       "effect_value_0": 10,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 8,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034506": {
+   "name": "Dance Lesson",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034510": {
+   "name": "Pride of an Edo Girl",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 2,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034511": {
+   "name": "Settlin' with Style",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034513": {
+   "name": "The Art of Class",
+   "event_id": 3136,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034514": {
+   "name": "Edo's Pride: Festivals & Fights!",
+   "event_id": 3136,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034515": {
+   "name": "The Scent of Rush Grass",
+   "event_id": 3136,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 9,
+       "effect_value_0": 9,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 9,
+       "effect_value_0": 9,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034520": {
+   "name": "Lying's Not My Style!",
+   "event_id": 10000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 6,
+       "effect_value_0": 200462,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 6,
+       "effect_value_0": 201682,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034524": {
+   "name": "A Rush of Good Karma",
+   "event_id": 10000,
+   "n_choices": 3,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 30,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 30,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 2,
+       "effect_value_0": 1,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 37,
+       "effect_value_0": 4,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 3,
+     "gain_param_array": [
+      {
+       "display_id": 2,
+       "effect_value_0": 10,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 6,
+       "effect_value_0": 201611,
+       "effect_value_1": 2,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "501034702": {
+   "name": "With Class in Your Heart",
+   "event_id": 6000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801004001": {
+   "name": "For an Adorable Younger Student",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 6,
+       "effect_value_0": 200532,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 4,
+       "effect_value_0": 1004,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 6,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 12,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 4,
+       "effect_value_0": 1004,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801004002": {
+   "name": "Drive Destination",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 4,
+       "effect_value_0": 1004,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 4,
+       "effect_value_0": 1004,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801049001": {
+   "name": "Sundown Showdown",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1049,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 16,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1049,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 16,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801086001": {
+   "name": "A Single Glance",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1086,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1086,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801086002": {
+   "name": "To Best Serve",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1086,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 12,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 6,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1086,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 6,
+       "effect_value_0": 201112,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801093001": {
+   "name": "Spreading Kindness",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 2,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "801093002": {
+   "name": "Come Rain or River",
+   "event_id": 20000,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 20,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 6,
+       "effect_value_0": 202042,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "820041001": {
+   "name": "The Joy of Being Together",
+   "event_id": 10002,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1033,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 23,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 11,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1033,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 11,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 9,
+       "effect_value_0": 10,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "830047001": {
+   "name": "Number One Reactions?",
+   "event_id": 10002,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1009,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 3,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 3,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 3,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 17,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 12,
+       "effect_value_0": 0,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "830130002": {
+   "name": "What I Can Try",
+   "event_id": 10002,
+   "n_choices": 2,
+   "seen": 2,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 18,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 18,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 1093,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 8,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 8,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 8,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 6,
+       "effect_value_0": 200342,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "830132001": {
+   "name": "Our Everlasting Bond! Becoming Heroes with Bono!",
+   "event_id": 10002,
+   "n_choices": 2,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1054,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 12,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 12,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 6,
+       "effect_value_0": 200811,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 5,
+       "effect_value_0": 1054,
+       "effect_value_1": 10,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 11,
+       "effect_value_1": 4,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "830137003": {
+   "name": "A Change of Pace with the Goddesses",
+   "hand": true,
+   "note": "Progenitors and Guides (30137): the Ancestors colour pick. Choice 1 Darley Arabian (Red), 2 Godolphin Barb (Blue), 3 Byerley Turk (Yellow); each also gives +4 of one stat (amounts from the recorded previews; 4-9 SP seen on choice 1). One preview also listed Pure Passion (condition 102) on every choice, which does not change the pick.",
+   "event_id": 21074,
+   "n_choices": 3,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 30,
+       "effect_value_1": 4,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 24,
+       "effect_value_0": 9040,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 4,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 24,
+       "effect_value_0": 9041,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 3,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 4,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 24,
+       "effect_value_0": 9042,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  },
+  "830137020": {
+   "name": "From Goddesses to Students",
+   "event_id": 21078,
+   "n_choices": 3,
+   "seen": 1,
+   "choices": [
+    {
+     "select_index": 1,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 44,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 13,
+       "effect_value_0": 9,
+       "effect_value_1": 0,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 2,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 44,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 1,
+       "effect_value_1": 23,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 5,
+       "effect_value_1": 23,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    },
+    {
+     "select_index": 3,
+     "gain_param_array": [
+      {
+       "display_id": 4,
+       "effect_value_0": 30137,
+       "effect_value_1": 5,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 10,
+       "effect_value_1": 44,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 2,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 3,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 4,
+       "effect_value_1": 15,
+       "effect_value_2": 0
+      },
+      {
+       "display_id": 1,
+       "effect_value_0": 20,
+       "effect_value_1": 1,
+       "effect_value_2": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "note": "Event choice outcomes (Milestone 5). Harvested by tools/build_event_table.py from server previews; entries with hand=true are maintained by hand. Format = the server's choice_reward_array, decoded by gm/events.py."
+}

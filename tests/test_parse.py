@@ -59,6 +59,11 @@ GOLDEN = {
     "t39_summer_camp": (39, (2, 2, 2), "", None, False, (7, 9), {
         "speed": "Yspe", "stamina": "Bsp", "power": "Rsta", "guts": "Ysp", "wit": "Bwit",
         "outing": "Ypow", "race": "Rpow"}),
+    # Milestone 5 event screens (second recorded career); the event itself is checked in test_events.
+    "t08_event_good_karma": (8, (0, 0, 0), "BBBBBRRB", Color.BLUE, False, (7, 9), {}),
+    "t20_event_change_of_pace": (20, (1, 1, 0), "YYRRB", None, False, (8, 9), {
+        "speed": "Rpow", "stamina": "Rspe", "power": "Bpow", "guts": "Bspe", "wit": "Ypow",
+        "outing": "Ysta", "race": "Rgut", "rest": "Bspe"}),
 }
 
 
@@ -81,7 +86,7 @@ class GoldenFixtures(unittest.TestCase):
                 self.assertEqual(icons(s), icon_map)
 
     def test_all_fixtures_covered(self):
-        names = {p.stem for p in FIXTURES.glob("*.json")}
+        names = {p.stem for p in FIXTURES.glob("*.json") if not p.stem.endswith("_preview")}   # previews: test_events
         self.assertEqual(names - set(GOLDEN), {"noncareer_race_continue"})
 
     def test_non_career_packets_return_none(self):

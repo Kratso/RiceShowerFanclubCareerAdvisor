@@ -61,6 +61,28 @@ weights:
   race_base: 30          # flat value of a non-objective race (fans, SP)
   ancestors_bond_mult: 2.5   # VF values Ancestors ~2.5 heads early (bond 60 unlocks its outing chain)
 
+# Mood: each step moves training stat gains by step_mult (Great +20% .. Awful -20%), so we
+# want it at Great. A step is worth step_mult x (mean of this turn's two best trainings, mood
+# taken out) x min(horizon, turns left) x train_share. Used for outings (nominal steps below),
+# event mood outcomes, Red's max mood and the mood a failed training costs.
+mood:
+  step_mult: 0.1
+  horizon: 6             # turns a restored step lasts on average
+  train_share: 0.7       # share of those turns spent training
+  fallback_turn_value: 30   # per-turn training value when the screen has no trainings
+  nominal: {outing: 1, "outing:goddess": 1, summer_outing: 1}
+
+# Milestone 5: event choices (gm/events.py). Stats, SP, energy and shards use the scorer's own
+# values (stat_value with the targets taper, sp_weight, energy_price, fragment value); these
+# price what training never gives.
+events:
+  max_energy_value: 1.5  # one point of max energy, x energy price
+  bond_point: 0.9        # one bond point, x training bond decay (x ancestors_bond_mult for Progenitors)
+  hint_value: 15         # one hint level
+  status_good: 20        # a good condition (Fast Learner, Hot Topic, Charming, ...)
+  status_bad: -40        # a bad one (Night Owl, Slacker, Skin Outbreak, Slow Metabolism, Migraine, Practice Poor, ...)
+  status: {10: 35, 11: 35, 102: 60}   # Practice Perfect; Pure Passion: Progenitors (friendship with the card)
+
 fragments:
   avg_per_turn: 1.4            # fragments per turn, used to estimate tree lifetime
   wisdom_value: 160            # value of one more permanent Insight Level (any colour)
@@ -130,6 +152,16 @@ races:
   fans_per_race: 6000
   fan_value_per_1000: 2        # only while fans are behind the curve below
   fan_goal: {24: 15000, 48: 70000, 72: 150000}
+  reference_race_bonus: 25     # deck Race Bonus % the race values above were tuned at; they scale by (1+RB)/(1+this)
+  # Racing 3+ turns in a row risks an after-race penalty: mood down, stats down, sometimes a bad
+  # condition. Chance by position in the streak (the last entry holds for longer streaks).
+  # Estimates, not measured: the captures have one 3-race streak (23-25, run 0), no penalty.
+  # Year-end and objective races count; a forced race next turn is charged to today's race.
+  consecutive:
+    chance: {3: 0.3, 4: 0.5}
+    mood: -1
+    stat_loss: 10              # total stat points lost when it happens
+    bad_condition_chance: 0.25 # priced at events.status_bad
 
 facility:                      # facility level progress (mechanics.FACILITY_LEVEL_POINTS, VERIFY)
   level_points: 12
@@ -170,7 +202,9 @@ absorb:
   max_wait_turns: 2
   red_energy: 50
   red_race_bonus: 70           # +35% scenario race rewards on 48 / 72 / 78 (~40-50 stats + SP)
-  mood_value: 10               # per mood step Red restores
+  # With master.mdb the deck's Race Bonus is known and Red's value is computed instead:
+  # red_race_share x (1 + Race Bonus) x the year-end race's rewards (the flat value above is the fallback).
+  red_race_share: 0.35
   blue_hint_value: 0.5         # share of `weights.hint` per extra hint from Blue
   # Yellow: each new rainbow adds a share of the facility's stat gains plus some SP.
   # Capture previews after Yellow absorbs: 3 new on guts +60% stats +23 SP (t38),

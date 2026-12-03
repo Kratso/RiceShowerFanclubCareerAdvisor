@@ -80,6 +80,11 @@ def resolve_path(config: dict | None = None) -> Path:
     return DEFAULT_PATH
 
 
+RACE_BONUS_EFFECT = 15                      # support_card_effect_table.type: Race Bonus
+EFFECT_LEVELS = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50)   # init, limit_lv5 .. limit_lv50
+CARD_BASE_MAX_LEVEL = {1: 20, 2: 25, 3: 30}  # R / SR / SSR at 0 limit breaks
+
+
 class Master:
     """Lookups with formula fallbacks. `available` says whether master.mdb was read."""
 
@@ -95,6 +100,13 @@ class Master:
         self.sprace_turns: tuple[int, ...] = SPRACE_TURNS
         self.crystal_groups: dict[tuple[int, int], tuple[int, int, int]] = {}  # (chara, level) -> (passive, active, turns)
         self.chara_names: dict[int, str] = {}
+        self.story_names: dict[int, str] = {}       # text_data 181: event titles by story_id (M5)
+        self.skill_names: dict[int, str] = {}       # text_data 47
+        self.condition_names: dict[int, str] = {}   # text_data 142: Practice Perfect, Night Owl, ...
+        self.card_names: dict[int, str] = {}        # text_data 75
+        # Race Bonus (support_card_effect_table type 15) per card: (rarity, effect row, unique effect)
+        self.card_race_rows: dict[int, tuple[int, tuple | None, tuple | None]] = {}
+        self.card_levels: dict[int, list[tuple[int, int]]] = {}   # rarity -> [(level, total_exp)]
         if self.path and self.path.is_file():
             try:
                 self._load()
@@ -116,6 +128,10 @@ class Master:
                 if etype == 1 and target in STAT_TARGET:
                     self.effects[gid] = (STAT_TARGET[target], value)
             names = dict(q('select "index", text from text_data where category = 75'))
+            self.card_names = names
+            self.story_names = dict(q('select "index", text from text_data where category = 181'))
+            self.skill_names = dict(q('select "index", text from text_data where category = 47'))
+            self.condition_names = dict(q('select "index", text from text_data where category = 142'))
             for cid, ctype, cmd, chara in q(
                     "select id, support_card_type, command_id, chara_id from support_card_data"):
                 kind = {2: "friend", 3: "group"}.get(ctype) or CARD_COMMAND_TYPE.get(cmd, "")
@@ -131,6 +147,7 @@ class Master:
                     "active_effect_turn from single_mode_venus_crystal_group"):
                 self.crystal_groups[(chara, lvl)] = (passive, active, aturns)
             self.chara_names = dict(q('select "index", text from text_data where category = 6'))
+            self._load_race_bonus(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
                     "select rr.id, cs.distance from single_mode_route_race rr "
@@ -143,6 +160,54 @@ class Master:
                 self.route_distances = {}
         finally:
             con.close()
+
+    def _load_race_bonus(self, q) -> None:
+        try:
+            rows = {r[0]: r[1:] for r in q(
+                "select id, init, limit_lv5, limit_lv10, limit_lv15, limit_lv20, limit_lv25, limit_lv30, "
+                "limit_lv35, limit_lv40, limit_lv45, limit_lv50 from support_card_effect_table "
+                f"where type = {RACE_BONUS_EFFECT}")}
+            uniq = {r[0]: r[1:] for r in q(
+                "select id, lv, type_0, value_0, type_1, value_1 from support_card_unique_effect")}
+            for cid, rarity, eff, uni in q(
+                    "select id, rarity, effect_table_id, unique_effect_id from support_card_data"):
+                self.card_race_rows[cid] = (rarity, rows.get(eff), uniq.get(uni))
+            for rarity, lvl, exp in q("select rarity, level, total_exp from support_card_level order by level"):
+                self.card_levels.setdefault(rarity, []).append((lvl, exp))
+        except sqlite3.Error:
+            self.card_race_rows, self.card_levels = {}, {}
+
+    def card_level(self, rarity: int, exp: int, limit_break: int) -> int:
+        """Card level from its exp, capped by its limit break (R 20, SR 25, SSR 30, +5 per LB)."""
+        lvl = max((l for l, e in self.card_levels.get(rarity, ()) if e <= exp), default=1)
+        return min(lvl, CARD_BASE_MAX_LEVEL.get(rarity, 30) + 5 * limit_break)
+
+    def card_race_bonus(self, card_id: int, exp: int, limit_break: int) -> int:
+        """Race Bonus (%) of one support card at its level: the effect table read at the level
+        (-1 = between the defined levels, linear, floored; 0 before the first) + the card's
+        unique effect once its level is reached. Checked on the recorded runs: GUR / WBC / SWBC
+        rewards = base x (1 + deck total), x1.35 more on a Red anchor, within 1 point."""
+        rarity, row, uniq = self.card_race_rows.get(card_id, (3, None, None))
+        lvl = self.card_level(rarity, exp, limit_break)
+        v = 0
+        if row:
+            pts = [(l, x) for l, x in zip(EFFECT_LEVELS, row) if x != -1]
+            if pts and lvl >= pts[0][0]:
+                v = pts[-1][1]
+                for (l0, v0), (l1, v1) in zip(pts, pts[1:]):
+                    if l0 <= lvl < l1:
+                        v = v0 + (v1 - v0) * (lvl - l0) // (l1 - l0)
+                        break
+        if uniq and lvl >= uniq[0]:
+            v += (uniq[2] if uniq[1] == RACE_BONUS_EFFECT else 0) + (uniq[4] if uniq[3] == RACE_BONUS_EFFECT else 0)
+        return v
+
+    def race_bonus(self, support_card_array) -> int | None:
+        """The deck's total Race Bonus (%), the borrowed card included. None without master.mdb."""
+        if not self.card_race_rows or not support_card_array:
+            return None
+        return sum(self.card_race_bonus(int(c.get("support_card_id") or 0), int(c.get("exp") or 0),
+                                        int(c.get("limit_break_count") or 0)) for c in support_card_array)
 
     # ------------------------------------------------------------ lookups
 

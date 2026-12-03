@@ -1,0 +1,76 @@
+{
+ "response_code": 1,
+ "data": {
+  "choice_reward_array": [
+   {
+    "select_index": 1,
+    "gain_param_array": [
+     {
+      "display_id": 4,
+      "effect_value_0": 30137,
+      "effect_value_1": 5,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 1,
+      "effect_value_0": 30,
+      "effect_value_1": 4,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 24,
+      "effect_value_0": 9040,
+      "effect_value_1": 0,
+      "effect_value_2": 0
+     }
+    ]
+   },
+   {
+    "select_index": 2,
+    "gain_param_array": [
+     {
+      "display_id": 4,
+      "effect_value_0": 30137,
+      "effect_value_1": 5,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 1,
+      "effect_value_0": 1,
+      "effect_value_1": 4,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 24,
+      "effect_value_0": 9041,
+      "effect_value_1": 0,
+      "effect_value_2": 0
+     }
+    ]
+   },
+   {
+    "select_index": 3,
+    "gain_param_array": [
+     {
+      "display_id": 4,
+      "effect_value_0": 30137,
+      "effect_value_1": 5,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 1,
+      "effect_value_0": 2,
+      "effect_value_1": 4,
+      "effect_value_2": 0
+     },
+     {
+      "display_id": 24,
+      "effect_value_0": 9042,
+      "effect_value_1": 0,
+      "effect_value_2": 0
+     }
+    ]
+   }
+  ]
+ }
+}

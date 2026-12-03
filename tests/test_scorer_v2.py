@@ -125,6 +125,8 @@ class BlueYellowRed(Base):
         s.turn = 47
         off, why = active_value(R, rest, s, self.cfg)
         self.assertTrue(any("+50 energy" in w for w in why) and "max mood" in why)
+        s.mood = 5                       # mood value follows the turn's trainings; keep it out
+        off, _ = active_value(R, rest, s, self.cfg)
         s.turn = 48
         on, why = active_value(R, rest, s, self.cfg)
         self.assertAlmostEqual(on - off, self.cfg["absorb"]["red_race_bonus"], places=5)
@@ -212,7 +214,96 @@ class Bugs(Base):
         self.assertEqual(adv.ranked[0].breakdown["hold_cost"], 0)
 
 
+class RaceBonus(Base):
+    def test_card_race_bonus_from_tables(self):
+        m = no_master()
+        m.card_levels = {3: [(lv, lv * 100) for lv in range(1, 51)]}
+        row = (-1, -1, -1, 1, -1, 1, 1, -1, -1, 5, -1)        # a real SSR row: 1% from lv15, 5% at lv45
+        m.card_race_rows = {1: (3, row, None), 2: (3, row, (40, 1, 5, 15, 5)), 3: (3, None, None)}
+        self.assertEqual(m.card_race_bonus(1, 5000, 4), 5)     # lv50
+        self.assertEqual(m.card_race_bonus(1, 5000, 1), 2)     # capped at lv35: 1 + 4 x 5/15, floored
+        self.assertEqual(m.card_race_bonus(1, 1000, 4), 0)     # lv10: before the first level
+        self.assertEqual(m.card_race_bonus(2, 5000, 4), 10)    # + unique effect (type 15) from lv40
+        deck = [{"support_card_id": c, "exp": 5000, "limit_break_count": 4} for c in (1, 2, 3)]
+        self.assertEqual(m.race_bonus(deck), 15)
+        self.assertIsNone(no_master().race_bonus(deck))
+
+    def test_red_anchor_value_follows_race_bonus(self):
+        s = self.state
+        s.race_bonus = None
+        flat = ev.red_race_bonus(self.cfg, s, 72)
+        self.assertEqual(flat, self.cfg["absorb"]["red_race_bonus"])
+        s.race_bonus = 0
+        low = ev.red_race_bonus(self.cfg, s, 72)
+        s.race_bonus = 40
+        high = ev.red_race_bonus(self.cfg, s, 72)
+        self.assertAlmostEqual(high / low, 1.4)
+        self.assertGreater(ev.red_race_bonus(self.cfg, s, 78), 0)
+
+    def test_race_value_scales(self):
+        race = Command(id="race:1", kind="race")
+        s = self.state
+        s.race_bonus = 25
+        base = ev.race_value(race, s, self.cfg)[0]["race"]
+        s.race_bonus = 50
+        self.assertAlmostEqual(ev.race_value(race, s, self.cfg)[0]["race"], base * 1.5 / 1.25)
+
+
+class RaceStreak(Base):
+    def test_third_race_in_a_row_is_penalised(self):
+        s = self.state
+        s.turn, s.objective_race_next_turn = 30, False
+        race = Command(id="race:1", kind="race")
+        s.race_turns = [28]
+        self.assertNotIn("race_streak", ev.race_value(race, s, self.cfg)[0])      # 2nd in a row
+        s.race_turns = [28, 29]
+        bd, why = ev.race_value(race, s, self.cfg)
+        self.assertLess(bd["race_streak"], 0)
+        self.assertTrue(any("3rd race in a row" in w for w in why))
+        third = bd["race_streak"]
+        s.race_turns = [27, 28, 29]
+        self.assertLess(ev.race_value(race, s, self.cfg)[0]["race_streak"], third)   # 4th: likelier
+
+    def test_forced_race_next_turn_counts(self):
+        s = self.state
+        s.turn, s.race_turns, s.objective_race_next_turn = 47, [46], False      # 48 = WBC
+        self.assertEqual(ev.race_streak(s), 1)
+        pen, why = ev.consecutive_race_penalty(s, self.cfg)
+        self.assertGreater(pen, 0)
+        self.assertIn("3rd", why)
+        s.turn, s.race_turns = 25, []                                           # 24 = GUR, raced
+        self.assertEqual(ev.race_streak(s), 1)
+
+    def test_race_log(self):
+        from gm.races import RaceLog
+        log = RaceLog()
+        log.feed({"data": {"chara_info": {"turn": 20}, "race_start_info": {"x": 1}}})
+        log.feed({"data": {"chara_info": {"turn": 21}, "race_history": [{"turn": 12}]}})
+        st = log.apply(copy.deepcopy(self.state))
+        self.assertEqual(st.race_turns, [12, 20])
+        log.feed({"data": {"chara_info": {"turn": 1}}})                        # new run
+        self.assertEqual(log.turns, set())
+
+
 class ValueTerms(Base):
+    def test_mood_is_worth_its_training_boost(self):
+        """Mood raises training gains ~10% a step, so an outing below Great carries that value."""
+        s = self.state
+        s.mood = 3
+        step = ev.mood_step_value(s, self.cfg)
+        self.assertGreater(step, 0)
+        self.assertAlmostEqual(ev.mood_change_value(5, s, self.cfg), 2 * step)    # capped at Great
+        self.assertAlmostEqual(ev.mood_change_value(-9, s, self.cfg), -2 * step)  # floored at Awful
+        outing = Command(id="outing", kind="outing", energy=10)
+        normal = ev.score_command(outing, s, self.cfg, None, 1.0)
+        s.mood = 5
+        great = ev.score_command(outing, s, self.cfg, None, 1.0)
+        self.assertGreater(normal.breakdown.get("mood", 0), 0)
+        self.assertNotIn("mood", great.breakdown)
+        self.assertGreater(normal.score, great.score)
+        s.turn = cal.LAST_TURN                                   # nothing left to train
+        self.assertEqual(ev.mood_step_value(s, self.cfg), 0)
+
     def test_level_value_falls_with_turn_and_stops_at_five(self):
         s = self.state
         s.goddess_levels = {B: 1, R: 1, Y: 1}

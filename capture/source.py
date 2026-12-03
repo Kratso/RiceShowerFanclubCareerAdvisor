@@ -23,6 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Iterator
 
+from gm.events import EventTracker
+from gm.races import RaceLog
 from gm.io import state_from_dict
 from gm.parse import parse_response
 from gm.state import RunState
@@ -169,9 +171,26 @@ class JsonReplay(StateSource):
 
 # ---------------------------------------------------------------- packet parsing
 
-def parse_packet(data, origin: str) -> SourceEvent:
+# Milestone 5: an event's choice preview arrives as its own response (`choice_reward_array`
+# only), right after the state that shows the event. The tracker re-emits that state with
+# the exact outcomes. One per process: every packet source feeds parse_packet in order.
+EVENTS = EventTracker()
+RACES = RaceLog()          # turns raced this run (consecutive-race penalty)
+
+
+def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> SourceEvent:
+    tracker = tracker or EVENTS
     try:
+        RACES.feed(data)
         state = parse_response(data) if isinstance(data, dict) else None
+        if state is not None:
+            RACES.apply(state)
+        if state is None and isinstance(data, dict):
+            state = tracker.preview(data.get("data", data))
+            if state is not None:
+                return SourceEvent("state", origin, state, message="event preview")
+        elif state is not None:
+            tracker.state(state)
     except Exception as e:              # noqa: BLE001 – skeleton parser: never crash the loop
         return SourceEvent("error", origin, message=f"parse_response failed: {_err(e)}")
     if state is None:

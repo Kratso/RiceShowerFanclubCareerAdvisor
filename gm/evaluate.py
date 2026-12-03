@@ -104,6 +104,7 @@ class Advice:
     pace: pacing.Pace
     ancestors_pick: str | None = None
     stats: StatModel | None = None    # Milestone 4: targets, projection, pace per stat
+    event: object | None = None       # Milestone 5: gm.events.EventAdvice when an event with choices is on screen
 
 
 # ---------------------------------------------------------------- helpers
@@ -120,8 +121,10 @@ DEFAULTS: dict[str, dict] = {
                   "wisdom_value_floor": 40, "hold_slack_mult": 0.25, "ancestors_extra_prob": 0.5},
     "absorb": {"yellow_min_new_rainbows": 3, "blue_min_cards": 3, "red_energy_below": 45, "red_hold_max": 3,
                "red_hold_far_max": 6, "max_wait_turns": 2, "red_energy": 50, "red_race_bonus": 70,
-               "mood_value": 10, "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
+               "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
     "pacing": {"junior_red": False, "buffer": 1},
+    "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
+             "nominal": {"outing": 1, "outing:goddess": 1, "summer_outing": 1}},
 }
 
 
@@ -164,6 +167,38 @@ def energy_price(state: RunState, cfg: dict) -> float:
     if tus is not None and 0 < tus <= 4:
         p *= w["energy_pre_summer_mult"]
     return p
+
+
+def mood_step_value(state: RunState, cfg: dict) -> float:
+    """Value of one mood step now. Each step moves training stat gains by `step_mult`
+    (Great +20%, Good +10%, Normal 0, Bad -10%, Awful -20%) for about `horizon` turns
+    (until an event or a failed training takes it back), of which `train_share` are trainings.
+
+    The per-turn base is the mean value of this turn's two best trainings, with this turn's
+    mood taken out (the packet's previews already include it).
+    """
+    m = _sec(cfg, "mood")
+    vals = sorted((gains_value(c.gains, state, cfg) for c in state.commands
+                   if c.kind == "train" and c.enabled and c.gains), reverse=True)[:2]
+    base = sum(vals) / len(vals) if vals else m["fallback_turn_value"]
+    base /= max(1.0 + m["step_mult"] * (state.mood - 3), 0.5)
+    turns = min(m["horizon"], max(cal.LAST_TURN - state.turn, 0))
+    return base * m["step_mult"] * turns * m["train_share"]
+
+
+def mood_change_value(delta: int, state: RunState, cfg: dict) -> float:
+    """Value of a mood change of `delta` steps, clamped to the 1..5 scale."""
+    new = min(max(state.mood + delta, 1), 5)
+    return (new - state.mood) * mood_step_value(state, cfg)
+
+
+def nominal_mood(cmd: Command, cfg: dict) -> int:
+    """Mood steps an action gives (outings); trainings and races give none."""
+    if cmd.kind != "outing":
+        return 0
+    nm = _sec(cfg, "mood")["nominal"]
+    key = "summer_outing" if "summer" in cmd.note else cmd.id
+    return int(nm.get(key, nm.get("outing", 1)))
 
 
 def nominal_energy(cmd: Command, cfg: dict) -> int:
@@ -319,7 +354,7 @@ def colour_values(state: RunState, cfg: dict, target: Color | None, p: pacing.Pa
     if target is not None and state.goddess_levels.get(target, 0) < MAX_LEVEL:
         vals[target] += fc["colour_premium"]
     if p.red_tree:
-        vals[Color.RED] += red_race_bonus(cfg)
+        vals[Color.RED] += red_race_bonus(cfg, state, next_anchor(state.turn, cfg))
     return vals
 
 
@@ -399,15 +434,60 @@ def fan_goal(turn: int, cfg: dict) -> float:
     return pts[-1][1]
 
 
+def race_streak(state: RunState) -> int:
+    """Races on the turns right before this one (the run's year-end races included)."""
+    raced = set(state.race_turns) | {t for t in YEAR_END_TURNS if t < state.turn}
+    n, t = 0, state.turn - 1
+    while t in raced:
+        n, t = n + 1, t - 1
+    return n
+
+
+def consecutive_race_penalty(state: RunState, cfg: dict) -> tuple[float, str]:
+    """Expected cost of the penalties an optional race now makes possible: it is race number
+    streak+1 in a row, and the forced race next turn (objective / year-end) one more. From the
+    3rd in a row on, each race risks mood -1, a stat loss and a bad condition (`races.consecutive`
+    in config.yaml: estimates, the captures hold a single 3-race streak with no penalty)."""
+    c = (cfg.get("races") or {}).get("consecutive") or {}
+    chance = {int(k): v for k, v in (c.get("chance") or {3: 0.3, 4: 0.5}).items()}
+    if not chance:
+        return 0.0, ""
+    first = min(chance)
+    n = race_streak(state) + 1
+    nth = [n]
+    if state.objective_race_next_turn or (state.turn + 1) in YEAR_END_TURNS:
+        nth.append(n + 1)
+    top = max(chance)
+    p = sum(chance[top] if k > top else chance.get(k, 0.0) for k in nth if k >= first)
+    if not p:
+        return 0.0, ""
+    avg_w = sum(stat_weight(s, state, cfg) for s in STAT_CAPS) / len(STAT_CAPS)
+    hit = (-mood_change_value(c.get("mood", -1), state, cfg)
+           + c.get("stat_loss", 10) * avg_w
+           + c.get("bad_condition_chance", 0.25) * -_c(cfg, "events", "status_bad", -40))
+    which = " and ".join(f"{k}{'rd' if k == 3 else 'th'}" for k in nth if k >= first)
+    return p * hit, f"{which} race in a row: risk of mood, stat and bad-condition penalties"
+
+
 def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, float], list[str]]:
     w = _sec(cfg, "weights")
     rc = cfg.get("races") or {}
     bd, reasons = {}, []
+    # Race rewards scale with the deck's Race Bonus; race_base / objective were tuned on decks
+    # around `reference_race_bonus`.
+    mult = race_bonus_mult(state)
+    scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
     if cmd.objective:
-        bd["race"] = rc.get("objective", w["race_base"])
+        bd["race"] = rc.get("objective", w["race_base"]) * scale
         reasons.append("objective race")
         return bd, reasons
-    bd["race"] = w["race_base"]
+    bd["race"] = w["race_base"] * scale
+    if state.race_bonus is not None:
+        reasons.append(f"Race Bonus {state.race_bonus}%")
+    pen, why = consecutive_race_penalty(state, cfg)
+    if pen:
+        bd["race_streak"] = -pen
+        reasons.append(why)
     short = fan_goal(state.turn, cfg) - state.fans
     if short > 0:
         gain = min(rc.get("fans_per_race", 0), short)
@@ -496,8 +576,16 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         if usable < energy * 0.5:
             reasons.append("energy would overflow")
 
+    mood_up = nominal_mood(cmd, cfg)
+    if mood_up:
+        mv = mood_change_value(mood_up, state, cfg)
+        if mv:
+            bd["mood"] = mv
+            reasons.append(f"mood +{min(mood_up, 5 - state.mood)} (training gains +{10 * min(mood_up, 5 - state.mood)}%)")
+
     if cmd.fail_rate > 0:
-        bd["fail_risk"] = -cmd.fail_rate * w["fail_mood_penalty"]
+        # A failed training also costs a mood step (priced like any other mood step).
+        bd["fail_risk"] = cmd.fail_rate * (mood_change_value(-1, state, cfg) - w["fail_mood_penalty"])
         if cmd.fail_rate >= 0.1:
             reasons.append(f"{cmd.fail_rate:.0%} fail")
 
@@ -536,8 +624,43 @@ def next_anchor(turn: int, cfg: dict, after: bool = False) -> int | None:
     return next((a for a in anchors if (a > turn if after else a >= turn)), None)
 
 
-def red_race_bonus(cfg: dict) -> float:
-    return _c(cfg, "absorb", "red_race_bonus", 70)
+# Grand Masters year-end races, win rewards before Race Bonus (GameTora's scenario guide,
+# matched by the recorded runs): all five stats +n and SP; Darley (Red) adds SP and Byerley
+# (Yellow) one random +10 stat per year when that goddess's level >= the year (GM race: none).
+YEAR_END_REWARDS = {24: (1, 10, 50), 48: (2, 15, 60), 72: (3, 20, 70), 78: (0, 20, 80)}
+DARLEY_SP = {1: 20, 2: 30, 3: 45}
+
+
+def race_bonus_mult(state: RunState | None) -> float | None:
+    """1 + the deck's Race Bonus, or None when unknown (no master.mdb)."""
+    if state is None or state.race_bonus is None:
+        return None
+    return 1.0 + state.race_bonus / 100.0
+
+
+def year_end_reward_value(turn: int, state: RunState, cfg: dict, red_level_bonus: int = 0) -> float:
+    """Value of the year-end race rewards on `turn` before Race Bonus (win assumed)."""
+    year, stats, sp = YEAR_END_REWARDS[turn]
+    if year:
+        lv = state.goddess_levels
+        if lv.get(Color.RED, 0) + red_level_bonus >= year:
+            sp += DARLEY_SP[year]
+        extra = 10 * year if lv.get(Color.YELLOW, 0) >= year else 0
+    else:
+        extra = 0
+    avg_w = sum(stat_weight(s, state, cfg) for s in STAT_CAPS) / len(STAT_CAPS)
+    return (5 * stats + extra) * avg_w + sp * sp_weight(state, cfg)
+
+
+def red_race_bonus(cfg: dict, state: RunState | None = None, turn: int | None = None) -> float:
+    """Value of Red's +35% on the year-end race of `turn` (an anchor). With the deck's Race
+    Bonus known: 0.35 x (1 + Race Bonus) x the race's rewards (the captures show the two
+    multiply: run 2 WBC 15 -> 24 = 15 x 1.2 x 1.35). Otherwise the flat `absorb.red_race_bonus`."""
+    mult = race_bonus_mult(state)
+    turn = state.turn if turn is None and state is not None else turn
+    if mult is None or turn not in YEAR_END_REWARDS:
+        return _c(cfg, "absorb", "red_race_bonus", 70)
+    return _c(cfg, "absorb", "red_race_share", 0.35) * mult * year_end_reward_value(turn, state, cfg, red_level_bonus=1)
 
 
 def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tuple[float, list[str]]:
@@ -568,11 +691,12 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tupl
         v += gain * energy_price(state, cfg)
         reasons.append(f"Red +{gain} energy")
     if state.mood < 5:
-        v += (5 - state.mood) * a.get("mood_value", 10)
+        v += mood_change_value(5 - state.mood, state, cfg)
         reasons.append("max mood")
     if state.turn in cal.RED_ANCHORS:
-        v += red_race_bonus(cfg)
-        reasons.append(f"+35% scenario race rewards (turn {state.turn})")
+        v += red_race_bonus(cfg, state)
+        rb = f", Race Bonus {state.race_bonus}%" if state.race_bonus is not None else ""
+        reasons.append(f"+35% scenario race rewards (turn {state.turn}{rb})")
     return v, reasons
 
 
@@ -632,9 +756,9 @@ def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: 
         if anchor is not None:
             wait = anchor - state.turn
             if wait <= a["red_hold_max"]:
-                return red_race_bonus(cfg), [f"hold Red for the anchor on turn {anchor} ({cal.label(anchor)})"], wait
+                return red_race_bonus(cfg, state, anchor), [f"hold Red for the anchor on turn {anchor} ({cal.label(anchor)})"], wait
             if wait <= a["red_hold_far_max"] and not pacing.fresh_tree_can_fill(state.turn, anchor):
-                return red_race_bonus(cfg), [
+                return red_race_bonus(cfg, state, anchor), [
                     f"hold Red for turn {anchor} ({cal.label(anchor)}): a new tree can't be full by "
                     f"{pacing.full_by(anchor)}"], wait
         return 0.0, ["Red has no anchor within reach: an energy / pacing pop"], 1
@@ -729,11 +853,29 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
             cv = colour_values(state, cfg, target, p, fill)
         recs = [score_command(c, state, cfg, target, press, wv, cv) for c in state.commands if c.enabled]
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
+    from .events import advise_event, shard_value   # local: gm.events uses this module's value functions
+    from .parse import default_master
+    fill = state.turn + pacing.min_collect_turns(len(state.tree))
+    ctx = {"target": target, "press": press,
+           "wisdom_v": expected_wisdom_value(state, cfg, probs, fill) if cfg.get("wisdom") else None,
+           "cvals": colour_values(state, cfg, target, p, fill) if cfg.get("wisdom") else None}
     pick = None
-    if not state.wisdom_ready:
-        c, r = ancestors_pick(state, len(state.tree), target)
-        if c:
-            pick = f"If Ancestors' event fires: pick {c.value.upper()} ({r})"
+    anc: tuple[Color | None, str] = (None, "")
+    if not state.wisdom_ready and len(state.tree) < TREE_SIZE:
+        # Milestone 5: the colour pick is scored like the event itself (the shard's fragment
+        # value per colour); the slot rule (`ancestors_pick`) is kept as the explanation.
+        vals = {c: shard_value(c, state, cfg, ctx) for c in (Color.BLUE, Color.RED, Color.YELLOW)}
+        best = max(vals, key=vals.get)
+        rule, rule_why = ancestors_pick(state, len(state.tree), target)
+        why = rule_why if rule == best else "shard value " + " / ".join(
+            f"{c.value[0].upper()} {v:.0f}" for c, v in vals.items())
+        anc = (best, why)
+        pick = f"If Ancestors' event fires: pick {best.value.upper()} ({why})"
+    ctx["ancestors"] = anc
+    event = None
+    if state.event is not None and state.event.is_choice:
+        event = advise_event(state, cfg, ctx, default_master())
+        pick = None                 # the event card says it
     return Advice(
         turn_label=cal.label(state.turn),
         ranked=ranked,
@@ -745,6 +887,7 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         pace=p,
         ancestors_pick=pick,
         stats=state.stat_model,
+        event=event,
     )
 
 

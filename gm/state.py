@@ -50,6 +50,38 @@ class Command:
 
 
 @dataclass
+class EventEffect:
+    """One line of an event choice's outcome (decoded `gain_param_array` entry, gm.events)."""
+    kind: str                  # stat | sp | energy | max_energy | mood | bond | hint | status | shard | other
+    target: str = ""           # stat name, skill id, chara/card id, condition id, colour value
+    amount: int = 0            # signed
+    raw: tuple = ()            # (display_id, effect_value_0, effect_value_1, effect_value_2)
+
+
+@dataclass
+class EventChoice:
+    number: int                # choice_number the game sends (1 = top option)
+    outcomes: list[list[EventEffect]] = field(default_factory=list)   # possible outcomes; [] = unknown
+    source: str = ""           # preview (server, this event) | table (data/events.json) | "" (no data)
+
+
+@dataclass
+class PendingEvent:
+    """A training event waiting for a choice (`unchecked_event_array[0]`, Milestone 5)."""
+    event_id: int
+    story_id: int
+    n_choices: int
+    chara_id: int = 0
+    support_card_id: int = 0
+    name: str = ""
+    choices: list[EventChoice] = field(default_factory=list)
+
+    @property
+    def is_choice(self) -> bool:
+        return self.n_choices >= 2
+
+
+@dataclass
 class RunState:
     turn: int
     stats: dict[str, int]
@@ -60,6 +92,8 @@ class RunState:
     fans: int = 0
     tree: list[Fragment] = field(default_factory=list)
     crystals: list[Crystal] = field(default_factory=list)
+    race_turns: list[int] = field(default_factory=list)   # turns raced so far this run (gm.races.RaceLog)
+    race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})
     wisdom_ready: bool = False
     commands: list[Command] = field(default_factory=list)
@@ -81,6 +115,7 @@ class RunState:
     start_time: str = ""                # chara_info.start_time
     objective_distances: list[int] = field(default_factory=list)  # metres of the route's objective races
     objective_turns: list[int] = field(default_factory=list)      # turns of the route's objective races (master.mdb)
+    event: Optional[PendingEvent] = None   # Milestone 5: event on screen (first of unchecked_event_array)
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
 
     @property

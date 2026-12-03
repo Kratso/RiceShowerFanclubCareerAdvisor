@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from . import calendar as cal
 from .evaluate import Advice, Recommendation
+from .events import event_dict
 from .mechanics import (
     GODDESS_NAME, TREE_SIZE, Color, Crystal, Fragment,
     colour_decides_slot, crystal_bonus, tree_flat_bonus,
@@ -161,6 +162,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "energy": state.energy,
         "max_energy": state.max_energy,
         "mood": state.mood,
+        "race_bonus": state.race_bonus,
         "mood_label": MOOD_LABELS.get(state.mood, str(state.mood)),
         "skill_pts": state.skill_pts,
         "fans": state.fans,
@@ -190,6 +192,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         },
         "absorb": advice.absorb,
         "ancestors_pick": advice.ancestors_pick,
+        "event": event_dict(advice.event) if advice.event is not None else None,
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],
     }
