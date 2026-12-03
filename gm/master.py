@@ -32,6 +32,9 @@ STAT_TARGET = {1: FragType.SPD, 2: FragType.STA, 3: FragType.POW, 4: FragType.GU
 # support_card_data.command_id -> card type; support_card_type 2/3 = friend/group
 CARD_COMMAND_TYPE = {101: "speed", 105: "stamina", 102: "power", 103: "guts", 106: "wit"}
 RACE_CONDITION = 1               # single_mode_route_race.condition_type: a fixed objective race
+RESULT_CONDITION = 2             # finish <= value_1 in value_2 races of grade condition_id (or better) by the turn
+FANS_CONDITION = 3               # at least value_1 fans by the turn
+CAREER_PERMISSIONS = {1: (1,), 2: (2,), 3: (2, 3), 4: (3,)}   # race_permission -> career years (5 = scenario finals)
 SPRACE_TURNS = (24, 48, 72)     # single_mode_venus_sprace_data, the GM year-end races
 
 
@@ -148,6 +151,8 @@ class Master:
         self.skill_cost: dict[int, int] = {}                    # single_mode_skill_need_point
         self.skill_group: dict[int, tuple[int, int]] = {}       # skill id -> (group_id, rarity), as skill_tips_array keys
         self.program_base: dict[int, int] = {}      # single_mode_program id -> base program (objective copies)
+        self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
+        self.route_goals: dict[int, tuple[int, int, int, int, int, int]] = {}   # route_race id -> (turn, sort, type, cond, v1, v2)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         if self.path and self.path.is_file():
             try:
@@ -181,6 +186,9 @@ class Master:
             for rid, turn, cond, ctype in q(
                     "select id, turn, condition_id, condition_type from single_mode_route_race"):
                 self.route_races[rid] = (turn, cond, ctype)
+            for row in q("select id, turn, sort_id, condition_type, condition_id, condition_value_1, "
+                         "condition_value_2 from single_mode_route_race"):
+                self.route_goals[row[0]] = row[1:]
             turns = tuple(t for (t,) in q("select turn_num from single_mode_venus_sprace_data order by turn_num"))
             if turns:
                 self.sprace_turns = turns
@@ -192,8 +200,11 @@ class Master:
             self._load_race_bonus(q)
             try:
                 self.program_base = {i: b for i, b in q("select id, base_program_id from single_mode_program") if b}
+                self.program_info = {r[0]: r[1:] for r in q(
+                    "select p.id, p.race_permission, p.month, p.half, r.grade from single_mode_program p "
+                    "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id")}
             except sqlite3.Error:
-                self.program_base = {}
+                self.program_base, self.program_info = {}, {}
             self._load_skill_tags(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
@@ -309,6 +320,35 @@ class Master:
                 out[turn] = cond
         return out
 
+
+    def run_goals(self, route_race_ids) -> list[dict]:
+        """The run's non-race objectives: fan counts and race-result counts with their deadline
+        turn, and the turn after which results count (the objective before it in the route)."""
+        rows = sorted((self.route_goals[r] for r in route_race_ids or () if r in self.route_goals),
+                      key=lambda g: (g[1], g[0]))
+        out, prev = [], 0
+        for turn, _sort, ctype, cond, v1, v2 in rows:
+            if ctype == FANS_CONDITION:
+                out.append({"kind": "fans", "turn": turn, "fans": v1, "since": prev})
+            elif ctype == RESULT_CONDITION:
+                out.append({"kind": "results", "turn": turn, "grade": cond, "place": v1, "count": v2, "since": prev})
+            prev = turn
+        return out
+
+    def career_program(self, program_id: int) -> tuple[int, int, int, int] | None:
+        """(permission, month, half, grade) of a career race (objective copies resolve to their base);
+        None for scenario races (year-end, finals) and unknown ids."""
+        info = self.program_info.get(self.program_base.get(program_id, program_id)) or self.program_info.get(program_id)
+        return info if info and info[0] in CAREER_PERMISSIONS else None
+
+    def race_turns_by_grade(self, grade: int) -> set[int]:
+        """Career turns with a race of `grade` or better (lower number = higher grade: 100 = G1)."""
+        out = set()
+        for perm, month, half, g in self.program_info.values():
+            if perm in CAREER_PERMISSIONS and 0 < g <= grade:
+                for year in CAREER_PERMISSIONS[perm]:
+                    out.add((year - 1) * 24 + (month - 1) * 2 + half)
+        return out
 
     def objective_distances(self, route_race_ids) -> list[int]:
         """Distances (m) of the run's objective races, in route order (empty without master.mdb)."""

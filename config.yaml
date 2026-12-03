@@ -28,7 +28,7 @@ goal:
   distance: auto
   style: auto
   ground: auto
-  sp: {cm: 2000, loh: 2000, tt: 3000}
+  sp: {cm: 3000, loh: 3000, tt: 3500}   # recorded runs earn ~2500: SP isn't tapered before that
 
 # Stat pressure: what one more point of each stat is worth, by band. Default order:
 # Speed > Stamina up to required > Power to 1100 > Wit to 1000 > Power 1100-1300 > Guts >
@@ -89,7 +89,7 @@ targets:
 
 weights:
   stat: {speed: 1.0, stamina: 1.0, power: 1.0, guts: 0.8, wit: 0.9}
-  skill_pts: 0.5         # per SP
+  skill_pts: 0.75        # per SP (0.5 -> 0.75: aim for more SP; skills picked by hand at the end)
   hint: 15               # per support hint on the facility
   bond_per_card: 6       # per card below orange bond, decays to 0 by bond_decay_turn
   bond_decay_turn: 40
@@ -193,6 +193,15 @@ races:
   fan_value_per_1000: 2        # only while fans are behind the curve below
   fan_goal: {24: 15000, 48: 70000, 72: 150000}
   reference_race_bonus: 25     # deck Race Bonus % the race values above were tuned at; they scale by (1+RB)/(1+this)
+  # The run's non-race objectives (master.mdb single_mode_route_race): fans by a turn, or
+  # "place top N in K races of grade G" (results count after the objective before it; scenario
+  # races don't count). Missing one ends the career: a race now is worth miss_value x p x
+  # P(exactly k-1 of the other n-1 chances), k = results still needed, n = chances left.
+  goal_objectives:
+    enabled: true
+    miss_value: 600
+    place_prob: 0.85           # chance to place well enough in a counting race
+    fans_prob: 0.9             # chance a race brings `fans_per_race` fans
   # Racing 3+ turns in a row risks an after-race penalty: mood down, stats down, sometimes a bad
   # condition. Chance by position in the streak (the last entry holds for longer streaks).
   # Estimates, not measured: the captures have one 3-race streak (23-25, run 0), no penalty.

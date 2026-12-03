@@ -132,7 +132,8 @@ skill's cost (10% per level for 1-3, 5% for 4-5), more for a skill's first hint,
 style / distance relevance. All of it comes from master.mdb, the same data GameTora shows.
 
 **Trainees.** `data/characters.json` (from GameTora) holds per-trainee tuning, now for Mr. C.B.,
-Narita Taishin (Steampunk) and Oguri Cap (Christmas):
+Narita Taishin (Steampunk), Oguri Cap (Christmas) and Daitaku Helios (TT, Front Runner; her secret
+event is also valued for unlocking Runaway):
 - **Secret events.** A race on a turn a secret event needs won is worth p(win)^(wins left) x the
   reward, with stats and SP x (1 + Race Bonus). Wins are tracked across packets, and objective
   copies of races count.
@@ -142,6 +143,12 @@ Narita Taishin (Steampunk) and Oguri Cap (Christmas):
 - **Default goal.** The trainee's default goal (CM 23, style, variant) is used until one is picked.
 
 Track-specific hint skills (e.g. Nakayama Racecourse) count only at the event's track.
+
+**Non-race objectives.** Fan-count objectives and result-count objectives (e.g. Christmas Oguri:
+top 3 in 2 G1s by Senior Late June) come from master.mdb with the run's route. A race that
+counts is worth the drop in the risk of missing the objective, which ends the career
+(`races.goal_objectives`). It's small while chances are plenty and large when every chance is
+needed. Results count after the objective before it, and year-end races count as fan chances.
 
 ## Milestone 5 / events
 

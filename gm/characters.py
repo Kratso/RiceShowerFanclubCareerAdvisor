@@ -72,6 +72,8 @@ def reward_value(rewards: dict, state: RunState, cfg: dict, race_bonus: bool = T
         v += ev.mood_change_value(rewards["mood"], state, cfg)
     for sid, levels in rewards.get("hints") or ():
         v += ev.skill_hint_value(int(sid), _tags(sid), int(levels), state, cfg)
+    for sid, value in rewards.get("skill_value") or ():      # a skill the event unlocks (flat value)
+        v += float(value) * ev.skill_relevance(_tags(sid), state, cfg)
     if rewards.get("status") is not None:
         st = (cfg.get("events") or {}).get("status") or {}
         v += float(st.get(rewards["status"], st.get(str(rewards["status"]), 20)))
@@ -103,6 +105,12 @@ def _on_offer(state: RunState, req: dict) -> bool:
     return bool(req.get("objective")) or not state.races_on_offer or req.get("program") in state.races_on_offer
 
 
+def _possible(e: dict, name: str, state: RunState) -> bool:
+    """The trainee's secret event `name` can still happen (no needed race lost or missed)."""
+    se = next((x for x in e.get("secret_events") or () if x["name"] == name), None)
+    return bool(se) and False not in (_won(state, r) for r in se.get("win_all") or ())
+
+
 def race_secret_value(cmd: Command, state: RunState, cfg: dict) -> tuple[float, list[str]]:
     """Expected secret-event value of racing now (the race this turn that an event needs won)."""
     e = entry(state, cfg)
@@ -118,8 +126,12 @@ def race_secret_value(cmd: Command, state: RunState, cfg: dict) -> tuple[float, 
             now = [r for r, s in zip(se["win_all"], status) if s is None and _on_offer(state, r)]
             if not now:
                 continue
+            if se.get("if_missed") and _possible(e, se["if_missed"], state):
+                continue                    # a fallback route: only counts once the main one is lost
             left = sum(1 for s in status if s is None)
             v = p ** left * reward_value(se["rewards"], state, cfg)
+            if se.get("fallback"):
+                v *= 1 - p                  # missing it still leaves the fallback (e.g. win the Arima)
             total += v
             why.append(f"win {now[0]['race']} for secret event “{se['name']}” ({left} win(s) left)")
         elif se.get("win_count"):

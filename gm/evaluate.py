@@ -549,12 +549,94 @@ def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, floa
     if pen:
         bd["race_streak"] = -pen
         reasons.append(why)
+    gv, gr = goal_objective_value(state, cfg)
+    if gv:
+        bd["objective_goal"] = gv
+        reasons += gr
     short = fan_goal(state.turn, cfg) - state.fans
     if short > 0:
         gain = min(rc.get("fans_per_race", 0), short)
         bd["fans"] = gain / 1000 * rc.get("fan_value_per_1000", 0)
         reasons.append(f"{short:,.0f} fans behind the curve")
     return bd, reasons
+
+
+GRADE_NAMES = {100: "G1", 200: "G2", 300: "G3", 400: "OP", 700: "Pre-OP"}
+
+
+def goal_progress(goal: dict, state: RunState) -> int:
+    """Races so far that count toward a race-result objective: finished `place` or better in a
+    career race of its grade or better, after the objective before it."""
+    from .parse import default_master          # lazy: parse imports this module's helpers
+    m = default_master()
+    done = 0
+    for turn, program, rank in state.race_results:
+        info = m.career_program(program)
+        if (goal["since"] < turn <= goal["turn"] and info and 0 < info[3] <= goal["grade"]
+                and rank and rank <= goal["place"]):
+            done += 1
+    return done
+
+
+def _exactly(k: int, n: int, p: float) -> float:
+    """P(exactly k successes in n tries)."""
+    from math import comb
+    return comb(n, k) * p ** k * (1 - p) ** (n - k) if 0 <= k <= n else 0.0
+
+
+def goal_objective_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
+    """Racing now toward the run's open non-race objectives. Missing one ends the career
+    (`races.goal_objectives.miss_value`). With k results still needed and n chances left
+    (this turn included), each a success with probability p, racing now raises the chance of
+    making it by p x P(exactly k-1 of the other n-1): next to nothing while chances are
+    plenty, most of miss_value once every chance is needed. Fans: k = races needed at
+    `fans_per_race`, a chance on every turn to the deadline and in each year-end race."""
+    from .parse import default_master
+    rc = cfg.get("races") or {}
+    g = {"enabled": True, "miss_value": 600, "place_prob": 0.85, "fans_prob": 0.9,
+         **(rc.get("goal_objectives") or {})}
+    if not g["enabled"]:
+        return 0.0, []
+    m = default_master()
+    total, why = 0.0, []
+    for goal in state.run_goals:
+        if state.turn > goal["turn"]:
+            continue
+        if goal["kind"] == "fans":
+            short = goal["fans"] - state.fans
+            if short <= 0:
+                continue
+            need = -(-short // max(rc.get("fans_per_race", 6000), 1))
+            # every turn to the deadline, plus the year-end races that run by themselves
+            left = goal["turn"] - state.turn + 1 + sum(1 for t in YEAR_END_TURNS if state.turn <= t <= goal["turn"])
+            v = g["miss_value"] * g["fans_prob"] * _exactly(need - 1, left - 1, g["fans_prob"])
+            if v >= 0.5:
+                total += v
+                why.append(f"objective: {goal['fans']:,} fans by {cal.label(goal['turn'])} "
+                           f"({short:,} short, {left} turn(s) left)")
+            continue
+        if state.turn <= goal["since"]:
+            continue                            # results only count after the objective before it
+        need = goal["count"] - goal_progress(goal, state)
+        if need <= 0:
+            continue
+        turns = m.race_turns_by_grade(goal["grade"])
+        if state.races_on_offer:
+            fits = any((i := m.career_program(p)) and 0 < i[3] <= goal["grade"] for p in state.races_on_offer)
+        else:
+            fits = state.turn in turns
+        if not fits:
+            continue
+        slots = max(sum(1 for t in turns if state.turn <= t <= goal["turn"]), 1)
+        p = g["place_prob"]
+        v = g["miss_value"] * p * _exactly(need - 1, slots - 1, p)
+        if v >= 0.5:
+            total += v
+            grade = GRADE_NAMES.get(goal["grade"], f"grade {goal['grade']}")
+            why.append(f"objective: top {goal['place']} in {goal['count']} {grade} races by "
+                       f"{cal.label(goal['turn'])} ({goal['count'] - need}/{goal['count']} done, "
+                       f"{slots} {grade} turn(s) left)")
+    return total, why
 
 
 def facility_value(cmd: Command, state: RunState, cfg: dict) -> float:

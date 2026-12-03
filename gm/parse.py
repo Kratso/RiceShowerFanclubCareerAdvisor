@@ -271,6 +271,7 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     state.races_on_offer = frozenset(r.get("program_id") for r in data.get("race_condition_array") or ()
                                      if isinstance(r, dict))
     state.conditions = frozenset(int(x) for x in chara.get("chara_effect_id_array") or () if isinstance(x, int))
+    state.run_goals = master.run_goals(chara.get("route_race_id_array"))
     objectives = master.objective_turns(chara.get("route_race_id_array"))
     # The route table is shared with other scenarios: URA finals rows sit on 74/76, where
     # Grand Masters has no race (finals training 73-77, GM race on 78). Keep only turns a

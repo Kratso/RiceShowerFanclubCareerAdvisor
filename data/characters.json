@@ -1,62 +1,379 @@
 {
   "source": "GameTora character pages (Global): career timeline, secret events, event chains. Aptitudes and stat bonuses come from master.mdb (they match GameTora).",
   "fetched": "2026-12-03",
-  "note": "Per trainee card (chara_info.card_id). Races are single_mode_program ids on a fixed turn (1-72: year x 24 + (month-1) x 2 + half). Rewards: stat names, all (every stat), sp, energy, mood, power..., hints [[skill id, levels]], status (condition id). Stats and SP of secret events scale with the deck's Race Bonus.",
+  "note": "Per trainee card (chara_info.card_id). Races are single_mode_program ids on a fixed turn (1-72: year x 24 + (month-1) x 2 + half). Rewards: stat names, all (every stat), sp, energy, mood, power..., hints [[skill id, levels]], status (condition id). Stats and SP of secret events scale with the deck's Race Bonus. skill_value: [[skill id, value]] = a skill the event unlocks, at a flat value in scorer units (x relevance).",
   "characters": {
     "105701": {
       "name": "Mr. C.B. [Clear Bliss]",
-      "goal": {"event": "cm-23", "style": "oikomi"},
+      "goal": {
+        "event": "cm-23",
+        "style": "oikomi"
+      },
       "secret_events": [
-        {"name": "Exceeding Expectations", "turn": 48,
-         "win_all": [{"race": "Japan Cup (Classic)", "program": 79, "turn": 46},
-                     {"race": "Arima Kinen (Classic)", "program": 81, "turn": 48}],
-         "rewards": {"speed": 25, "guts": 25, "sp": 20, "hints": [[202382, 2]]}},
-        {"name": "Wherever I Go",
-         "unlock": {"event": "A Little Love Story", "choice": 2},
-         "note": "then win any non-objective graded race",
-         "rewards": {"energy": 15, "power": 10, "hints": [[200462, 2]]}}
+        {
+          "name": "Exceeding Expectations",
+          "turn": 48,
+          "win_all": [
+            {
+              "race": "Japan Cup (Classic)",
+              "program": 79,
+              "turn": 46
+            },
+            {
+              "race": "Arima Kinen (Classic)",
+              "program": 81,
+              "turn": 48
+            }
+          ],
+          "rewards": {
+            "speed": 25,
+            "guts": 25,
+            "sp": 20,
+            "hints": [
+              [
+                202382,
+                2
+              ]
+            ]
+          }
+        },
+        {
+          "name": "Wherever I Go",
+          "unlock": {
+            "event": "A Little Love Story",
+            "choice": 2
+          },
+          "note": "then win any non-objective graded race",
+          "rewards": {
+            "energy": 15,
+            "power": 10,
+            "hints": [
+              [
+                200462,
+                2
+              ]
+            ]
+          }
+        }
       ]
     },
     "105002": {
       "name": "Narita Taishin [Difference Engineer] (Steampunk)",
-      "goal": {"event": "cm-23", "style": "oikomi"},
+      "goal": {
+        "event": "cm-23",
+        "style": "oikomi"
+      },
       "secret_events": [
-        {"name": "After the Nikkei Sho: Here Is Fine", "turn": 54,
-         "win_all": [{"race": "Nikkei Sho", "program": 13, "turn": 54, "objective": true}],
-         "rewards": {"all": 20, "sp": 70, "mood": 4},
-         "heal": {"condition": 6, "by_turn": 54, "label": "Practice Poor",
-                  "extra": {"all": 5, "sp": 10, "status": 11}}},
-        {"name": "Forever Fervent", "turn": 72,
-         "win_count": [{"race": "Asahi Hai Futurity Stakes", "program": 624, "turn": 23},
-                       {"race": "Satsuki Sho", "program": 163, "turn": 31, "objective": true},
-                       {"race": "Tokyo Yushun (Japanese Derby)", "program": 166, "turn": 34, "objective": true},
-                       {"race": "Kikuka Sho", "program": 168, "turn": 44, "objective": true},
-                       {"race": "Japan Cup (Classic)", "program": 79, "turn": 46},
-                       {"race": "Arima Kinen (Classic)", "program": 81, "turn": 48},
-                       {"race": "Tenno Sho (Spring)", "program": 4, "turn": 56, "objective": true},
-                       {"race": "Takarazuka Kinen (Senior)", "program": 74, "turn": 60}],
-         "tiers": [[0, {"power": 10}], [2, {"power": 20}], [5, {"power": 20, "sp": 15, "hints": [[202022, 2]]}]]}
+        {
+          "name": "After the Nikkei Sho: Here Is Fine",
+          "turn": 54,
+          "win_all": [
+            {
+              "race": "Nikkei Sho",
+              "program": 13,
+              "turn": 54,
+              "objective": true
+            }
+          ],
+          "rewards": {
+            "all": 20,
+            "sp": 70,
+            "mood": 4
+          },
+          "heal": {
+            "condition": 6,
+            "by_turn": 54,
+            "label": "Practice Poor",
+            "extra": {
+              "all": 5,
+              "sp": 10,
+              "status": 11
+            }
+          }
+        },
+        {
+          "name": "Forever Fervent",
+          "turn": 72,
+          "win_count": [
+            {
+              "race": "Asahi Hai Futurity Stakes",
+              "program": 624,
+              "turn": 23
+            },
+            {
+              "race": "Satsuki Sho",
+              "program": 163,
+              "turn": 31,
+              "objective": true
+            },
+            {
+              "race": "Tokyo Yushun (Japanese Derby)",
+              "program": 166,
+              "turn": 34,
+              "objective": true
+            },
+            {
+              "race": "Kikuka Sho",
+              "program": 168,
+              "turn": 44,
+              "objective": true
+            },
+            {
+              "race": "Japan Cup (Classic)",
+              "program": 79,
+              "turn": 46
+            },
+            {
+              "race": "Arima Kinen (Classic)",
+              "program": 81,
+              "turn": 48
+            },
+            {
+              "race": "Tenno Sho (Spring)",
+              "program": 4,
+              "turn": 56,
+              "objective": true
+            },
+            {
+              "race": "Takarazuka Kinen (Senior)",
+              "program": 74,
+              "turn": 60
+            }
+          ],
+          "tiers": [
+            [
+              0,
+              {
+                "power": 10
+              }
+            ],
+            [
+              2,
+              {
+                "power": 20
+              }
+            ],
+            [
+              5,
+              {
+                "power": 20,
+                "sp": 15,
+                "hints": [
+                  [
+                    202022,
+                    2
+                  ]
+                ]
+              }
+            ]
+          ]
+        }
       ],
       "chains": [
-        {"name": "Quest chain",
-         "events": ["Quest: Help Dismantle the Set!", "Quest: Help the Theater Club!"],
-         "outcomes": {"1": {"hints": [[201182, 2], [201212, 2]]},
-                      "2": {"hints": [[201112, 2], [202102, 2]]},
-                      "other": {"all": 3, "sp": 25}},
-         "note": "3rd event (Quest: Help the Boy!) pays by whether both earlier picks match"}
+        {
+          "name": "Quest chain",
+          "events": [
+            "Quest: Help Dismantle the Set!",
+            "Quest: Help the Theater Club!"
+          ],
+          "outcomes": {
+            "1": {
+              "hints": [
+                [
+                  201182,
+                  2
+                ],
+                [
+                  201212,
+                  2
+                ]
+              ]
+            },
+            "2": {
+              "hints": [
+                [
+                  201112,
+                  2
+                ],
+                [
+                  202102,
+                  2
+                ]
+              ]
+            },
+            "other": {
+              "all": 3,
+              "sp": 25
+            }
+          },
+          "note": "3rd event (Quest: Help the Boy!) pays by whether both earlier picks match"
+        }
       ]
     },
     "100602": {
       "name": "Oguri Cap [Ashen Miracle] (Christmas)",
-      "goal": {"event": "cm-23", "style": "senko", "variant": "C. Oguri"},
+      "goal": {
+        "event": "cm-23",
+        "style": "senko",
+        "variant": "C. Oguri"
+      },
       "secret_events": [
-        {"name": "Together Forever", "turn": 72,
-         "win_all": [{"race": "Kikuka Sho", "program": 168, "turn": 44},
-                     {"race": "Arima Kinen (Classic)", "program": 81, "turn": 48},
-                     {"race": "Osaka Hai", "program": 3, "turn": 54},
-                     {"race": "Tenno Sho (Spring)", "program": 4, "turn": 56},
-                     {"race": "Arima Kinen (Senior)", "program": 81, "turn": 72, "objective": true}],
-         "rewards": {"speed": 10, "stamina": 10, "sp": 30, "hints": [[201352, 1]]}}
+        {
+          "name": "Together Forever",
+          "turn": 72,
+          "win_all": [
+            {
+              "race": "Kikuka Sho",
+              "program": 168,
+              "turn": 44
+            },
+            {
+              "race": "Arima Kinen (Classic)",
+              "program": 81,
+              "turn": 48
+            },
+            {
+              "race": "Osaka Hai",
+              "program": 3,
+              "turn": 54
+            },
+            {
+              "race": "Tenno Sho (Spring)",
+              "program": 4,
+              "turn": 56
+            },
+            {
+              "race": "Arima Kinen (Senior)",
+              "program": 81,
+              "turn": 72,
+              "objective": true
+            }
+          ],
+          "rewards": {
+            "speed": 10,
+            "stamina": 10,
+            "sp": 30,
+            "hints": [
+              [
+                201352,
+                1
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    "106501": {
+      "name": "Daitaku Helios [Fun☆Fun☆Party Night]",
+      "goal": {
+        "type": "tt",
+        "distance": "mile",
+        "style": "nige"
+      },
+      "secret_events": [
+        {
+          "name": "Party-Loving Ruler of the Mile ☆",
+          "turn": 70,
+          "win_all": [
+            {
+              "race": "Yasuda Kinen (Classic)",
+              "program": 73,
+              "turn": 35
+            },
+            {
+              "race": "Mile Championship (Classic)",
+              "program": 78,
+              "turn": 46,
+              "objective": true
+            },
+            {
+              "race": "Yasuda Kinen (Senior)",
+              "program": 73,
+              "turn": 59,
+              "objective": true
+            },
+            {
+              "race": "Mile Championship (Senior)",
+              "program": 78,
+              "turn": 70,
+              "objective": true
+            }
+          ],
+          "rewards": {
+            "speed": 30,
+            "hints": [
+              [
+                200682,
+                1
+              ],
+              [
+                201072,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "name": "Our Miracle (Runaway, mile sweep)",
+          "turn": 72,
+          "win_all": [
+            {
+              "race": "Yasuda Kinen (Classic)",
+              "program": 73,
+              "turn": 35
+            },
+            {
+              "race": "Mile Championship (Classic)",
+              "program": 78,
+              "turn": 46,
+              "objective": true
+            },
+            {
+              "race": "Yasuda Kinen (Senior)",
+              "program": 73,
+              "turn": 59,
+              "objective": true
+            },
+            {
+              "race": "Mile Championship (Senior)",
+              "program": 78,
+              "turn": 70,
+              "objective": true
+            }
+          ],
+          "fallback": "Our Miracle (Runaway, Arima win)",
+          "rewards": {
+            "skill_value": [
+              [
+                202051,
+                150
+              ]
+            ]
+          },
+          "note": "Senior Arima Kinen event (Our Miracle / It's a Miracle) gives a Runaway hint when she swept both Yasuda Kinen and Mile Championship and runs the Arima as a Front Runner (game8). Runaway's worth to a TT front runner is a flat value; the hint still has to be bought."
+        },
+        {
+          "name": "Our Miracle (Runaway, Arima win)",
+          "turn": 72,
+          "if_missed": "Our Miracle (Runaway, mile sweep)",
+          "win_all": [
+            {
+              "race": "Arima Kinen (Senior)",
+              "program": 81,
+              "turn": 72,
+              "objective": true
+            }
+          ],
+          "rewards": {
+            "skill_value": [
+              [
+                202051,
+                150
+              ]
+            ]
+          },
+          "note": "without the sweep, winning the Senior Arima Kinen triggers it"
+        }
       ]
     }
   }

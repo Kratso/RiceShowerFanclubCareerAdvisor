@@ -103,6 +103,7 @@ class RunState:
     race_results: list = field(default_factory=list)      # (turn, program id, finish) per race run (race_history)
     races_on_offer: frozenset = frozenset()               # optional races on offer this turn (race_condition_array)
     conditions: frozenset = frozenset()                   # condition ids on the trainee (chara_effect_id_array)
+    run_goals: list = field(default_factory=list)         # fan / race-result objectives (master.run_goals)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})
     wisdom_ready: bool = False

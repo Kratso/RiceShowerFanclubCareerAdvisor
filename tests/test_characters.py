@@ -118,3 +118,87 @@ class DefaultGoal(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _has_master() -> bool:
+    from gm.parse import default_master
+    return default_master().available
+
+
+@unittest.skipUnless(_has_master(), "needs master.mdb (race grades and calendar)")
+class GoalObjectives(Base):
+    """Fan-count and race-result objectives (Oguri: top 3 in 2 G1s, turns 49-60)."""
+    OGURI_G1 = {"kind": "results", "turn": 60, "grade": 100, "place": 3, "count": 2, "since": 48}
+
+    def value(self, turn, results=(), offer=(3,), goals=None):
+        from gm.evaluate import goal_objective_value
+        st = self.at(OGURI, turn, race_results=list(results), races_on_offer=frozenset(offer),
+                     run_goals=[dict(g) for g in (goals or [self.OGURI_G1])])
+        return goal_objective_value(st, self.cfg)
+
+    def test_g1_counts_toward_it(self):
+        v, why = self.value(54)
+        self.assertGreater(v, 0)
+        self.assertIn("G1", why[0])
+
+    def test_urgency_rises_as_turns_run_out(self):
+        self.assertGreater(self.value(59, offer=(74,))[0], self.value(54)[0])
+
+    def test_done_or_past_or_not_g1(self):
+        wins = [(54, 3, 1), (56, 4, 2)]
+        self.assertEqual(self.value(57, results=wins, offer=(74,))[0], 0)       # 2/2 done
+        self.assertEqual(self.value(61, offer=(74,))[0], 0)                     # deadline passed
+        self.assertEqual(self.value(54, offer=(13,))[0], 0)                     # Nikkei Sho is G2
+
+    def test_results_before_the_window_dont_count(self):
+        early = [(44, 168, 1), (48, 81, 1)]                                     # Classic G1 wins
+        self.assertGreater(self.value(54, results=early)[0], 0)
+
+    def test_fans_short(self):
+        goal = {"kind": "fans", "turn": 24, "fans": 3000, "since": 12}
+        self.st.fans = 1000
+        self.assertGreater(self.value(24, offer=(), goals=[goal])[0], 30)     # last turn (+ the year-end race)
+        self.assertLess(self.value(20, offer=(), goals=[goal])[0], 1)         # 5 turns for 1 race
+        self.st.fans = 5000
+        self.assertEqual(self.value(24, offer=(), goals=[goal])[0], 0)
+
+
+class Helios(Base):
+    """Daitaku Helios: Classic Yasuda Kinen + three objective wins; Runaway for a TT front runner."""
+    HELIOS = 106501
+
+    def test_classic_yasuda_kinen_counts(self):
+        v, why = ch.race_secret_value(RACE, self.at(self.HELIOS, 35, races_on_offer=frozenset({73})), self.cfg)
+        self.assertGreater(v, 30)
+        self.assertIn("Yasuda Kinen", why[0])
+
+    @unittest.skipUnless(_has_master(), "needs master.mdb (skill conditions)")
+    def test_runaway_counts_only_for_a_front_runner(self):
+        st = self.at(self.HELIOS, 35)
+        front = ch.reward_value({"skill_value": [[202051, 150]]}, st, self.cfg)
+        st.card_id = OGURI                       # Oguri's default goal: Pace
+        pace = ch.reward_value({"skill_value": [[202051, 150]]}, st, self.cfg)
+        self.assertGreater(front, pace)
+
+    def test_default_goal_tt_mile_front(self):
+        g = run_goal(self.at(self.HELIOS, 10), self.cfg)
+        self.assertEqual((g.kind, g.distance, g.style), ("tt", "mile", "nige"))
+
+
+class HeliosRunaway(Base):
+    """Runaway: the Senior Arima event after the mile sweep, or for winning the Arima without it."""
+    HELIOS = 106501
+    SWEEP = [(35, 73, 1), (46, 78, 1), (59, 73, 1), (70, 78, 1)]
+
+    def names(self, turn, results):
+        return [w for w in ch.race_secret_value(RACE, self.at(self.HELIOS, turn, race_results=results), self.cfg)[1]]
+
+    def test_sweep_race_counts_for_both(self):
+        why = self.names(35, [])
+        self.assertTrue(any("Party-Loving" in w for w in why) and any("mile sweep" in w for w in why))
+        self.assertFalse(any("Arima win" in w for w in why))
+
+    def test_arima_win_only_after_sweep_lost(self):
+        self.assertFalse(any("Arima win" in w for w in self.names(72, self.SWEEP)))
+        lost = [(35, 73, 2)] + self.SWEEP[1:]
+        self.assertTrue(any("Arima win" in w for w in self.names(72, lost)))
