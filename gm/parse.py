@@ -170,7 +170,8 @@ def _icons(venus: dict, master: Master) -> dict[tuple[int, int], FragmentIcon]:
     return out
 
 
-def _supports(c: dict, bonds: dict[int, int], cards: dict[int, int], fac: str, master: Master) -> list[SupportOnFacility]:
+def _supports(c: dict, bonds: dict[int, int], cards: dict[int, int], fac: str, master: Master,
+              deck: dict | None = None) -> list[SupportOnFacility]:
     hints = set(c.get("tips_event_partner_array") or ())
     out = []
     for pid in c.get("training_partner_array") or ():
@@ -187,6 +188,9 @@ def _supports(c: dict, bonds: dict[int, int], cards: dict[int, int], fac: str, m
             has_hint=pid in hints, card_type=card_type,
             is_ancestors=bool(info and info.is_ancestors),
             hint_skills=master.card_hint_tags(card_id),
+            hint_pool=master.card_hint_pool(card_id),
+            hint_levels=master.card_hint_levels(card_id, *(deck or {}).get(pid, (0, 0))),
+            hint_stats=dict(master.card_hint_stats.get(card_id, {})),
         ))
     return out
 
@@ -249,6 +253,14 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
     state.race_bonus = master.race_bonus(chara.get("support_card_array"))
+    deck = {s.get("position"): (int(s.get("exp") or 0), int(s.get("limit_break_count") or 0))
+            for s in chara.get("support_card_array") or ()}
+    state.learned_skills = frozenset(k.get("skill_id") for k in chara.get("skill_array") or () if isinstance(k, dict))
+    if master.skill_group:
+        tips = {(t.get("group_id"), t.get("rarity")): t.get("level", 0)
+                for t in chara.get("skill_tips_array") or () if isinstance(t, dict)}
+        pool = {sid for cid in cards.values() for sid in master.card_hint_skills.get(cid, ())}
+        state.skill_hints = {sid: tips.get(master.skill_group.get(sid), 0) for sid in pool}
     if master.velocity_skills and any(c.get("support_card_id") == RAMONU_WIT for c in chara.get("support_card_array") or ()):
         state.velocity_skills = sum(1 for k in chara.get("skill_array") or ()
                                     if isinstance(k, dict) and k.get("skill_id") in master.velocity_skills)
@@ -284,7 +296,7 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
             state.commands.append(Command(
                 id=fac, kind="train", gains=gains, sp=sp + esp, energy=energy + een,
                 fail_rate=c.get("failure_rate", 0) / 100,
-                supports=_supports(c, bonds, cards, fac, master),
+                supports=_supports(c, bonds, cards, fac, master, deck),
                 fragment=icons.get((1, cid)), enabled=enabled, level=c.get("level", 0) or 0,
             ))
         elif ctype == 3:

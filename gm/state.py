@@ -25,6 +25,9 @@ class SupportOnFacility:
     card_type: str = ""        # speed | stamina | power | guts | wit | friend | group
     is_ancestors: bool = False # Progenitors and Guides: 50% extra shard of a chosen colour
     hint_skills: tuple = ()    # master.SkillTags of the skills this card can hint (empty = unknown)
+    hint_pool: tuple = ()      # (skill id, SkillTags) per skill this card can hint (master.mdb; empty = unknown)
+    hint_levels: int = 1       # hint levels one hint gives: 1 + the card's Hint Lv Up
+    hint_stats: dict = field(default_factory=dict)   # the card's stat hint instead of a skill: {stat|"sp": n}
 
 
 @dataclass
@@ -94,6 +97,8 @@ class RunState:
     tree: list[Fragment] = field(default_factory=list)
     crystals: list[Crystal] = field(default_factory=list)
     velocity_skills: Optional[int] = None   # learned target-speed skills, when Ramonu Wit is in the deck
+    skill_hints: dict = field(default_factory=dict)   # skill id -> hint level now (0..5), for the deck's hint skills
+    learned_skills: frozenset = frozenset()            # skill ids already learned
     race_turns: list[int] = field(default_factory=list)   # turns raced so far this run (gm.races.RaceLog)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})

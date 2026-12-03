@@ -476,3 +476,49 @@ class GoddessOutingChain(unittest.TestCase):
         self.assertGreater(late, early * 3)
         self.assertEqual(self.value(76, 3), 150)          # 2 usable turns (76, 77), 2 left: must go
         self.assertEqual(self.value(50, 5), 0)            # chain finished
+
+
+class CardHints(Base):
+    """A hint's value depends on the card: its skill pool, Hint Lv Up and stat hint."""
+
+    def setUp(self):
+        super().setUp()
+        from gm.master import ANY_SKILL
+        self.any = ANY_SKILL
+        self.cfg = copy.deepcopy(self.cfg)
+        self.cfg.setdefault("hints", {})["costs"] = {1: 200, 2: 200}
+        self.state.skill_hints, self.state.learned_skills = {}, frozenset()
+
+    def card(self, levels=1, pool=(1,), stats=None):
+        return S(card_id=1, has_hint=True, hint_pool=tuple((s, self.any) for s in pool),
+                 hint_levels=levels, hint_stats=stats or {})
+
+    def test_discount_table(self):
+        self.assertEqual(ev.HINT_DISCOUNT, (0.0, 0.10, 0.20, 0.30, 0.35, 0.40))
+
+    def test_more_hint_levels_worth_more(self):
+        one = ev.hint_value(self.card(levels=1), self.state, self.cfg)[0]
+        five = ev.hint_value(self.card(levels=5), self.state, self.cfg)[0]
+        self.assertGreater(five, one * 2)
+
+    def test_capped_at_level_five(self):
+        self.state.skill_hints = {1: 4}
+        v = ev.skill_hint_value(1, self.any, 5, self.state, self.cfg)   # 4 -> 5 only: 5% of 200
+        self.assertAlmostEqual(v, 200 * 0.05 * ev.sp_weight(self.state, self.cfg))
+
+    def test_maxed_or_learned_skill_leaves_the_stat_hint(self):
+        stats = {"wit": 6, "sp": 5}
+        self.state.skill_hints = {1: 5}
+        self.state.learned_skills = frozenset({2})
+        v = ev.hint_value(self.card(pool=(1, 2), stats=stats), self.state, self.cfg)[0]
+        want = ev.gains_value({"wit": 6}, self.state, self.cfg) + 5 * ev.sp_weight(self.state, self.cfg)
+        self.assertAlmostEqual(v, want)
+
+    def test_stat_only_card(self):
+        v = ev.hint_value(self.card(pool=(), stats={"guts": 6}), self.state, self.cfg)[0]
+        self.assertAlmostEqual(v, ev.gains_value({"guts": 6}, self.state, self.cfg))
+
+    def test_unknown_card_falls_back_to_flat_weight(self):
+        v, share = ev.hint_value(S(card_id=1, has_hint=True), self.state, self.cfg)
+        self.assertEqual(share, 1.0)
+        self.assertEqual(v, ev._sec(self.cfg, "weights")["hint"])

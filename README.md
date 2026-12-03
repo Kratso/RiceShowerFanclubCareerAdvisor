@@ -125,6 +125,12 @@ style. The event's line sets the Stamina requirement and where Power / Wit / Gut
 lower `stat_pressure` band. The style and distance decide which hints count, and the type sets the
 SP budget. The pick is saved with the run's targets; the chip on the Targets strip reopens it.
 
+**Hints by card.** A card's hint (on a training, or from a Blue absorb) gives one of its hint
+skills it can still hint, at 1 + its Hint Lv Up levels, or its stat hint (e.g. Wit +6, SP +5);
+a card with no skill left always gives the stats. A skill hint is worth the SP it takes off the
+skill's cost (10% per level for 1-3, 5% for 4-5), more for a skill's first hint, scaled by
+style / distance relevance. All of it comes from master.mdb, the same data GameTora shows.
+
 ## Milestone 5 / events
 
 On an event screen with options, the top card turns into **Event**: the option to pick (and its

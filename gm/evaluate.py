@@ -123,6 +123,7 @@ DEFAULTS: dict[str, dict] = {
                "red_hold_far_max": 6, "max_wait_turns": 2, "red_energy": 50, "red_race_bonus": 70,
                "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
     "pacing": {"junior_red": False, "buffer": 1},
+    "hints": {"irrelevant_mult": 0.1, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
     "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
              "nominal": {"outing": 1, "outing:goddess": 1, "summer_outing": 1}},
 }
@@ -205,6 +206,51 @@ def hint_share(sup: SupportOnFacility, state: RunState, cfg: dict) -> float:
     if not sup.hint_skills:
         return 1.0
     return sum(skill_relevance(t, state, cfg) for t in sup.hint_skills) / len(sup.hint_skills)
+
+
+# Skill cost discount by hint level: 10% per level for 1-3, 5% for 4 and 5 (additive).
+HINT_DISCOUNT = (0.0, 0.10, 0.20, 0.30, 0.35, 0.40)
+MAX_HINT_LEVEL = 5
+
+
+def skill_hint_value(sid: int, tags, levels: int, state: RunState, cfg: dict) -> float:
+    """Value of `levels` hint levels on skill `sid`: the SP its cost drops by (from the level
+    it has now, capped at 5), plus `hints.unlock` for the first hint of a skill (a skill that
+    isn't innate can only be bought once hinted); both x its style / distance relevance."""
+    h = _sec(cfg, "hints")
+    now = min(state.skill_hints.get(sid, 0), MAX_HINT_LEVEL)
+    new = min(now + max(levels, 1), MAX_HINT_LEVEL)
+    cost = (h.get("costs") or {}).get(sid) or default_master_cost(sid) or h["default_cost"]
+    saved = cost * (HINT_DISCOUNT[new] - HINT_DISCOUNT[now])
+    v = saved * sp_weight(state, cfg) * h["sp_mult"] + (h["unlock"] if now == 0 else 0.0)
+    return skill_relevance(tags, state, cfg) * v
+
+
+def default_master_cost(sid: int) -> int | None:
+    from gm.parse import default_master       # lazy: the parser imports this module's helpers
+    return default_master().skill_cost.get(sid)
+
+
+def hint_value(sup: SupportOnFacility, state: RunState, cfg: dict) -> tuple[float, float]:
+    """Expected value of one hint from this card, and the expected relevance (for the reason).
+
+    A hint picks one of the card's hint groups: a skill it can still hint (not learned, below
+    level 5) or the card's stat hint (e.g. Ramonu Wit: Wit +6, SP +5); a card with no skill
+    left (or none at all) always gives the stats. A skill hint gives 1 + the card's Hint Lv Up
+    levels. Without master.mdb data: `weights.hint` x the share of relevant hint skills."""
+    if not sup.hint_pool and not sup.hint_stats:
+        share = hint_share(sup, state, cfg)
+        return _sec(cfg, "weights")["hint"] * share, share
+    pool = [(sid, t) for sid, t in sup.hint_pool
+            if sid not in state.learned_skills and state.skill_hints.get(sid, 0) < MAX_HINT_LEVEL]
+    groups = len(pool) + (1 if sup.hint_stats else 0)
+    if not groups:
+        return 0.0, 1.0
+    stats = {k: v for k, v in sup.hint_stats.items() if k != "sp"}
+    v = gains_value(stats, state, cfg) + sup.hint_stats.get("sp", 0) * sp_weight(state, cfg) if sup.hint_stats else 0.0
+    v += sum(skill_hint_value(sid, t, sup.hint_levels, state, cfg) for sid, t in pool)
+    rel = (sum(skill_relevance(t, state, cfg) for _, t in pool) / len(pool)) if pool else 1.0
+    return v / groups, rel
 
 
 def nominal_mood(cmd: Command, cfg: dict) -> int:
@@ -572,8 +618,9 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         reasons += chain_r
     hinting = [s for s in cmd.supports if s.has_hint]
     if hinting:
-        rel = [hint_share(s, state, cfg) for s in hinting]
-        bd["hints"] = ok * sum(rel) * w["hint"]
+        hv = [hint_value(s, state, cfg) for s in hinting]
+        rel = [r for _, r in hv]
+        bd["hints"] = ok * sum(v for v, _ in hv)
         if any(r < 0.5 for r in rel):
             reasons.append("hint mostly off-style / off-distance")
     else:
@@ -700,8 +747,10 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tupl
             return 0.0, []
         heads = len(cmd.supports)
         sp = blue_sp(cmd.supports, state.sp_bonus_on_board)
-        new_hints = sum(1 for s in cmd.supports if not s.has_hint)
-        v = ok * (sp * sp_weight(state, cfg) + new_hints * w["hint"] * a.get("blue_hint_value", 0.5))
+        fresh = [s for s in cmd.supports if not s.has_hint]
+        new_hints = len(fresh)
+        hints_v = sum(hint_value(s, state, cfg)[0] for s in fresh)
+        v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5))
         return v, [f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"]
     if color == Color.YELLOW:
         if cmd.kind != "train":

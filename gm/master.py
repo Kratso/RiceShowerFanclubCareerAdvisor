@@ -107,6 +107,10 @@ def skill_tags_of(condition: str) -> SkillTags:
 VELOCITY_ABILITY = 27                       # skill_data ability_type: target speed up
 RAMONU_WIT = 30134                          # [Radiant] Mejiro Ramonu: Training Effectiveness per velocity skill
 RACE_BONUS_EFFECT = 15                      # support_card_effect_table.type: Race Bonus
+HINT_LEVEL_EFFECT = 17                      # support_card_effect_table.type: Hint Lv Up (extra levels per hint)
+CARD_EFFECTS = (RACE_BONUS_EFFECT, HINT_LEVEL_EFFECT)
+# single_mode_hint_gain hint_gain_type 1 (the card's stat hint): hint_value_1 -> stat
+HINT_STAT = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit", 30: "sp"}
 EFFECT_LEVELS = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50)   # init, limit_lv5 .. limit_lv50
 CARD_BASE_MAX_LEVEL = {1: 20, 2: 25, 3: 30}  # R / SR / SSR at 0 limit breaks
 
@@ -132,11 +136,15 @@ class Master:
         self.card_names: dict[int, str] = {}        # text_data 75
         # Race Bonus (support_card_effect_table type 15) per card: (rarity, effect row, unique effect)
         self.card_race_rows: dict[int, tuple[int, tuple | None, tuple | None]] = {}
+        self.card_hint_rows: dict[int, tuple | None] = {}           # Hint Lv Up (type 17) effect row per card
         self.card_levels: dict[int, list[tuple[int, int]]] = {}   # rarity -> [(level, total_exp)]
         # Skill conditions (skill_data.condition_1/2): which styles / distances / grounds a skill
         # needs (empty = any). Card hint skills: single_mode_hint_gain, hint_gain_type 0.
         self.skill_tags: dict[int, SkillTags] = {}
         self.card_hint_skills: dict[int, tuple[int, ...]] = {}
+        self.card_hint_stats: dict[int, dict[str, int]] = {}    # hint_gain_type 1: the card's stat/SP hint
+        self.skill_cost: dict[int, int] = {}                    # single_mode_skill_need_point
+        self.skill_group: dict[int, tuple[int, int]] = {}       # skill id -> (group_id, rarity), as skill_tips_array keys
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         if self.path and self.path.is_file():
             try:
@@ -195,26 +203,29 @@ class Master:
 
     def _load_race_bonus(self, q) -> None:
         try:
-            rows = {r[0]: r[1:] for r in q(
-                "select id, init, limit_lv5, limit_lv10, limit_lv15, limit_lv20, limit_lv25, limit_lv30, "
-                "limit_lv35, limit_lv40, limit_lv45, limit_lv50 from support_card_effect_table "
-                f"where type = {RACE_BONUS_EFFECT}")}
+            rows: dict[int, dict[int, tuple]] = {t: {} for t in CARD_EFFECTS}
+            for r in q("select type, id, init, limit_lv5, limit_lv10, limit_lv15, limit_lv20, limit_lv25, "
+                       "limit_lv30, limit_lv35, limit_lv40, limit_lv45, limit_lv50 from support_card_effect_table "
+                       f"where type in {CARD_EFFECTS}"):
+                rows[r[0]][r[1]] = r[2:]
             uniq = {r[0]: r[1:] for r in q(
                 "select id, lv, type_0, value_0, type_1, value_1 from support_card_unique_effect")}
             for cid, rarity, eff, uni in q(
                     "select id, rarity, effect_table_id, unique_effect_id from support_card_data"):
-                self.card_race_rows[cid] = (rarity, rows.get(eff), uniq.get(uni))
+                self.card_race_rows[cid] = (rarity, rows[RACE_BONUS_EFFECT].get(eff), uniq.get(uni))
+                self.card_hint_rows[cid] = rows[HINT_LEVEL_EFFECT].get(eff)
             for rarity, lvl, exp in q("select rarity, level, total_exp from support_card_level order by level"):
                 self.card_levels.setdefault(rarity, []).append((lvl, exp))
         except sqlite3.Error:
-            self.card_race_rows, self.card_levels = {}, {}
+            self.card_race_rows, self.card_levels, self.card_hint_rows = {}, {}, {}
 
     def _load_skill_tags(self, q) -> None:
         try:
-            for sid, c1, c2, a1, a2, a3, b1, b2, b3 in q(
+            for sid, c1, c2, a1, a2, a3, b1, b2, b3, grp, rar in q(
                     "select id, condition_1, condition_2, ability_type_1_1, ability_type_1_2, ability_type_1_3, "
-                    "ability_type_2_1, ability_type_2_2, ability_type_2_3 from skill_data"):
+                    "ability_type_2_1, ability_type_2_2, ability_type_2_3, group_id, rarity from skill_data"):
                 self.skill_tags[sid] = skill_tags_of(f"{c1 or ''} {c2 or ''}")
+                self.skill_group[sid] = (grp, rar)
                 if VELOCITY_ABILITY in (a1, a2, a3, b1, b2, b3):
                     self.velocity_skills.add(sid)
             hints: dict[int, list[int]] = {}
@@ -222,8 +233,13 @@ class Master:
                               "where hint_gain_type = 0 order by id"):
                 hints.setdefault(cid, []).append(sid)
             self.card_hint_skills = {c: tuple(v) for c, v in hints.items()}
+            for cid, stat, amount in q("select support_card_id, hint_value_1, hint_value_2 from single_mode_hint_gain "
+                                       "where hint_gain_type = 1 order by id"):
+                if stat in HINT_STAT:
+                    self.card_hint_stats.setdefault(cid, {})[HINT_STAT[stat]] = amount
+            self.skill_cost = dict(q("select id, need_skill_point from single_mode_skill_need_point"))
         except sqlite3.Error:
-            self.skill_tags, self.card_hint_skills = {}, {}
+            self.skill_tags, self.card_hint_skills, self.card_hint_stats = {}, {}, {}
 
     def card_hint_tags(self, card_id: int) -> tuple:
         """Tags of the skills this support card can hint (empty when unknown)."""
@@ -241,18 +257,19 @@ class Master:
         rewards = base x (1 + deck total), x1.35 more on a Red anchor, within 1 point."""
         rarity, row, uniq = self.card_race_rows.get(card_id, (3, None, None))
         lvl = self.card_level(rarity, exp, limit_break)
-        v = 0
-        if row:
-            pts = [(l, x) for l, x in zip(EFFECT_LEVELS, row) if x != -1]
-            if pts and lvl >= pts[0][0]:
-                v = pts[-1][1]
-                for (l0, v0), (l1, v1) in zip(pts, pts[1:]):
-                    if l0 <= lvl < l1:
-                        v = v0 + (v1 - v0) * (lvl - l0) // (l1 - l0)
-                        break
-        if uniq and lvl >= uniq[0]:
-            v += (uniq[2] if uniq[1] == RACE_BONUS_EFFECT else 0) + (uniq[4] if uniq[3] == RACE_BONUS_EFFECT else 0)
-        return v
+        return _effect_at(row, lvl) + _unique(uniq, lvl, RACE_BONUS_EFFECT)
+
+    def card_hint_levels(self, card_id: int, exp: int, limit_break: int) -> int:
+        """Hint levels one hint from this card gives: 1 + its Hint Lv Up at its level (+ unique
+        effect). Checked on the recorded runs: +1 from a card without it, +3 / +5 from cards
+        with Hint Lv Up 2 / 4."""
+        rarity, _, uniq = self.card_race_rows.get(card_id, (3, None, None))
+        lvl = self.card_level(rarity, exp, limit_break)
+        return 1 + _effect_at(self.card_hint_rows.get(card_id), lvl) + _unique(uniq, lvl, HINT_LEVEL_EFFECT)
+
+    def card_hint_pool(self, card_id: int) -> tuple:
+        """The skills this card can hint, as (skill id, SkillTags) pairs (empty when unknown)."""
+        return tuple((s, self.skill_tags.get(s, ANY_SKILL)) for s in self.card_hint_skills.get(card_id, ()))
 
     def race_bonus(self, support_card_array) -> int | None:
         """The deck's total Race Bonus (%), the borrowed card included. None without master.mdb."""
@@ -292,6 +309,27 @@ class Master:
 
 
 _cache: dict[str, Master] = {}
+
+
+def _effect_at(row, lvl: int) -> int:
+    """A support card effect row (init, lv5 .. lv50) read at a card level: -1 = between the
+    defined levels (linear, floored), 0 before the first defined level."""
+    if not row:
+        return 0
+    pts = [(l, x) for l, x in zip(EFFECT_LEVELS, row) if x != -1]
+    if not pts or lvl < pts[0][0]:
+        return 0
+    for (l0, v0), (l1, v1) in zip(pts, pts[1:]):
+        if l0 <= lvl < l1:
+            return v0 + (v1 - v0) * (lvl - l0) // (l1 - l0)
+    return pts[-1][1]
+
+
+def _unique(uniq, lvl: int, effect: int) -> int:
+    """A card's unique effect value for `effect` once its level is reached."""
+    if not uniq or lvl < uniq[0]:
+        return 0
+    return (uniq[2] if uniq[1] == effect else 0) + (uniq[4] if uniq[3] == effect else 0)
 
 
 def get_master(path: str | Path | None = None, config: dict | None = None) -> Master:
