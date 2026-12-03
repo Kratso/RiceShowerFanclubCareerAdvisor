@@ -692,6 +692,14 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     bd["stats"] = ok * gains_value(cmd.gains, state, cfg)
     bd["skill_pts"] = ok * cmd.sp * spw
     nominal = (cfg.get("nominal_gains") or {}).get(cmd.id) if cmd.kind != "train" else None
+    date = None
+    if cmd.id == "outing:goddess":
+        from . import dates
+        date = dates.best_date(state, cfg)
+        if date:                 # the date's own rewards (data/goddess_dates.json) replace the nominal ones
+            nominal = None
+            bd["date"] = date[1]
+            reasons.append(f"{dates.label(date[0])}: ≈{date[1]:.0f} in stats / SP / hints")
     if nominal:          # expected stats/SP of an action the packet doesn't preview
         avg_w = sum(stat_weight(s, state, cfg) for s in STAT_CAPS) / len(STAT_CAPS)
         bd["stats"] += nominal.get("stats", 0) * avg_w
@@ -720,7 +728,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         reasons.append(f"{friends} rainbow")
 
     price = energy_price(state, cfg)
-    energy = nominal_energy(cmd, cfg)
+    energy = date[2].get("energy", nominal_energy(cmd, cfg)) if date else nominal_energy(cmd, cfg)
     if energy < 0:
         bd["energy"] = energy * price
     elif energy > 0:
@@ -1068,6 +1076,10 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
     """Rank the actions. Targets: `targets` if given, else resolved from `store` (the panel's
     overrides), the aptitude suggestion and config.build (gm.targets.resolve_targets)."""
     state.stat_model = build_model(state, cfg, targets, store)
+    from . import dates
+    best = dates.best_date(state, cfg) if state.goddess_dates_done is not None else None
+    if best and best[0] in dates.GODDESSES:
+        state.goddess_outing_pick = Color((dates.table().get(best[0]) or {}).get("colour", "red"))
     p = pacing.pace(state.turn, len(state.tree), state.wisdom_ready, state.total_bursts,
                     include_junior_red=_c(cfg, "pacing", "junior_red"), buffer=_c(cfg, "pacing", "buffer"))
     press = pacing.pressure(p)

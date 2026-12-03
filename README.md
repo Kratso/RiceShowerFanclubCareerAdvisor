@@ -150,6 +150,13 @@ counts is worth the drop in the risk of missing the objective, which ends the ca
 (`races.goal_objectives`). It's small while chances are plenty and large when every chance is
 needed. Results count after the objective before it, and year-end races count as fan chances.
 
+**Goddess dates.** The Progenitors outing is valued as the best of the five dates on offer
+(`data/goddess_dates.json`, from GameTora): dates 1-3 with Darley Arabian, Godolphin Barb and
+Byerley Turk in any order, then "From Goddesses to Students" (three choices), then "From Students
+to You". Each date brings its own energy and mood, and Godolphin's heal and Byerley's max energy
+count in full. Only `goddess_dates.reward_share` of the stats, SP, hints and status count, since
+the chain is finished either way. The panel names the goddess to pick.
+
 **Victoria Frontier's stream rules.** Blue and Yellow bursts are worth it at 2 heads / 2 new
 rainbows; no Blue / Yellow Wisdom is held in Junior (`pacing.junior_holds`); Junior goes Blue,
 Red, then Yellow. Stat bands aim Power at 1200 and Wit at 1300, with Guts as the dump stat. On

@@ -117,6 +117,7 @@ class RunState:
     absorbed_this_turn: bool = False    # a Wisdom was absorbed this turn (tree spent, no drops until next turn)
     goddess_outings_done: Optional[int] = None   # Progenitors goddess outings done (of 5); None = unknown
     goddess_outing_pick: Optional[Color] = None  # goddess to pick on the next one (each once, then Darley/Red x2)
+    goddess_dates_done: Optional[frozenset] = None  # gm.dates keys done (darley, godolphin, byerley, students, you)
     goddess_outing_open: bool = True             # the goddess outing is unlocked (parser drops it when not)
     # Milestone 4: per-run targets.
     stat_caps: dict[str, int] = field(default_factory=dict)   # chara_info.max_*; empty = mechanics.STAT_CAPS

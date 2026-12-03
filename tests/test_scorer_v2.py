@@ -385,8 +385,8 @@ class ValueTerms(Base):
         s = parse("t17_x2_outing_rest")
         go = next(c for c in s.commands if c.id == "outing:goddess")
         r = ev.score_command(go, s, self.cfg, None, 1.0)
-        self.assertGreater(r.breakdown["stats"], 0)
-        self.assertGreater(r.breakdown["skill_pts"], 0)
+        self.assertGreater(r.breakdown["date"], 0)          # the best date on offer (gm.dates)
+        self.assertTrue(any("date" in x for x in r.reasons))
 
     def test_progenitors_extra_shard_is_expected_value(self):
         s = self.state

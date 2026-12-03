@@ -62,6 +62,21 @@ def goddess_outings(chara: dict) -> tuple[int, Color | None] | None:
     return None
 
 
+def goddess_dates(chara: dict) -> frozenset | None:
+    """Dates done (gm.dates keys): a goddess's story_step >= 1 after her date; the card's own
+    story_step counts dates 4 and 5. None = no Progenitors card in the packet."""
+    names = {9040: "darley", 9041: "godolphin", 9042: "byerley"}
+    for e in chara.get("evaluation_info_array") or ():
+        group = [g for g in e.get("group_outing_info_array") or () if g.get("chara_id") in GODDESS_IDS]
+        if group:
+            done = {names[g["chara_id"]] for g in group if g.get("story_step")}
+            step = e.get("story_step", 0) or 0
+            done |= {"students"} if step >= 1 else set()
+            done |= {"you"} if step >= 2 else set()
+            return frozenset(done)
+    return None
+
+
 def goddess_outing_unlocked(chara: dict) -> bool | None:
     """The goddess outing (command 390) is listed from turn 1, but the game only offers it
     once the Progenitors card's outing is unlocked: its evaluation_info_array entry (the one
@@ -292,6 +307,7 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     chain = goddess_outings(chara)
     if chain is not None:
         state.goddess_outings_done, state.goddess_outing_pick = chain
+        state.goddess_dates_done = goddess_dates(chara)
         if chain[0] >= GODDESS_OUTINGS:
             goddess_outing = False        # all five done: the button is a regular outing again
     state.goddess_outing_open = goddess_outing is not False

@@ -1,0 +1,42 @@
+{
+  "source": "GameTora, Progenitors and Guides (SSR, support 30137), Dates, at card level 50: https://gametora.com/umamusume/supports/30137-ancestors-guides",
+  "fetched": "2026-12-03",
+  "note": "The goddess outing (command 390). Dates 1-3 are one with each goddess, in any order, each once; date 4 comes after all three, date 5 after date 4. Rewards use characters.json keys (energy, mood, max_energy, stats, all, sp, hints [[skill id, levels]], heal = clears every bad condition, status). Date 4 has three choices (the best one counts). Story ids from the captures. 'The Goddesses' Day Off' (830137032, Energy +19, SP +36, Triple 7s +1, High Speed +3, 'dating before the first New Year's') fired once on turn 25 in seven recorded runs, so it isn't counted.",
+  "dates": {
+    "darley": {
+      "name": "A Journey with Greatness",
+      "story_id": 830137005,
+      "goddess": 9040,
+      "colour": "red",
+      "rewards": {"energy": 45, "mood": 1, "sp": 24, "hints": [[200362, 1], [201591, 1]]}
+    },
+    "godolphin": {
+      "name": "Almost like Magic",
+      "story_id": 830137006,
+      "goddess": 9041,
+      "colour": "blue",
+      "rewards": {"energy": 32, "mood": 1, "speed": 12, "wit": 12, "hints": [[200682, 1], [200992, 1]], "heal": true}
+    },
+    "byerley": {
+      "name": "The Cyclone's Strength",
+      "story_id": 830137007,
+      "goddess": 9042,
+      "colour": "yellow",
+      "rewards": {"max_energy": 4, "energy": 32, "mood": 1, "stamina": 8, "power": 8, "guts": 8, "hints": [[200742, 1], [201702, 1]]}
+    },
+    "students": {
+      "name": "From Goddesses to Students",
+      "story_id": 830137020,
+      "choices": [
+        {"energy": 45, "mood": 1, "all": 9},
+        {"energy": 45, "mood": 1, "speed": 24, "wit": 24},
+        {"energy": 45, "mood": 1, "stamina": 15, "power": 15, "guts": 15}
+      ]
+    },
+    "you": {
+      "name": "From Students to You",
+      "story_id": 830137021,
+      "rewards": {"energy": 52, "mood": 1, "all": 9, "sp": 36, "hints": [[202551, 3]], "status": 102}
+    }
+  }
+}
