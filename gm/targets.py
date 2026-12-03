@@ -111,6 +111,140 @@ def suggest_build(state: RunState, cfg: dict) -> Suggestion | None:
     return Suggestion(build, pick, why)
 
 
+# ---------------------------------------------------------------- run goal
+
+GOAL_KINDS = ("cm", "loh", "tt")
+
+
+@dataclass
+class Goal:
+    """What the run is trained for: Champions Meeting, League of Heroes or Team Trials, at one
+    distance and running style (`goal:` in config.yaml; "auto" = from the aptitudes)."""
+    kind: str
+    distance: str
+    style: str
+    ground: str | None         # None = hints aren't judged by ground
+    reason: str
+    picked: bool = False       # set for this run on the panel's run-setup picker
+    event: str | None = None   # PvP event key (data/pvp_events.json), e.g. "cm-23"
+    variant: str = ""          # the event's stat-line variant ("" = base line)
+
+    def hint_relevance(self, tags, irrelevant: float) -> float:
+        """1 for a skill that works at this style / distance / ground (or any), else `irrelevant`."""
+        ok = ((not tags.styles or self.style in tags.styles)
+              and (not tags.distances or self.distance in tags.distances)
+              and (not tags.grounds or self.ground is None or self.ground in tags.grounds))
+        return 1.0 if ok else irrelevant
+
+
+_EVENTS_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+def pvp_events(cfg: dict) -> dict[str, dict]:
+    """PvP events with stat recommendations (`targets.pvp_events`, default data/pvp_events.json),
+    by key. Re-read when the file changes."""
+    path = Path(_tc(cfg).get("pvp_events") or ROOT / "data" / "pvp_events.json")
+    if not path.is_absolute():
+        path = ROOT / path
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return {}
+    hit = _EVENTS_CACHE.get(str(path))
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    events = {e["key"]: e for e in data.get("events", ()) if e.get("key")}
+    _EVENTS_CACHE[str(path)] = (mtime, events)
+    return events
+
+
+def _lead_int(v) -> int | None:
+    """Leading number of a guide cell: "1200+" -> 1200, "650*" -> 650, "1200+1-2 Gold" -> 1200."""
+    digits = ""
+    for ch in str(v or "").strip():
+        if ch.isdigit():
+            digits += ch
+        else:
+            break
+    return int(digits) if digits else None
+
+
+def event_line(event: dict, style: str, variant: str = "") -> dict[str, int]:
+    """The event's stat line for this style and variant: the base ("everyone", no label) line,
+    then this style's unlabelled row, then the chosen variant's row (its own style or everyone);
+    later non-empty cells win."""
+    rows = event.get("stats") or ()
+    order = ([r for r in rows if r.get("style") == "everyone" and not r.get("label")]
+             + [r for r in rows if r.get("style") == style and not r.get("label")]
+             + [r for r in rows if variant and r.get("label") == variant and r.get("style") in ("everyone", style)])
+    line: dict[str, int] = {}
+    for r in order:
+        for k in STATS:
+            v = _lead_int(r.get(k))
+            if v is not None:
+                line[k] = v
+    return line
+
+
+def event_variants(event: dict, style: str | None = None) -> list[str]:
+    return [r["label"] for r in event.get("stats") or ()
+            if r.get("label") and (style is None or r.get("style") in ("everyone", style))]
+
+
+def best_style(state: RunState, order=STYLES) -> str:
+    apt = {s: state.aptitudes.get(s, 0) for s in STYLES}
+    top = max(apt.values()) if apt else 0
+    return next((s for s in order if apt.get(s) == top), "senko") if top else "senko"
+
+
+def run_goal(state: RunState, cfg: dict, picked: dict | None = None) -> Goal:
+    """The run's goal: what was picked for this run on the panel (`picked`, saved with the
+    run's targets), else config `goal:`, with "auto" filled from the aptitudes."""
+    g = {**(cfg.get("goal") or {}), **(picked or {})}
+    event = pvp_events(cfg).get(g.get("event") or "")
+    kind = str(g.get("type", "cm")).lower()
+    if event:
+        kind = event["key"].split("-")[0]           # the event fixes type and distance
+        g["distance"] = event.get("distance", g.get("distance"))
+    kind = kind if kind in GOAL_KINDS else "cm"
+    why = [event["name"]] if event else []
+    dist = str(g.get("distance", "auto")).lower()
+    if dist not in DISTANCES:
+        sugg = suggest_build(state, cfg)
+        dist = sugg.distance if sugg else {v: k for k, v in BUILD_FOR_DISTANCE.items()}.get(cfg.get("build"), "middle")
+        why.append(f"{dist} (aptitude)")
+    else:
+        why.append(dist)
+    style = str(g.get("style", "auto")).lower()
+    if style not in STYLES:
+        style = best_style(state)
+        why.append(f"{style} (aptitude)")
+    else:
+        why.append(style)
+    ground = str(g.get("ground", "auto")).lower()
+    ground = ground if ground in ("turf", "dirt") else None
+    if event and ground is None:
+        ground = event.get("surface")
+    variant = str(g.get("variant") or "") if event else ""
+    if variant:
+        why.append(variant)
+    picked_all = bool(picked) and bool(picked.get("style")) and (
+        bool(event) or all(picked.get(k) for k in ("type", "distance")))
+    return Goal(kind, dist, style, ground, f"{kind.upper()}: " + ", ".join(why)
+                + (" · picked for this run" if picked_all else ""), picked_all,
+                event["key"] if event else None, variant)
+
+
+def pressure_cfg(cfg: dict) -> dict:
+    """`stat_pressure:` when enabled, else {}."""
+    sp = cfg.get("stat_pressure") or {}
+    return sp if sp.get("enabled") else {}
+
+
 # ---------------------------------------------------------------- store
 
 class TargetStore:
@@ -183,6 +317,8 @@ class Targets:
     reason: str
     suggestion: Suggestion | None = None
     clamped: list[str] = field(default_factory=list)   # stats whose target was cut to the cap
+    goal: Goal | None = None
+    bands: dict[str, list] = field(default_factory=dict)   # per-run pressure bands (a PvP event's line)
 
 
 # Used when config.yaml has no `builds` section (a partial or stale config must not crash advise()).
@@ -208,7 +344,39 @@ def preset(cfg: dict, build: str | None) -> tuple[str, dict]:
 
 def targets_from_entry(state: RunState, cfg: dict, entry: dict, source: str, reason: str,
                        suggestion: Suggestion | None) -> Targets:
-    name, base = preset(cfg, entry.get("build"))
+    goal = run_goal(state, cfg, entry.get("goal"))
+    bands: dict[str, list] = {}
+    build = entry.get("build")
+    if not build and (entry.get("goal") or {}).get("distance") in DISTANCES:
+        # A distance picked for the run chooses the preset (its Stamina requirement).
+        build = (_tc(cfg).get("build_for_distance") or BUILD_FOR_DISTANCE).get(goal.distance)
+    name, base = preset(cfg, build)
+    base = dict(base)
+    pc = pressure_cfg(cfg)
+    if pc:
+        # Stat pressure: Speed within `speed_cap_margin` of its cap; Stamina = what the distance
+        # needs (the build's value, a little less for backliners); Power / Wit targets are the
+        # first pressure thresholds; SP by the run's goal (TT runs need far more than CM).
+        base["speed"] = state.cap("speed") - pc.get("speed_cap_margin", 60)
+        if goal.style in ("sashi", "oikomi"):
+            base["stamina"] = base.get("stamina", 0) - pc.get("backliner_stamina_cut", 75)
+        base["power"] = _first_threshold(pc.get("power"), base.get("power", 1100))
+        base["wit"] = _first_threshold(pc.get("wit"), base.get("wit", 1000))
+        sp_by = (cfg.get("goal") or {}).get("sp") or {}
+        if goal.kind in sp_by:
+            base["sp"] = sp_by[goal.kind]
+        event = pvp_events(cfg).get(goal.event or "")
+        if event:
+            # The event guide's line for this style / variant: its Stamina is the requirement
+            # (no backliner cut: the guides give per-style rows where it differs), its Power /
+            # Wit / Guts are where those stats drop to their lower pressure band.
+            line = event_line(event, goal.style, goal.variant)
+            if "stamina" in line:
+                base["stamina"] = line["stamina"]
+            for k in ("power", "wit", "guts"):
+                if k in line:
+                    base[k] = line[k]
+                    bands[k] = _rethreshold(pc.get(k), line[k], pc)
     over = entry.get("stats") or {}
     stats, clamped = {}, []
     for s in STATS:
@@ -218,7 +386,28 @@ def targets_from_entry(state: RunState, cfg: dict, entry: dict, source: str, rea
             v, _ = cap, clamped.append(s)
         stats[s] = max(v, 0)
     sp = int(entry.get("sp", base.get("sp", DEFAULT_SP_TARGET)) or 0)
-    return Targets(stats, max(sp, 0), name, source, reason, suggestion, clamped)
+    return Targets(stats, max(sp, 0), name, source, reason, suggestion, clamped, goal, bands)
+
+
+def _first_threshold(bands, default: int) -> int:
+    """First numeric `upto` of a pressure band list ([[1100, 0.9], [1300, 0.55], [null, 0.15]])."""
+    for b in bands or ():
+        if isinstance(b, (list, tuple)) and b and isinstance(b[0], (int, float)):
+            return int(b[0])
+    return int(default)
+
+
+def _rethreshold(bands, upto: int, pc: dict) -> list:
+    """Move a stat's first pressure threshold to `upto` (an event's requirement), dropping later
+    thresholds it passes. A flat weight (Guts) becomes [[upto, w], [null, guts_over]]."""
+    if isinstance(bands, (int, float)) or not bands:
+        w = float(bands if isinstance(bands, (int, float)) else 0.45)
+        return [[upto, w], [None, pc.get("guts_over", 0.3)]]
+    out = [[upto, bands[0][1]]]
+    for u, w in bands[1:]:
+        if u is None or (isinstance(u, (int, float)) and u > upto):
+            out.append([u, w])
+    return out
 
 
 def resolve_targets(state: RunState, cfg: dict, store: TargetStore | None = None) -> Targets:
@@ -348,6 +537,25 @@ def taper(value: float, target: float, cap: float, tp: dict) -> float:
     return m * min(1.0, (cap - value) / fade)
 
 
+def pressure_weight(stat: str, value: float, target: float, pc: dict) -> float:
+    """Marginal weight of a stat point under stat pressure (config `stat_pressure`), default
+    Speed > Stamina up to required > Power to 1100 > Wit to 1000 > Power to 1300 > Guts >
+    Wit past 1000 > Power past 1300. A stat's bands are [[upto, weight], ...] ("required" = the
+    run's target, null = no end); a single number is one band. Band changes are smoothed over
+    `blend` points around each threshold."""
+    bands = pc.get(stat, 1.0)
+    if isinstance(bands, (int, float)):
+        return float(bands)
+    ws = [float(w) for _, w in bands]
+    ups = [target if u == "required" else u for u, _ in bands]
+    half = max(pc.get("blend", 30), 1) / 2
+    w = ws[0]
+    for i, upto in enumerate(ups[:-1]):        # step from band i to band i+1 at its threshold
+        if upto is not None:
+            w += (ws[i + 1] - ws[i]) * smoothstep((value - (float(upto) - half)) / (2 * half))
+    return w
+
+
 @dataclass
 class StatLine:
     stat: str
@@ -376,6 +584,14 @@ class StatModel:
         """Marginal weight of `stat` at `value` (weighted stat points per point)."""
         ln = self.lines[stat]
         tc = _tc(self.cfg)
+        pc = pressure_cfg(self.cfg)
+        if pc:
+            fade = max((tc.get("taper") or {}).get("cap_fade", 40), 1)
+            if value >= ln.cap:
+                return 0.0
+            bands = self.targets.bands.get(stat)
+            pcs = {**pc, stat: bands} if bands else pc
+            return pressure_weight(stat, value, ln.target, pcs) * min(1.0, (ln.cap - value) / fade) * ln.boost
         base = (self.cfg.get("weights") or {}).get("stat", {}).get(stat, 1.0)
         m = taper(value, ln.target, ln.cap, tc.get("taper") or {})
         half = tc.get("half_value_above")
@@ -438,6 +654,8 @@ def build_model(state: RunState, cfg: dict, targets: Targets | None = None,
         pr, gl = proj[s]
         short = max(tgt - pr, 0) / max(tgt, 1)
         boost = 1.0 + boost_max * min(short / full, 1.0)
+        if pressure_cfg(cfg) and s not in ("speed", "stamina"):
+            boost = 1.0             # pressure bands already rank Power / Wit / Guts
         lines[s] = StatLine(s, cur, tgt, cap, pr, gl, int(round(ref)), pace, round(boost, 3))
     sp_left = curve.remaining(state.turn, "sp")
     sp_proj = int(round(state.skill_pts + sp_left))

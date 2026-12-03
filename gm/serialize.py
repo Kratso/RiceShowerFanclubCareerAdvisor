@@ -11,7 +11,7 @@ from .mechanics import (
 from .pacing import pressure
 from .plan import load_plan
 from .state import APTITUDE_KEYS, APTITUDE_LETTERS, STATS, Command, RunState
-from .targets import StatModel, builds_of, preset, run_key
+from .targets import StatModel, builds_of, preset, run_key, event_variants, pvp_events
 
 MOOD_LABELS = {1: "awful", 2: "bad", 3: "normal", 4: "good", 5: "great"}
 COLORS = [Color.BLUE, Color.RED, Color.YELLOW]
@@ -138,6 +138,12 @@ def targets_dict(state: RunState, m: StatModel, cfg: dict) -> dict:
         "chara_id": state.chara_id,
         "chara_name": state.chara_name,
         "curve": m.curve_source,
+        "goal": None if not t.goal else {
+            "type": t.goal.kind, "distance": t.goal.distance, "style": t.goal.style,
+            "reason": t.goal.reason, "picked": t.goal.picked, "event": t.goal.event, "variant": t.goal.variant},
+        "events": [{"key": e["key"], "name": e.get("name", e["key"]), "distance": e.get("distance"),
+                    "length": e.get("length"), "track": e.get("track"), "style_ranking": e.get("style_ranking", ""),
+                    "variants": event_variants(e)} for e in pvp_events(cfg).values()],
     }
 
 
@@ -163,6 +169,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "max_energy": state.max_energy,
         "mood": state.mood,
         "race_bonus": state.race_bonus,
+        "velocity_skills": state.velocity_skills,
         "mood_label": MOOD_LABELS.get(state.mood, str(state.mood)),
         "skill_pts": state.skill_pts,
         "fans": state.fans,

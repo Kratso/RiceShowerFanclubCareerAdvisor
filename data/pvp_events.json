@@ -1,0 +1,49 @@
+{
+  "source": "umacaratcalculator.com PvP guides (/api/pvp-guides/<cm|loh>/<n>), Grand Masters scenario events",
+  "fetched": "2026-12-03",
+  "note": "Stat lines as the guides write them: a leading number is the requirement, '+' = at least, '*' = see footnote. Rows: style 'everyone' is the base line; a row with a label is a variant (picked on the panel); a row for one style overrides the base for that style.",
+  "events": [
+    {"key": "cm-23", "name": "Champions Meeting 23 Pisces Cup", "start": "2026-12-18",
+     "track": "Nakayama", "surface": "turf", "distance": "middle", "length": 2000, "condition": "Firm", "direction": "right",
+     "style_ranking": "Front >= Oguri Cap (Christmas) > Pace >> End >= Late",
+     "stats": [
+       {"style": "everyone", "label": "", "speed": "1500*", "stamina": "800", "power": "1200+", "guts": "600+", "wit": "1100+",
+        "footnote": "Treat stamina recommendation as a general baseline. *Bonus Speed every 300 Speed"},
+       {"style": "everyone", "label": "Guts Build", "stamina": "700", "guts": "1150+"},
+       {"style": "everyone", "label": "C. Oguri", "stamina": "600"}
+     ]},
+    {"key": "cm-24", "name": "Champions Meeting 24 Aries Cup", "start": "2027-01-07",
+     "track": "Kyoto", "surface": "turf", "distance": "long", "length": 3200, "condition": "Firm", "direction": "right",
+     "style_ranking": "Late >= End > Pace >= Front",
+     "stats": [
+       {"style": "everyone", "label": "", "speed": "1500", "stamina": "1200+1-2 Gold", "power": "1200+", "guts": "800+", "wit": "1100+",
+        "footnote": "Treat stamina recommendation as a general baseline. Bring an additional gold heal or extra white heals."}
+     ]},
+    {"key": "cm-25", "name": "Champions Meeting 25 #1 MILE", "start": "2027-02-15",
+     "track": "Tokyo", "surface": "turf", "distance": "mile", "length": 1600, "condition": "Heavy", "direction": "left",
+     "style_ranking": "End = Late = Front = Pace",
+     "stats": [
+       {"style": "everyone", "label": "", "speed": "1500", "stamina": "650*", "power": "1200+", "guts": "1000+*", "wit": "1100+",
+        "footnote": "Treat stamina recommendation as a general baseline. *Bonus Speed every 300 Stamina and Guts."},
+       {"style": "everyone", "label": "Maximum", "stamina": "867*", "footnote": "Maximize Stat Bonus"}
+     ]},
+    {"key": "loh-1", "name": "League of Heroes 1", "start": "2027-01-23",
+     "track": "Tokyo", "surface": "turf", "distance": "middle", "length": 2400, "condition": "Random", "direction": "left",
+     "style_ranking": "Front >> Late >= Pace >> End",
+     "stats": [
+       {"style": "everyone", "label": "", "speed": "1500+", "stamina": "1000", "power": "1100+", "guts": "700", "wit": "1100+",
+        "footnote": "No heal. Treat stamina recommendation as a general baseline."},
+       {"style": "everyone", "label": "+ 1 GOLD", "stamina": "800", "guts": "800"}
+     ]},
+    {"key": "loh-2", "name": "League of Heroes 2", "start": "2027-03-04",
+     "track": "Nakayama", "surface": "turf", "distance": "short", "length": 1200, "condition": "Random", "direction": "right",
+     "style_ranking": "Pace > Silence Suzuka > Front >> Late >> End",
+     "stats": [
+       {"style": "everyone", "label": "", "stamina": "400",
+        "footnote": "Treat stamina recommendation as a general baseline."},
+       {"style": "nige", "label": "", "speed": "1500+", "stamina": "500+", "power": "1200+", "guts": "1100+", "wit": "1100+",
+        "footnote": "Runaway: JP/TW rank #1 build"},
+       {"style": "nige", "label": "Runaway", "stamina": "1000+"}
+     ]}
+  ]
+}

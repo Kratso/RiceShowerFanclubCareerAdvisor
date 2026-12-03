@@ -237,8 +237,17 @@ class RaceBonus(Base):
         low = ev.red_race_bonus(self.cfg, s, 72)
         s.race_bonus = 40
         high = ev.red_race_bonus(self.cfg, s, 72)
-        self.assertAlmostEqual(high / low, 1.4)
-        self.assertGreater(ev.red_race_bonus(self.cfg, s, 78), 0)
+        self.assertGreaterEqual(high, low * 1.4 - 1e-9)
+        s.race_bonus = 25                     # reference deck: never below the flat value
+        self.assertGreaterEqual(ev.red_race_bonus(self.cfg, s, 78), flat)
+
+    def test_red_held_for_the_gm_race_on_low_energy(self):
+        """Red ready on 77 with low energy: still hold it for the GM race's +35% on 78."""
+        s = self.ready(R, turn=77, energy=25)
+        s.race_bonus, s.goddess_levels = 25, {B: 5, R: 4, Y: 5}
+        s.stats = {k: 1150 for k in s.stats}
+        top = advise(s, self.cfg).ranked[0]
+        self.assertTrue(top.hold, f"{top.command.id} absorb={top.absorb} {top.breakdown}")
 
     def test_race_value_scales(self):
         race = Command(id="race:1", kind="race")

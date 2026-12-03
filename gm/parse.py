@@ -21,7 +21,7 @@ from typing import Any
 
 from . import calendar as cal
 from .events import parse_event
-from .master import GODDESS_COLOR, Master, get_master
+from .master import GODDESS_COLOR, Master, get_master, RAMONU_WIT
 from .mechanics import Color, Crystal, Fragment, FragType
 from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
 
@@ -186,6 +186,7 @@ def _supports(c: dict, bonds: dict[int, int], cards: dict[int, int], fac: str, m
             is_friendship=bool(info) and not is_friend and bond >= FRIENDSHIP_BOND and card_type == fac,
             has_hint=pid in hints, card_type=card_type,
             is_ancestors=bool(info and info.is_ancestors),
+            hint_skills=master.card_hint_tags(card_id),
         ))
     return out
 
@@ -248,6 +249,9 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
     state.race_bonus = master.race_bonus(chara.get("support_card_array"))
+    if master.velocity_skills and any(c.get("support_card_id") == RAMONU_WIT for c in chara.get("support_card_array") or ()):
+        state.velocity_skills = sum(1 for k in chara.get("skill_array") or ()
+                                    if isinstance(k, dict) and k.get("skill_id") in master.velocity_skills)
     state.race_turns = sorted({r.get("turn") for r in data.get("race_history") or () if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn})
     objectives = master.objective_turns(chara.get("route_race_id_array"))
     # The route table is shared with other scenarios: URA finals rows sit on 74/76, where

@@ -18,6 +18,39 @@ builds:
   medium: {speed: 1250, stamina: 950,  power: 1050, guts: 600, wit: 950,  sp: 2000}
   long:   {speed: 1200, stamina: 1150, power: 1000, guts: 650, wit: 900,  sp: 2000}
 
+# What the run is trained for. type: cm (Champions Meeting) | loh (League of Heroes) | tt (Team
+# Trials). distance / style: auto = from the aptitudes (the targets suggestion), or short / mile /
+# middle / long and nige (front) / senko (pace) / sashi (late) / oikomi (end). ground: auto
+# (ignored) | turf | dirt. They decide the Stamina requirement, which hints are worth anything,
+# and the SP target (sp, per type: TT runs need far more SP than CM).
+goal:
+  type: cm
+  distance: auto
+  style: auto
+  ground: auto
+  sp: {cm: 2000, loh: 2000, tt: 3000}
+
+# Stat pressure: what one more point of each stat is worth, by band. Default order:
+# Speed > Stamina up to required > Power to 1100 > Wit to 1000 > Power 1100-1300 > Guts >
+# Wit past 1000 > Power past 1300. Speed's target is the cap minus speed_cap_margin (Speed
+# should end within 60 of its cap); Stamina's is the build's stamina for the goal distance
+# (Front / Pace baseline; Late / End need backliner_stamina_cut less), editable per run in the
+# panel. Bands: [[upto, weight], ...], "required" = the Stamina target, null = no end. Replaces
+# the targets taper and the 1200 halving while enabled (false = the Milestone 4 model).
+stat_pressure:
+  enabled: true
+  speed_cap_margin: 60
+  backliner_stamina_cut: 75
+  blend: 30                    # points over which a band change is smoothed
+  speed: 1.0
+  stamina: [[required, 0.95], [null, 0.12]]
+  power: [[1100, 0.9], [1300, 0.55], [null, 0.15]]
+  wit: [[1000, 0.75], [null, 0.35]]
+  guts: 0.45
+
+hints:
+  irrelevant_mult: 0.1         # a hint for a skill of another style / distance (general skills count fully)
+
 # Milestone 4: per-run targets, projection and pace (gm/targets.py, docs/targets_report.md).
 # Target order: this run's override > character default > aptitude suggestion > `build`.
 targets:

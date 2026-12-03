@@ -61,7 +61,7 @@ from .mechanics import (
 )
 from .plan import load_plan, status_lines
 from .state import Command, RunState, SupportOnFacility
-from .targets import StatModel, TargetStore, Targets, build_model, stat_model
+from .targets import StatModel, TargetStore, Targets, build_model, run_goal, stat_model
 
 TYPE_TO_STAT = {
     FragType.SPD: "speed", FragType.STA: "stamina", FragType.POW: "power",
@@ -190,6 +190,21 @@ def mood_change_value(delta: int, state: RunState, cfg: dict) -> float:
     """Value of a mood change of `delta` steps, clamped to the 1..5 scale."""
     new = min(max(state.mood + delta, 1), 5)
     return (new - state.mood) * mood_step_value(state, cfg)
+
+
+def skill_relevance(tags, state: RunState, cfg: dict) -> float:
+    """1 for a skill that works at the run's style / distance (or a general one), else
+    `hints.irrelevant_mult`: hints for other styles and distances are mostly worthless."""
+    goal = stat_model(state, cfg).targets.goal or run_goal(state, cfg)   # the run's picked goal first
+    return goal.hint_relevance(tags, (cfg.get("hints") or {}).get("irrelevant_mult", 0.1))
+
+
+def hint_share(sup: SupportOnFacility, state: RunState, cfg: dict) -> float:
+    """Expected relevance of a support card's hint: the share of the skills it can hint that
+    suit this run (1 when the card's hint skills are unknown)."""
+    if not sup.hint_skills:
+        return 1.0
+    return sum(skill_relevance(t, state, cfg) for t in sup.hint_skills) / len(sup.hint_skills)
 
 
 def nominal_mood(cmd: Command, cfg: dict) -> int:
@@ -555,8 +570,14 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     if chain:
         bd["outings"] = chain
         reasons += chain_r
-    hints = sum(1 for s in cmd.supports if s.has_hint)
-    bd["hints"] = ok * hints * w["hint"]
+    hinting = [s for s in cmd.supports if s.has_hint]
+    if hinting:
+        rel = [hint_share(s, state, cfg) for s in hinting]
+        bd["hints"] = ok * sum(rel) * w["hint"]
+        if any(r < 0.5 for r in rel):
+            reasons.append("hint mostly off-style / off-distance")
+    else:
+        bd["hints"] = 0.0
 
     decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
     bonding = [s for s in cmd.supports if s.bond < 80 and not s.is_friendship]
@@ -656,11 +677,18 @@ def red_race_bonus(cfg: dict, state: RunState | None = None, turn: int | None = 
     """Value of Red's +35% on the year-end race of `turn` (an anchor). With the deck's Race
     Bonus known: 0.35 x (1 + Race Bonus) x the race's rewards (the captures show the two
     multiply: run 2 WBC 15 -> 24 = 15 x 1.2 x 1.35). Otherwise the flat `absorb.red_race_bonus`."""
+    flat = _c(cfg, "absorb", "red_race_bonus", 70)
     mult = race_bonus_mult(state)
     turn = state.turn if turn is None and state is not None else turn
     if mult is None or turn not in YEAR_END_REWARDS:
-        return _c(cfg, "absorb", "red_race_bonus", 70)
-    return _c(cfg, "absorb", "red_race_share", 0.35) * mult * year_end_reward_value(turn, state, cfg, red_level_bonus=1)
+        return flat
+    # Never below the flat value (scaled by Race Bonus vs the reference deck): late in the run
+    # most stats sit past their targets, the computed value fell to ~40 on turn 78 and Red got
+    # popped on 77 for its energy, losing the GM race's +35% (the tuned behaviour holds it).
+    ref = 1 + (cfg.get("races") or {}).get("reference_race_bonus", 25) / 100
+    floor = flat * mult / ref
+    computed = _c(cfg, "absorb", "red_race_share", 0.35) * mult * year_end_reward_value(turn, state, cfg, red_level_bonus=1)
+    return max(computed, floor)
 
 
 def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tuple[float, list[str]]:

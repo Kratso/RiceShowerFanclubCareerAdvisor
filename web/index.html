@@ -95,6 +95,12 @@ body { padding: 12px 16px 24px; }
 #editmsg.err { color: var(--bad); } #editmsg.ok { color: var(--good); }
 
 /* suggested click */
+#setup { margin-top: 10px; padding: 12px 18px; border-left: 6px solid var(--blue); }
+#setup .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin-top: 8px; }
+#setup label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
+#setup select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-family: inherit; }
+#setup .hint { color: var(--dim); font-size: 13px; }
+.goalchip { cursor: pointer; }
 #pick { margin-top: 10px; padding: 14px 18px; border-left: 6px solid var(--good); display: grid;
   grid-template-columns: auto 1fr auto; gap: 6px 18px; align-items: center; }
 #pick .tag { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
@@ -209,6 +215,7 @@ tr.r1 .score { color: var(--gold); }
     <div id="goddess"></div>
   </div>
 
+  <div id="setup" class="card" hidden></div>
   <div id="pick" class="card"></div>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
   <div id="ancestors"></div>
@@ -289,6 +296,10 @@ function renderTop(d) {
   if (o) $("goddess").innerHTML += `<div class="god" style="border-left-color:#e0a060" title="Progenitors goddess outings">
       <div class="lv">${o.done}<small> / ${o.total}</small></div>
       <div class="nx">${o.done >= o.total ? "outings done" : !o.open ? "outings locked" : "outings · next " + esc(o.pick || "")}</div></div>`;
+  if (d.velocity_skills != null) $("goddess").innerHTML += `<div class="god" style="border-left-color:#7fb3ff"
+      title="Ramonu Wit: Training Effectiveness per velocity (target speed) skill learned, up to 5 (+20%)">
+      <div class="lv">${Math.min(d.velocity_skills, 5)}<small> / 5</small></div>
+      <div class="nx">${d.velocity_skills >= 5 ? "Ramonu TE maxed" : "Ramonu · velocity skills"}</div></div>`;
 }
 
 function renderPace(d) {
@@ -461,9 +472,10 @@ function renderTargets(d) {
   const apt = Object.entries(T.aptitudes || {}).map(([k, g]) => `<span class="chip g-${g}">${esc(k)} <b>${g}</b></span>`).join("");
   $("thead").innerHTML = `<span class="label">Targets</span><span class="build">${esc(T.build)}</span>
     <span class="pill">${esc(SOURCE[T.source] || T.source)}</span><span class="why">${esc(T.reason)}</span>
-    ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}<span class="apt">${apt}</span>
+    ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}${goalChip(T)}<span class="apt">${apt}</span>
     <button class="btn" id="tedit">${$("editor").classList.contains("show") ? "Close editor" : "Edit targets"}</button>`;
   $("tedit").onclick = toggleEditor;
+  if ($("gchip")) $("gchip").onclick = () => { setupOpen = true; renderSetup(d); };
   const cells = d.stats.map(st => {
     const max = Math.max(st.cap, st.target || 0, st.projected || 0, 1);
     const pct = v => Math.max(0, Math.min(100, 100 * v / max)) + "%";
@@ -556,10 +568,73 @@ $("tsugg").onclick = () => {
 };
 $("treset").onclick = () => postTargets({scope: "run", reset: true}, "override cleared");
 
+const GOAL_OPTS = {
+  type: [["cm", "Champions Meeting"], ["loh", "League of Heroes"], ["tt", "Team Trials"]],
+  distance: [["short", "Sprint"], ["mile", "Mile"], ["middle", "Medium"], ["long", "Long"]],
+  style: [["nige", "Front"], ["senko", "Pace"], ["sashi", "Late"], ["oikomi", "End"]],
+};
+let setupOpen = false, setupRun = null;
+
+function renderSetup(d) {
+  const T = d.targets, el = $("setup");
+  const g = T && T.goal;
+  if (!g) { el.hidden = true; return; }
+  if (T.run_key !== setupRun) { setupRun = T.run_key; setupOpen = !g.picked; }   // a new run asks again
+  el.hidden = !setupOpen;
+  if (!setupOpen) return;
+  const apt = T.aptitudes || {};
+  const sel = (k, cur) => `<label>${k}<select id="g-${k}">` + GOAL_OPTS[k].map(([v, lab]) =>
+    `<option value="${v}"${v === cur ? " selected" : ""}>${lab}${apt[v] ? " (" + apt[v] + ")" : ""}</option>`).join("") + "</select></label>";
+  const evs = T.events || [];
+  const evOpts = `<option value="">No event (generic)</option>` + evs.map(e =>
+    `<option value="${esc(e.key)}"${e.key === g.event ? " selected" : ""}>${esc(e.name)} · ${esc(e.length || "")}m</option>`).join("");
+  el.innerHTML = `<div class="label">Run setup${T.chara_name ? " · " + esc(T.chara_name) : ""}</div>
+    <div class="hint">What is this run for? The event's stat line (umacaratcalculator.com guides) sets the Stamina
+      requirement and the Power / Wit / Guts thresholds; style and distance decide which hints count; the type sets
+      the SP budget. Pre-filled from ${g.picked ? "this run's pick" : "the aptitudes / config"}.</div>
+    <div class="row"><label>event<select id="g-event">${evOpts}</select></label>
+      <label>variant<select id="g-variant"></select></label></div>
+    <div class="hint" id="g-rank"></div>
+    <div class="row">${sel("type", g.type)}${sel("distance", g.distance)}${sel("style", g.style)}
+      <button class="btn primary" id="gsave">Start run</button>
+      ${g.picked ? '<button class="btn" id="gcancel">Cancel</button>' : ""}<span id="gmsg" class="hint"></span></div>`;
+  const syncEvent = () => {
+    const e = evs.find(x => x.key === $("g-event").value);
+    $("g-type").disabled = $("g-distance").disabled = !!e;
+    if (e) { $("g-type").value = e.key.split("-")[0]; $("g-distance").value = e.distance; }
+    $("g-variant").innerHTML = `<option value="">base line</option>` + (e ? e.variants : []).map(v =>
+      `<option value="${esc(v)}"${v === g.variant ? " selected" : ""}>${esc(v)}</option>`).join("");
+    $("g-variant").disabled = !e || !e.variants.length;
+    $("g-rank").textContent = e && e.style_ranking ? "Style ranking: " + e.style_ranking : "";
+  };
+  $("g-event").onchange = syncEvent; syncEvent();
+  $("gsave").onclick = async () => {
+    const goal = {type: $("g-type").value, distance: $("g-distance").value, style: $("g-style").value,
+                  event: $("g-event").value || null, variant: $("g-event").value ? $("g-variant").value : ""};
+    $("gmsg").textContent = "saving…";
+    try {
+      const r = await fetch("/api/targets", {method: "POST", headers: {"Content-Type": "application/json"},
+                                             body: JSON.stringify({scope: "run", goal})});
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || r.statusText);
+      setupOpen = false; el.hidden = true;
+    } catch (e) { $("gmsg").textContent = "not saved: " + e.message; }
+  };
+  if ($("gcancel")) $("gcancel").onclick = () => { setupOpen = false; el.hidden = true; };
+}
+
+function goalChip(T) {
+  const g = T && T.goal;
+  if (!g) return "";
+  const lab = (k, v) => (GOAL_OPTS[k].find(o => o[0] === v) || [v, v])[1];
+  const ev = g.event ? g.event.toUpperCase() + (g.variant ? " " + g.variant : "") : g.type.toUpperCase();
+  return `<span class="pill goalchip" id="gchip" title="${esc(g.reason)} · click to change">${esc(ev)} · ${lab("distance", g.distance)} · ${lab("style", g.style)}${g.picked ? "" : " ?"}</span>`;
+}
+
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = false;
-  renderTop(d); renderPace(d); renderTargets(d); renderPick(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  renderTop(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }

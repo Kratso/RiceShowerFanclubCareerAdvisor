@@ -25,8 +25,8 @@ from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
 from gm.serialize import advice_to_dict
-from gm.state import STATS, RunState
-from gm.targets import TargetStore, default_store, run_key
+from gm.state import DISTANCES, STATS, STYLES, RunState
+from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
 
@@ -98,8 +98,25 @@ class Hub:
             return 400, {"ok": False, "error": "scope must be 'run' or 'character'"}
         if scope == "character" and not state.chara_id:
             return 400, {"ok": False, "error": "this state has no character id"}
+        goal = body.get("goal")
+        if goal is not None:
+            if not isinstance(goal, dict):
+                return 400, {"ok": False, "error": "goal must be an object"}
+            events = pvp_events(self.cfg)
+            allowed = {"type": GOAL_KINDS, "distance": DISTANCES, "style": STYLES, "event": (None, "", *events)}
+            for k, v in goal.items():
+                if k == "variant":
+                    ev = events.get(goal.get("event") or "")
+                    if v and (not ev or v not in event_variants(ev)):
+                        return 400, {"ok": False, "error": f"bad variant {v!r}"}
+                    continue
+                if k not in allowed or v not in allowed[k]:
+                    return 400, {"ok": False, "error": f"bad goal {k}={v!r}"}
+        old = (store.run(run_key(state)) if scope == "run" else store.character(state.chara_id)) or {}
         if body.get("reset"):
             entry = None
+        elif goal is not None and not any(k in body for k in ("build", "stats", "sp")):
+            entry = {**old, "goal": goal}           # the run-setup picker: keep the rest of the entry
         else:
             build = body.get("build")
             if build is not None and build not in (self.cfg.get("builds") or {}):
@@ -125,6 +142,8 @@ class Hub:
                     entry["sp"] = max(0, min(int(body["sp"]), 9999))
                 except (TypeError, ValueError):
                     return 400, {"ok": False, "error": "sp must be a number"}
+            if goal is not None or old.get("goal"):
+                entry["goal"] = goal if goal is not None else old["goal"]
             entry["saved_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
             if state.start_time:
                 entry["start_time"] = state.start_time

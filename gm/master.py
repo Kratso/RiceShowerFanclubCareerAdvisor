@@ -14,6 +14,7 @@ Path, first match wins:
 from __future__ import annotations
 
 import os
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -80,6 +81,31 @@ def resolve_path(config: dict | None = None) -> Path:
     return DEFAULT_PATH
 
 
+@dataclass(frozen=True)
+class SkillTags:
+    """What a skill's activation conditions require; empty = no requirement (a general skill)."""
+    styles: frozenset = frozenset()      # STYLES names: nige / senko / sashi / oikomi
+    distances: frozenset = frozenset()   # DISTANCES names: short / mile / middle / long
+    grounds: frozenset = frozenset()     # turf / dirt
+
+
+ANY_SKILL = SkillTags()
+_STYLE_BY_ID = {1: "nige", 2: "senko", 3: "sashi", 4: "oikomi"}
+_DIST_BY_ID = {1: "short", 2: "mile", 3: "middle", 4: "long"}
+_GROUND_BY_ID = {1: "turf", 2: "dirt"}
+
+
+def skill_tags_of(condition: str) -> SkillTags:
+    """Styles / distances / grounds named in a skill condition string
+    (`running_style==2&distance_type==3`, alternatives joined by `@`)."""
+    def ids(key, table):
+        return frozenset(table[int(m)] for m in re.findall(key + r"==(\d)", condition) if int(m) in table)
+    return SkillTags(ids("running_style", _STYLE_BY_ID), ids("distance_type", _DIST_BY_ID),
+                     ids("ground_type", _GROUND_BY_ID))
+
+
+VELOCITY_ABILITY = 27                       # skill_data ability_type: target speed up
+RAMONU_WIT = 30134                          # [Radiant] Mejiro Ramonu: Training Effectiveness per velocity skill
 RACE_BONUS_EFFECT = 15                      # support_card_effect_table.type: Race Bonus
 EFFECT_LEVELS = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50)   # init, limit_lv5 .. limit_lv50
 CARD_BASE_MAX_LEVEL = {1: 20, 2: 25, 3: 30}  # R / SR / SSR at 0 limit breaks
@@ -107,6 +133,11 @@ class Master:
         # Race Bonus (support_card_effect_table type 15) per card: (rarity, effect row, unique effect)
         self.card_race_rows: dict[int, tuple[int, tuple | None, tuple | None]] = {}
         self.card_levels: dict[int, list[tuple[int, int]]] = {}   # rarity -> [(level, total_exp)]
+        # Skill conditions (skill_data.condition_1/2): which styles / distances / grounds a skill
+        # needs (empty = any). Card hint skills: single_mode_hint_gain, hint_gain_type 0.
+        self.skill_tags: dict[int, SkillTags] = {}
+        self.card_hint_skills: dict[int, tuple[int, ...]] = {}
+        self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
         if self.path and self.path.is_file():
             try:
                 self._load()
@@ -148,6 +179,7 @@ class Master:
                 self.crystal_groups[(chara, lvl)] = (passive, active, aturns)
             self.chara_names = dict(q('select "index", text from text_data where category = 6'))
             self._load_race_bonus(q)
+            self._load_skill_tags(q)
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
                     "select rr.id, cs.distance from single_mode_route_race rr "
@@ -176,6 +208,26 @@ class Master:
                 self.card_levels.setdefault(rarity, []).append((lvl, exp))
         except sqlite3.Error:
             self.card_race_rows, self.card_levels = {}, {}
+
+    def _load_skill_tags(self, q) -> None:
+        try:
+            for sid, c1, c2, a1, a2, a3, b1, b2, b3 in q(
+                    "select id, condition_1, condition_2, ability_type_1_1, ability_type_1_2, ability_type_1_3, "
+                    "ability_type_2_1, ability_type_2_2, ability_type_2_3 from skill_data"):
+                self.skill_tags[sid] = skill_tags_of(f"{c1 or ''} {c2 or ''}")
+                if VELOCITY_ABILITY in (a1, a2, a3, b1, b2, b3):
+                    self.velocity_skills.add(sid)
+            hints: dict[int, list[int]] = {}
+            for cid, sid in q("select support_card_id, hint_value_1 from single_mode_hint_gain "
+                              "where hint_gain_type = 0 order by id"):
+                hints.setdefault(cid, []).append(sid)
+            self.card_hint_skills = {c: tuple(v) for c, v in hints.items()}
+        except sqlite3.Error:
+            self.skill_tags, self.card_hint_skills = {}, {}
+
+    def card_hint_tags(self, card_id: int) -> tuple:
+        """Tags of the skills this support card can hint (empty when unknown)."""
+        return tuple(self.skill_tags.get(s, ANY_SKILL) for s in self.card_hint_skills.get(card_id, ()))
 
     def card_level(self, rarity: int, exp: int, limit_break: int) -> int:
         """Card level from its exp, capped by its limit break (R 20, SR 25, SSR 30, +5 per LB)."""

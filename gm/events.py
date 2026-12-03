@@ -273,7 +273,12 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
         mult = w["ancestors_bond_mult"] if tid in (30137, 9040) else 1.0
         return "bond", e.amount * ec["bond_point"] * decay * mult
     if e.kind == "hint":
-        return "hints", e.amount * ec["hint_value"]
+        rel = 1.0
+        if e.target.isdigit():
+            from .parse import default_master          # lazy: parse imports this module's peers
+            tags = default_master().skill_tags.get(int(e.target))
+            rel = ev.skill_relevance(tags, state, cfg) if tags else 1.0
+        return "hints", e.amount * ec["hint_value"] * rel
     if e.kind == "status":
         cid = int(e.target)
         if cid in ec["status"]:

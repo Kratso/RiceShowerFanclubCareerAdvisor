@@ -118,6 +118,13 @@ py -m gm.serve --source dump captures --targets my_targets.json   # another over
 
 Method, numbers and the burst / race-window fixes: [docs/targets_report.md](docs/targets_report.md).
 
+**Run setup and stat pressure.** At the start of each run the panel asks what the run is for: a
+PvP event from `data/pvp_events.json` (Grand Masters-era CM / LoH stat lines from the
+umacaratcalculator.com guides) and a variant, or a generic type and distance, plus the running
+style. The event's line sets the Stamina requirement and where Power / Wit / Guts drop to their
+lower `stat_pressure` band. The style and distance decide which hints count, and the type sets the
+SP budget. The pick is saved with the run's targets; the chip on the Targets strip reopens it.
+
 ## Milestone 5 / events
 
 On an event screen with options, the top card turns into **Event**: the option to pick (and its

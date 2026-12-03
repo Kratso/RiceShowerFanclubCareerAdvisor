@@ -164,6 +164,7 @@ class Taper(unittest.TestCase):
 
     def test_points_past_1200_count_half(self):
         cfg = load_config()
+        cfg["stat_pressure"] = {"enabled": False}      # the Milestone 4 model halves; pressure bands don't
         s = state_with(stats={"speed": 1100, "stamina": 600, "power": 900, "guts": 500, "wit": 700},
                        stat_caps={"speed": 1800})
         m = build_model(s, cfg, resolve_targets(s, cfg))
@@ -349,6 +350,96 @@ class Endpoint(unittest.TestCase):
             r = c.post("/api/targets", json={"reset": True})
             self.assertEqual(r.json()["targets"]["source"], "config")
             self.assertAlmostEqual(speed_score(c), s0)
+
+    def test_run_setup_picker(self):
+        """The run-start picker saves type / distance / style for the run; the distance picks
+        the preset (Stamina requirement) and a later targets edit keeps the goal."""
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from web.app import create_app
+
+        with TestClient(create_app(JsonReplay(self.file), store_path=self.store)) as c:
+            g0 = c.get("/api/latest").json()["advice"]["data"]["targets"]["goal"]
+            self.assertFalse(g0["picked"])
+            goal = {"type": "tt", "distance": "long", "style": "oikomi"}
+            r = c.post("/api/targets", json={"goal": goal})
+            self.assertEqual(r.status_code, 200, r.text)
+            t = r.json()["targets"]
+            self.assertTrue(t["goal"]["picked"])
+            self.assertEqual((t["goal"]["distance"], t["goal"]["style"], t["build"]), ("long", "oikomi", "long"))
+            self.assertEqual(t["sp"]["target"], load_config()["goal"]["sp"]["tt"])
+            r = c.post("/api/targets", json={"stats": {"guts": 700}})
+            self.assertEqual(r.json()["targets"]["goal"]["style"], "oikomi")   # kept
+            self.assertEqual(c.post("/api/targets", json={"goal": {"style": "fast"}}).status_code, 400)
+            r = c.post("/api/targets", json={"goal": {"event": "cm-24", "variant": "", "style": "sashi"}})
+            t = r.json()["targets"]
+            self.assertEqual((t["goal"]["event"], t["goal"]["distance"], t["goal"]["type"]), ("cm-24", "long", "cm"))
+            self.assertIn("cm-23", [e["key"] for e in t["events"]])
+            self.assertEqual(c.post("/api/targets", json={"goal": {"event": "cm-99"}}).status_code, 400)
+            self.assertEqual(c.post("/api/targets", json={"goal": {"event": "cm-23", "variant": "x"}}).status_code, 400)
+
+
+class StatPressure(unittest.TestCase):
+    def setUp(self):
+        self.cfg = load_config()
+        self.cfg["stat_pressure"]["enabled"] = True
+        self.s = state_with(stats={"speed": 900, "stamina": 500, "power": 700, "guts": 400, "wit": 600},
+                            stat_caps={"speed": 1500, "stamina": 1400, "power": 1500, "guts": 1300, "wit": 1300})
+
+    def model(self):
+        return build_model(self.s, self.cfg, resolve_targets(self.s, self.cfg))
+
+    def test_order(self):
+        """Speed > Stamina required > Power<1100 > Wit<1000 > Power 1100-1300 > Guts > Wit>1000 > Power>1300."""
+        m = self.model()
+        for ln in m.lines.values():
+            ln.boost = 1.0
+        req = m.lines["stamina"].target
+        seq = [m.weight_at("speed", 1000), m.weight_at("stamina", req - 100), m.weight_at("power", 1000),
+               m.weight_at("wit", 900), m.weight_at("power", 1200), m.weight_at("guts", 800),
+               m.weight_at("wit", 1100), m.weight_at("power", 1400)]
+        self.assertEqual(seq, sorted(seq, reverse=True))
+        self.assertLess(m.weight_at("stamina", req + 100), m.weight_at("guts", 800))
+
+    def test_targets(self):
+        m = self.model()
+        self.assertEqual(m.targets.stats["speed"], 1500 - 60)
+        self.assertEqual(m.targets.stats["power"], 1100)
+        self.assertEqual(m.targets.stats["wit"], 1000)
+        front = m.targets.stats["stamina"]
+        self.cfg["goal"]["style"] = "oikomi"
+        self.assertEqual(self.model().targets.stats["stamina"], front - 75)
+        self.cfg["goal"]["type"] = "tt"
+        self.assertEqual(self.model().targets.sp, self.cfg["goal"]["sp"]["tt"])
+
+    def test_event_line(self):
+        """A picked PvP event's line: Stamina = its requirement, Power / Wit / Guts thresholds move."""
+        from gm.targets import event_line, pvp_events, targets_from_entry
+        ev = pvp_events(self.cfg)
+        self.assertEqual(event_line(ev["cm-24"], "sashi")["stamina"], 1200)          # "1200+1-2 Gold"
+        self.assertEqual(event_line(ev["cm-23"], "senko", "Guts Build")["guts"], 1150)
+        self.assertEqual(event_line(ev["loh-2"], "nige", "Runaway")["stamina"], 1000)
+        self.assertEqual(event_line(ev["loh-2"], "senko")["stamina"], 400)          # front-only row skipped
+        t = targets_from_entry(self.s, self.cfg, {"goal": {"event": "cm-23", "style": "oikomi"}}, "override", "", None)
+        self.assertEqual((t.goal.kind, t.goal.distance, t.goal.picked), ("cm", "middle", True))
+        self.assertEqual((t.stats["stamina"], t.stats["power"], t.stats["wit"]), (800, 1200, 1100))
+        m = build_model(self.s, self.cfg, t)
+        for ln in m.lines.values():
+            ln.boost = 1.0
+        self.assertGreater(m.weight_at("power", 1150), 0.85)        # below the event's 1200: full band
+        self.assertLess(m.weight_at("power", 1250), 0.6)
+        self.assertGreater(m.weight_at("guts", 500), m.weight_at("guts", 700))   # past 600+: lower band
+
+    def test_hint_relevance(self):
+        from gm.master import ANY_SKILL, SkillTags
+        from gm.targets import run_goal
+        self.cfg["goal"].update(style="senko", distance="mile")
+        g = run_goal(self.s, self.cfg)
+        self.assertEqual(g.hint_relevance(ANY_SKILL, 0.1), 1.0)
+        self.assertEqual(g.hint_relevance(SkillTags(distances=frozenset({"mile", "middle"})), 0.1), 1.0)
+        self.assertEqual(g.hint_relevance(SkillTags(styles=frozenset({"oikomi"})), 0.1), 0.1)
+        self.assertEqual(g.hint_relevance(SkillTags(distances=frozenset({"long"})), 0.1), 0.1)
 
 
 if __name__ == "__main__":
