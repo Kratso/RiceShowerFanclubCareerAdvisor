@@ -33,7 +33,8 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/skills.py` – skill shop: prices, end-of-run list, buy-now, evolutions | **Milestone 7**: Skills card; 75% of the player's final buys in the advisor's list, the evolution pick matched on 7/7 careers |
 | `tools/compare_skills.py` – skill buys and evolutions vs the player | Milestone 7 |
 | `gm/lookahead.py` – a few turns of energy lookahead over the calendar (forced races, summer camp, end of run, a held Red's anchor energy) | **Milestone 8**: `lookahead:` in `config.yaml`, on/off switch; top-1 unchanged at 845/1059, end-of-run and held-Red energy fixed, the Red-push rest not ([report](docs/lookahead_report.md)) |
-| Run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/runlog.py` + `gm/report.py` + `tools/report.py` – run log and post-run report: every decision screen per career, advisor vs player, value lost, cross-career tuning rollup | **Milestone 9**: one report per recorded career under `runs/report/` (panel: "last run" → `/report/last.html`); its numbers equal the four compare tools', which now share its capture walkers |
+| Overlay (M10) | later milestone: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -263,6 +264,42 @@ right: don't rest while holding a Red whose +50 lands next turn. Not fixed: rest
 Red push (`push_flex` can price it, but costs picks elsewhere, so it is off). Holds for Blue /
 Yellow boards and infirmary timing are not modelled. It adds about 0.5 ms per state. Details
 and sweeps: [docs/lookahead_report.md](docs/lookahead_report.md).
+
+## Milestone 9 / run report
+
+After a career, walk the capture folder into a report per career: every decision screen in
+order (main turn, event choice, race entry, continue, skill buy, final skill buy, evolution),
+with the advisor's pick and runner-up (score and short reasons), what the player picked, and
+the value lost: the advisor's top score minus the score of the player's option, in that
+scorer's units.
+
+```powershell
+py tools\report.py captures                  # every career -> runs\report\ (+ index, last)
+py tools\report.py captures --last           # only the most recent career (quicker)
+py tools\report.py captures --career 3       # or --run-id 3984
+py tools\report.py captures --check          # also print the compare tools' headline numbers
+```
+
+- Each screen is marked ✓ followed, ≈ near-tie (under 5 points), ✗ real miss,
+  ? unscored (no outcome data, or the player's option is not on the advisor's list) or
+  · nothing to choose (objective races, single-option turns).
+- The career summary gives agreement per screen type, the total and largest value lost
+  (main turns + events + races), the biggest misses with the score components behind each
+  gap, and the final skill buy's overlap and value against the advisor's list.
+- `index.md` lists every career and adds the cross-career rollup for tuning:
+  - which score components drive the disagreements (the largest advisor − player
+    difference per miss / near-tie);
+  - "where the advisor looks questionable": overrides the player repeated in 2+ careers
+    (same advisor pick → same player pick) and events where the player never took the
+    advisor's pick.
+- Careers are split by `run_id`. The walkers in `gm/runlog.py` are the loops of
+  `tools/compare*.py`, moved there unchanged: the tools print the same output as before, and
+  the report's numbers equal theirs on the same files (`--check`). A full capture
+  (~13k files, ~30 careers) takes about two minutes, mostly scoring.
+- Each report is written as `.md` and a plain `.html`. The live panel serves them at
+  `/report/` and links the most recent career ("last run", bottom right).
+- Reports are generated from raw captures: they stay under `runs/` (git-ignored), never
+  committed.
 
 ## Phase 0 checklist (done)
 

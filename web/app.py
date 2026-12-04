@@ -10,16 +10,20 @@ A new client first gets the latest advice (if any) and the latest status.
 `POST /api/targets` (Milestone 4) saves a target override for the current run (or a
 default for its character, `"scope": "character"`), or clears it (`"reset": true`), then
 re-scores the latest state and pushes the new advice to every page.
+
+`GET /report/<file>` (Milestone 9) serves the run reports `tools/report.py` writes to
+runs/report/ (`/report/` = the index, `/report/last.html` = the most recent career).
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import re
 import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
@@ -29,6 +33,8 @@ from gm.state import DISTANCES, STATS, STYLES, RunState
 from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
+REPORTS = ROOT / "runs" / "report"
+REPORT_FILE = re.compile(r"[\w.-]+\.(html|md)")
 
 
 class Hub:
@@ -201,6 +207,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
 
     app = FastAPI(title="gm-advisor", lifespan=lifespan)
     app.state.hub = hub
+    app.state.reports = REPORTS
 
     @app.get("/")
     async def index():
@@ -219,6 +226,15 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
             resp["targets"] = data.get("targets")
             resp["stats"] = data.get("stats")
         return JSONResponse(resp, status_code=code)
+
+    @app.get("/report/{name}")
+    @app.get("/report/", include_in_schema=False)
+    async def run_report(name: str = "index.html"):
+        p = app.state.reports / name
+        if not REPORT_FILE.fullmatch(name) or not p.is_file():
+            return HTMLResponse("<p>No run report yet. Write one with <code>py tools/report.py captures</code> "
+                                "(it goes to runs/report/).</p>", status_code=404)
+        return FileResponse(p, headers={"Cache-Control": "no-store"})
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

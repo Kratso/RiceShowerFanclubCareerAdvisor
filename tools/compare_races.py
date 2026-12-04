@@ -17,22 +17,12 @@ import argparse
 import sys
 from pathlib import Path
 
-import msgpack
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm import racelist  # noqa: E402
 from gm.io import load_config  # noqa: E402
-from gm.parse import parse_response  # noqa: E402
-from gm.races import RaceLog  # noqa: E402
-
-
-def _ns(p: Path) -> int:
-    try:
-        return int(p.stem[:-1])
-    except ValueError:
-        return 0
+from gm.runlog import ContinueCall, NewCareer, RaceEntry, race_decisions, read_packets  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -40,69 +30,33 @@ def main(argv=None) -> int:
     ap.add_argument("dir", type=Path)
     ap.add_argument("--config", type=Path)
     ap.add_argument("--brief", action="store_true")
+    ap.add_argument("--until", type=int, help="ignore capture files with a later timestamp (ns)")
     a = ap.parse_args(argv)
     cfg = load_config(a.config) if a.config else load_config()
-    files = sorted(list(a.dir.glob("*R.msgpack")) + list(a.dir.glob("*Q.msgpack")), key=lambda p: (_ns(p), p.name))
-    cur, races, last_turn = None, RaceLog(), None
-    pending = None                      # (state, RaceResult, advice) waiting for the player's answer
     entry = {"n": 0, "top1": 0, "top3": 0, "objective": 0, "no_list": 0}
     cont = {"n": 0, "agree": 0}
     rows = []
-    for p in files:
-        try:
-            data = msgpack.unpackb(p.read_bytes(), raw=False, strict_map_key=False)
-        except Exception:               # noqa: BLE001
-            continue
-        if not isinstance(data, dict):
-            continue
-        if p.stem.endswith("Q"):
-            if pending is not None and "current_turn" in data and "event_id" not in data:
-                st, res, adv = pending
-                retry = "continue_type" in data
-                if "is_short" in data:
-                    continue            # watching the replay: no answer yet
-                cont["n"] += 1
-                ok = adv[0] == retry
-                cont["agree"] += ok
-                rows.append(f"t{st.turn} continue: player {'retry' if retry else 'accept'}, advisor "
-                            f"{'retry' if adv[0] else 'accept'}{'' if ok else ' **≠**'}: {adv[1]}")
-                pending = None
-            if "program_id" in data and cur is not None:
-                pid = data["program_id"]
-                if cur.turn in cur.objective_turns:
-                    entry["objective"] += 1
-                    continue
-                ranked = racelist.rank_races(cur, cfg)
-                if not ranked:
-                    entry["no_list"] += 1
-                    continue
-                ids = [r.program for r in ranked]
-                entry["n"] += 1
-                entry["top1"] += ids[0] == pid
-                entry["top3"] += pid in ids[:3]
-                pick = next((r for r in ranked if r.program == pid), None)
-                rows.append(f"t{cur.turn} race: player {pick.name if pick else pid}"
-                            f"{'' if ids[0] == pid else ' **≠**'} | advisor: "
-                            + "; ".join(f"{r.name} {r.grade} {r.value:.0f}" for r in ranked[:3]))
-            continue
-        races.feed(data)
-        body = data.get("data", data)
-        if isinstance(body, dict):
-            res = racelist.race_result(body)
-            if res is not None and cur is not None and pending is None:
-                adv = racelist.continue_advice(cur, res, cfg)
-                if adv is not None:
-                    pending = (cur, res, adv)
-        try:
-            st = parse_response(data)
-        except Exception:               # noqa: BLE001
-            st = None
-        if st is not None:
-            races.apply(st)
-            if last_turn is not None and st.turn < last_turn - 2:
-                rows.append("--- new career")
-            last_turn = st.turn
-            cur = st
+    for x in race_decisions(read_packets(a.dir, a.until)[0], cfg):
+        if isinstance(x, NewCareer):
+            rows.append("--- new career")
+        elif isinstance(x, ContinueCall):
+            cont["n"] += 1
+            ok = x.advice[0] == x.retry
+            cont["agree"] += ok
+            rows.append(f"t{x.turn} continue: player {'retry' if x.retry else 'accept'}, advisor "
+                        f"{'retry' if x.advice[0] else 'accept'}{'' if ok else ' **≠**'}: {x.advice[1]}")
+        elif isinstance(x, RaceEntry):
+            if x.kind != "choice":
+                entry[x.kind] += 1
+                continue
+            ids = [r.program for r in x.ranked]
+            pid, pick = x.program, x.pick
+            entry["n"] += 1
+            entry["top1"] += ids[0] == pid
+            entry["top3"] += pid in ids[:3]
+            rows.append(f"t{x.turn} race: player {pick.name if pick else pid}"
+                        f"{'' if ids[0] == pid else ' **≠**'} | advisor: "
+                        + "; ".join(f"{r.name} {r.grade} {r.value:.0f}" for r in x.ranked[:3]))
     if not a.brief:
         print("\n".join(rows))
     n = max(entry["n"], 1)

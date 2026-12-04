@@ -208,6 +208,7 @@ tr.r1 .score { color: var(--gold); }
 /* status */
 #status { position: fixed; right: 12px; bottom: 8px; font-size: 11px; color: var(--faint); display: flex; gap: 10px; align-items: center;
   background: var(--bg); padding: 3px 8px; border-radius: 6px; max-width: 70vw; }
+#status a.report { color: var(--faint); }
 #status .conn { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
 #status.on .conn { background: var(--good); }
 #status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -279,7 +280,7 @@ tr.r1 .score { color: var(--gold); }
   </div>
   <div id="skills" class="card" hidden></div>
 </div>
-<div id="status"><span class="conn"></span><span class="msg">connecting…</span></div>
+<div id="status"><a class="report" href="/report/last.html" target="_blank" title="Report of the most recent recorded career (written by tools/report.py)">last run</a><span class="conn"></span><span class="msg">connecting…</span></div>
 
 <script>
 "use strict";

@@ -1,0 +1,216 @@
+"""Milestone 9: run log pairing (gm.runlog) and the run report's value-lost math (gm.report)."""
+from __future__ import annotations
+
+import contextlib
+import io
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import msgpack
+
+from gm import report, runlog
+from gm.events import ChoiceAdvice
+from gm.io import load_config
+from gm.master import no_master
+from gm.racelist import RaceOption
+from gm.state import RunState
+from tests.test_parse import load as load_fixture
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import report as report_cli  # noqa: E402  (tools/report.py)
+
+
+def capture(tmp: Path) -> Path:
+    """Two careers from the scrubbed fixtures: run 3944 (turns 19 and 27, with an absorb) and
+    run 3949 (an event with a server preview on turn 20)."""
+    seq = [
+        ("R", load_fixture("t19_mid_tree")),
+        ("Q", {"command_type": 1, "command_id": 102, "command_group_id": 0, "select_id": 0, "current_turn": 19}),
+        ("R", load_fixture("t27_wisdom_ready_tie")),
+        ("Q", {"current_turn": 27}),                                     # absorb
+        ("R", load_fixture("t27_after_absorb")),
+        ("Q", {"command_type": 1, "command_id": 101, "command_group_id": 0, "select_id": 0, "current_turn": 27}),
+        ("R", load_fixture("t20_event_change_of_pace")),                 # a new career (run 3949)
+        ("R", load_fixture("t20_event_change_of_pace_preview")),
+        ("Q", {"event_id": 21074, "chara_id": 0, "choice_number": 1, "current_turn": 20}),
+    ]
+    for i, (kind, data) in enumerate(seq, 1000):
+        (tmp / f"{i}{kind}.msgpack").write_bytes(msgpack.packb(data))
+    return tmp
+
+
+class Pairing(unittest.TestCase):
+    def setUp(self):
+        self.tmp = capture(Path(tempfile.mkdtemp()))
+        self.packets, self.n = runlog.read_packets(self.tmp)
+        self.cfg = load_config(ROOT / "config.yaml")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_packets_in_order(self):
+        self.assertEqual((self.n, len(self.packets)), (9, 9))
+        self.assertEqual([p.kind for p in self.packets[:3]], ["R", "Q", "R"])
+        self.assertEqual(runlog.read_packets(self.tmp, until=1001)[1], 2)
+
+    def test_turns_pair_with_the_state_before(self):
+        ds = runlog.turn_decisions(self.packets, no_master())
+        self.assertEqual([(d.run_id, d.turn, d.label, d.ns) for d in ds],
+                         [("3944", 19, "power", 1001), ("3944", 27, "absorb red + speed", 1005)])
+        self.assertTrue(ds[1].state.wisdom_ready)     # the pre-absorb state, not the one after
+
+    def test_event_pairs_with_its_preview(self):
+        rows = runlog.event_decisions(self.packets, self.cfg, None, no_master())
+        self.assertEqual(len(rows), 1)
+        r = rows[0]
+        self.assertEqual((r.run_id, r.turn, r.player, r.n, r.source, r.ns), ("3949", 20, 1, 3, "preview", 1008))
+        self.assertEqual(len(r.ranked), 3)
+
+    def test_careers_split_by_run_id(self):
+        cs = report.careers_in(self.packets)
+        self.assertEqual([(c.index, c.run_id, c.turns) for c in cs], [(1, "3944", (19, 27)), (2, "3949", (20, 20))])
+        b = report.build(self.packets, self.cfg, master=no_master())
+        self.assertEqual([[(s.kind, s.turn) for s in c.screens] for c in b.careers],
+                         [[("turn", 19), ("turn", 27)], [("event", 20)]])
+        only = report.build(self.packets, self.cfg, only={"3949"}, master=no_master())
+        self.assertEqual([c.run_id for c in only.careers], ["3949"])
+        self.assertEqual(only.turn_rows, [])
+
+    def test_report_numbers_match_the_compare_harness(self):
+        b = report.build(self.packets, self.cfg, master=no_master())
+        rows = runlog.evaluate(runlog.turn_decisions(self.packets, no_master()), self.cfg)
+        s = runlog.turn_summary(rows)
+        chk = report.check(b)
+        self.assertEqual(chk["turn top-1"], s["top1"])
+        self.assertEqual(chk["turn top-3"], s["top3"])
+        ev = runlog.event_decisions(self.packets, self.cfg, None, no_master())
+        self.assertEqual(chk["event advisor = player"],
+                         (sum(r.advisor == r.player for r in ev if r.advisor), sum(1 for r in ev if r.advisor)))
+        for c in b.careers:
+            for sc in c.screens:
+                if sc.player_option is not None and sc.top is not None and sc.status != "followed":
+                    self.assertAlmostEqual(sc.lost, round(sc.top.score - sc.player_option.score, 1))
+
+    def test_cli_writes_reports_and_index(self):
+        out = self.tmp / "out"
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            self.assertEqual(report_cli.main([str(self.tmp), "--out", str(out), "--check"]), 0)
+        names = sorted(p.name for p in out.iterdir())
+        self.assertIn("career-01-3944.md", names)
+        self.assertIn("career-02-3949.html", names)
+        self.assertIn("index.md", names)
+        self.assertIn("last.html", names)
+        self.assertIn("# Career 2", (out / "last.md").read_text(encoding="utf-8"))
+        idx = (out / "index.md").read_text(encoding="utf-8")
+        self.assertIn("score components", idx)
+        self.assertNotIn("viewer_id", idx)
+        self.assertIn("turn top-1", buf.getvalue())
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(report_cli.main([str(self.tmp), "--out", str(out), "--career", "3"]), 1)
+
+
+def _row(rank, ranked, run="1", turn=10, choices=None):
+    st = RunState(turn=turn, stats={}, energy=50)
+    st.run_id = run
+    d = runlog.Decision(0, turn, st, ranked[rank][0] if rank is not None else "outing", ns=turn)
+    return runlog.Row(d, ranked, rank, ranked[rank][1] if rank is not None else None,
+                      len(ranked) if choices is None else choices, None, [["why"]] * len(ranked))
+
+
+RANKED = [("speed", 100.0, {"stats": 60, "fragments": 40}),
+          ("wit", 97.0, {"stats": 50, "fragments": 47}),
+          ("rest", 50.0, {"energy": 50})]
+
+
+class ValueLost(unittest.TestCase):
+    def test_turn_statuses(self):
+        sc = report.turn_screens([_row(0, RANKED), _row(1, RANKED), _row(2, RANKED), _row(None, RANKED),
+                                  _row(0, RANKED[:1])])
+        self.assertEqual([(s.status, s.lost) for s in sc],
+                         [("followed", 0.0), ("near_tie", 3.0), ("miss", 50.0), ("unscored", None), ("no_choice", None)])
+        self.assertEqual(sc[1].drivers, {"stats": 10, "fragments": -7})
+        self.assertEqual(sc[2].drivers, {"stats": 60, "energy": -50, "fragments": 40})
+        self.assertEqual((sc[1].top.label, sc[1].runner.label, sc[1].player), ("speed", "wit", "wit"))
+
+    def test_event_statuses(self):
+        ranked = [ChoiceAdvice(2, 30.0, ["Speed +10"], breakdown={"stats": 30}),
+                  ChoiceAdvice(1, 12.0, ["SP +20"], breakdown={"skill_pts": 12}),
+                  ChoiceAdvice(3, None)]
+        rows = [runlog.EventRow(5, "E", 1, 3, "preview", 2, p, g, {}, 0, "1", 5, ranked)
+                for p, g in ((2, 0.0), (1, 18.0), (3, None))]
+        rows.append(runlog.EventRow(6, "F", 1, 2, "none", None, 1, None, {}, 0, "1", 6, []))
+        sc = report.event_screens(rows)
+        self.assertEqual([(s.status, s.lost) for s in sc],
+                         [("followed", 0.0), ("miss", 18.0), ("miss", None), ("unscored", None)])
+        self.assertEqual(sc[1].drivers, {"stats": 30, "skill_pts": -12})
+
+    def test_race_values(self):
+        opts = [RaceOption(1, "A", "G1", 2000, "turf", 1, 40.0), RaceOption(2, "B", "G2", 1600, "turf", 1, 37.5),
+                RaceOption(3, "C", "G3", 1200, "turf", 1, 10.0)]
+        recs = [runlog.RaceEntry(30, "1", 1, p, "choice", opts) for p in (1, 2, 3)]
+        recs.append(runlog.RaceEntry(31, "1", 2, 9, "objective"))
+        recs.append(runlog.ContinueCall(30, "1", 3, False, (True, "why")))
+        sc = report.race_screens(recs)
+        self.assertEqual([(s.kind, s.status, s.lost) for s in sc],
+                         [("race", "followed", 0.0), ("race", "near_tie", 2.5), ("race", "miss", 30.0),
+                          ("race", "no_choice", None), ("continue", "miss", None)])
+
+    def test_agreement_and_rollups(self):
+        a = report.Career(1, "1", screens=report.turn_screens([_row(0, RANKED), _row(2, RANKED, "1", 11),
+                                                                _row(1, RANKED, "1", 12)]))
+        b = report.Career(2, "2", screens=report.turn_screens([_row(2, RANKED, "2", 40)]))
+        ag = report.agreement(a.screens)
+        self.assertEqual((ag["judged"], ag["followed"], ag["near_tie"], ag["miss"], ag["lost"], ag["max_lost"]),
+                         (3, 1, 1, 1, 53.0, 50.0))
+        comp = {k: (dm, dt, pro, con) for k, dm, dt, pro, con in report.component_rollup([a, b])}
+        self.assertEqual(comp["stats"], (2, 1, 130, 0))       # drives both misses and the near-tie
+        self.assertEqual(comp["energy"], (0, 0, 0, 100))
+        q = report.questionable([a, b])
+        self.assertEqual([(g["pattern"], g["n"], g["careers"], g["lost"]) for g in q], [("speed → rest", 2, 2, 100.0)])
+        self.assertEqual(report.questionable([a]), [])          # one career is not a pattern
+        md = report.render_career(a)
+        self.assertIn("**53**", md)
+        self.assertIn("| 11 | Main turn | ✗ |", md)
+        html = report.md_to_html(md)
+        self.assertIn("<table>", html)
+        self.assertIn("<h1>Career 1", html)
+
+
+
+try:
+    import fastapi  # noqa: F401
+    import httpx    # noqa: F401
+    HAVE_WEB = True
+except ImportError:
+    HAVE_WEB = False
+
+
+@unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed")
+class PanelLink(unittest.TestCase):
+    def test_report_route(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from web.app import create_app
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            (tmp / "last.html").write_text("<h1>Career 7</h1>", encoding="utf-8")
+            (tmp / "index.html").write_text("<h1>index</h1>", encoding="utf-8")
+            app = create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"))
+            app.state.reports = tmp
+            with TestClient(app) as client:
+                self.assertIn('href="/report/last.html"', client.get("/").text)
+                self.assertIn("Career 7", client.get("/report/last.html").text)
+                self.assertIn("index", client.get("/report/").text)
+                self.assertEqual(client.get("/report/nope.html").status_code, 404)
+                self.assertEqual(client.get("/report/..%2Fconfig.yaml").status_code, 404)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

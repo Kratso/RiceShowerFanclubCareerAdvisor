@@ -20,80 +20,20 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import msgpack  # noqa: E402
-
-from gm.evaluate import advise  # noqa: E402
-from gm.events import EventTable, EventTracker, fill_choices, position  # noqa: E402
+from gm.events import EventTable  # noqa: E402
 from gm.io import load_config  # noqa: E402
-from gm.parse import default_master, parse_response  # noqa: E402
-
-
-@dataclass
-class Row:
-    turn: int
-    name: str
-    story_id: int
-    n: int
-    source: str            # preview | table | none
-    advisor: int | None
-    player: int
-    gap: float | None      # advisor's best score - the player's choice score
-    effects: dict[int, str]
-    energy: int = 0
-
-
-def _ns(p: Path) -> int:
-    try:
-        return int(p.stem[:-1])
-    except ValueError:
-        return 0
+from gm.runlog import EventRow as Row  # noqa: E402,F401
+from gm.runlog import event_decisions, read_packets  # noqa: E402
 
 
 def load(folder: Path, cfg: dict, table: EventTable, until: int | None = None) -> list[Row]:
-    master = default_master()
-    files = sorted((p for p in list(folder.glob("*R.msgpack")) + list(folder.glob("*Q.msgpack"))
-                    if until is None or _ns(p) <= until), key=lambda p: (_ns(p), p.name))
-    tracker = EventTracker()
-    rows: list[Row] = []
-    for p in files:
-        try:
-            o = msgpack.unpackb(p.read_bytes(), raw=False, strict_map_key=False)
-        except Exception:   # noqa: BLE001
-            continue
-        if not isinstance(o, dict):
-            continue
-        if p.stem.endswith("R"):
-            st = parse_response(o, master)
-            if st is not None:
-                if st.event is not None and st.event.is_choice:
-                    fill_choices(st.event, None, table)
-                tracker.state(st)
-            else:
-                tracker.preview(o.get("data") or {})
-            continue
-        if "choice_number" not in o or "event_id" not in o:
-            continue
-        st = tracker.last
-        ev = st.event if st is not None else None
-        if ev is None or ev.event_id != o["event_id"] or not ev.is_choice:
-            continue
-        adv = advise(st, cfg).event
-        scored = [r for r in adv.ranked if r.score is not None]
-        best = scored[0] if scored else None
-        mine = next((r for r in adv.ranked if r.number == o["choice_number"]), None)
-        gap = (best.score - mine.score) if best and mine and mine.score is not None else None
-        src = best.source if best else "none"
-        rows.append(Row(st.turn, ev.name or str(ev.event_id), ev.story_id, ev.n_choices, src,
-                        best.number if best else None, int(o["choice_number"]), gap,
-                        {r.number: ", ".join(r.effects) or "?" for r in adv.ranked}, st.energy))
-        tracker.last = None     # answered: the next response shows the next event / turn
-    return rows
+    """The walk is gm.runlog.event_decisions (shared with the run report)."""
+    return event_decisions(read_packets(folder, until)[0], cfg, table)
 
 
 def report(rows: list[Row], brief: bool) -> str:
