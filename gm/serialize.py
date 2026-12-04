@@ -217,8 +217,9 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
 
 
 def _skill(o) -> dict:
-    return {"id": o.id, "name": o.name, "price": o.price, "hint": o.hint, "value": round(o.value, 2),
-            "needs": list(o.needs), "why": [w for w in o.why if w]}
+    return {"id": o.id, "name": o.name, "price": o.price, "total": o.total or o.price, "hint": o.hint,
+            "value": round(o.value, 2), "needs": list(o.needs), "need_names": list(o.need_names),
+            "why": [w for w in o.why if w]}
 
 
 def skills_dict(a) -> dict | None:

@@ -52,8 +52,16 @@ class Skills(unittest.TestCase):
         self.assertEqual(opts["In Body and Mind"].needs, [self.id["Homestretch Haste"]])
         plan = {o.name for o in skills.plan(self.s, self.cfg, 10_000)}
         self.assertTrue({"In Body and Mind", "Homestretch Haste"} <= plan)
+        gold = opts["In Body and Mind"]
+        self.assertEqual(gold.total, gold.price + opts["Homestretch Haste"].price)   # what it really costs
         cheap = {o.name for o in skills.plan(self.s, self.cfg, opts["Homestretch Haste"].price)}
         self.assertNotIn("In Body and Mind", cheap)           # the gold alone is never bought
+
+    def test_buy_now_brings_the_white(self):
+        self.s.skill_tips, self.s.skill_pts, self.s.turn, self.s.velocity_skills = {}, 2000, 70, 0
+        now = [o.name for o in skills.advise(self.s, self.cfg).buy_now]
+        self.assertIn("Mile Maven", now)                      # the trainee's own gold, with its white first
+        self.assertLess(now.index("Productive Plan"), now.index("Mile Maven"))
 
     def test_plan_stays_in_budget(self):
         self.s.skill_tips = {}

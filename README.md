@@ -209,12 +209,16 @@ py tools\compare_races.py captures             # race entries and continues vs t
 
 ## Milestone 7 / skills
 
-The **Skills** card shows the SP now and projected at turn 78, what to buy now, the trainee's
-evolutions, and the end-of-run list (the best set of skills for that SP). The shop opens without
-a packet, so everything comes from the turn's data:
+The **Skills** card sits at the bottom of the panel, collapsed to one line (SP now, projected
+SP at turn 78, the end-of-run list's size and cost); it opens by itself on turn 78. Inside are
+the trainee's evolutions and the end-of-run list (the best set of skills for that SP). When
+something should be bought now, a single "Skills, buy now" line shows near the top instead. The
+shop opens without a packet, so everything comes from the turn's data:
 
 - **On offer:** hinted skills (`skill_tips_array`) and the trainee's own skills (by talent rank).
-  A gold needs its white, and ◎ needs ○.
+  A gold needs its white, and ◎ needs ○. A gold or ◎ is shown with its full cost, including any
+  lower tier not yet owned ("Killer Tunes + Up-Tempo · 180 SP"), and buy-now lists the lower
+  tier first.
 - **Price:** base × (1 − hint discount: 10/20/30/35/40% at hint 1–5; Fast Learner another 10%),
   rounded down per skill. This matches every recorded purchase.
 - **Value:** tier × effect × fit. Fit covers the run's style, distance and ground. Course,
@@ -223,7 +227,8 @@ a packet, so everything comes from the turn's data:
   its conditions; progress comes live from `skill_upgrade_info_array`. The base skill is worth
   the evolution, and the skills an "Obtain at least N … skills" condition still needs share it.
 - **Buy now:** only planned skills at hint 4+, in the turns before a scenario race (or velocity
-  skills for Ramonu). Everything else waits for the end. Weights are under `skills:` in
+  skills for Ramonu; every tier counts toward her total, ◎ and gold included). Everything else
+  waits for the end. Weights are under `skills:` in
   `config.yaml`.
 
 ```powershell

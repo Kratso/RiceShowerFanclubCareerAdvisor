@@ -139,7 +139,8 @@ body { padding: 12px 16px 24px; }
 #pick.race { border-left-color: var(--warn); }
 #skills { margin-top: 10px; padding: 10px 14px; font-size: 13px; }
 #skills .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
-#skills .now { padding: 6px 8px; border-radius: 6px; outline: 2px solid var(--good); margin-bottom: 6px; }
+#skillnow { margin-top: 6px; font-size: 13px; }
+#skillnow:empty { display: none; }
 #skills .evo { margin-top: 4px; } #skills .evo .ok { color: var(--good); } #skills .evo .no { color: var(--warn); }
 #skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px; gap: 8px; padding: 2px 4px; }
 #skills .sk .p, #skills .sk .v { text-align: right; font-family: var(--mono); color: var(--dim); }
@@ -240,7 +241,7 @@ tr.r1 .score { color: var(--gold); }
   <div id="ancestors"></div>
   <div id="reminders"></div>
   <div id="races" class="card" hidden></div>
-  <div id="skills" class="card" hidden></div>
+  <div id="skillnow"></div>
 
   <div id="pace" class="card"></div>
   <div id="targets" class="card">
@@ -276,6 +277,7 @@ tr.r1 .score { color: var(--gold); }
       <div id="disabled" class="disabled"></div>
     </div>
   </div>
+  <div id="skills" class="card" hidden></div>
 </div>
 <div id="status"><span class="conn"></span><span class="msg">connecting…</span></div>
 
@@ -440,25 +442,38 @@ function renderRaces(d) {
 }
 
 let skillsOpen = false;
+// A gold / ◎ listed with its lower tiers: one line at the full cost ("incl. the white").
+function mergeTiers(list) {
+  const ids = new Set(list.map(o => o.id)), under = new Set();
+  list.forEach(o => (o.needs || []).forEach(n => { if (ids.has(n)) under.add(n); }));
+  const byId = Object.fromEntries(list.map(o => [o.id, o]));
+  return list.filter(o => !under.has(o.id)).map(o => {
+    const low = (o.needs || []).filter(n => ids.has(n)).map(n => byId[n]);
+    return {...o, cost: o.price + low.reduce((a, x) => a + x.price, 0),
+            incl: (o.need_names || []).length ? o.need_names : low.map(x => x.name)};
+  });
+}
 function renderSkills(d) {
   const el = $("skills"), k = d.skills;
-  if (!k || d.event) { el.hidden = true; return; }
+  if (!k) { el.hidden = true; $("skillnow").innerHTML = ""; return; }
+  const now = mergeTiers(k.now);
+  $("skillnow").innerHTML = now.length && !d.event
+    ? `<div>▸ Skills, buy now (${esc(k.now_why)}): ` + now.map(o => `${esc(o.name)} ${o.total} SP`
+        + (o.incl.length ? ` (incl. ${esc(o.incl.join(", "))})` : "")).join(" · ") + `</div>` : "";
   el.hidden = false;
   const old = el.querySelector("details");
   if (old) skillsOpen = old.open;
-  const row = o => `<div class="sk"><span>${esc(o.name)}</span><span class="p">${o.price} SP</span>`
-    + `<span class="p">h${o.hint}</span><span class="v">${o.value.toFixed(1)}</span>`
+  const row = o => `<div class="sk"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+    + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span><span class="v">${o.value.toFixed(1)}</span>`
     + (o.why.length ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
-  const now = k.now.length ? `<div class="now"><b>Buy now</b> (${esc(k.now_why)}): `
-    + k.now.map(o => `${esc(o.name)} ${o.price}`).join(" · ") + `</div>` : "";
   const evo = k.evolutions.map(e => {
     const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.current}/${c.total}</span>`).join(" or ")).join(" · ");
     const base = e.base ? (e.base_owned ? `${esc(e.base)} ✓` : `<span class="no">buy ${esc(e.base)}</span>`) : "";
     return `<div class="evo"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}: ${base}${base && conds ? " · " : ""}${conds}</div>`;
   }).join("");
-  el.innerHTML = `<div class="head">Skills · ${k.sp} SP${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""}</div>` + now + evo
-    + `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary>End-of-run list: ${k.plan.length} skills, ${k.plan_cost} SP</summary>`
-    + k.plan.map(row).join("") + `</details>`;
+  el.innerHTML = `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
+    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · end-of-run list ${k.plan.length} skills, ${k.plan_cost} SP</summary>`
+    + evo + mergeTiers(k.plan).map(row).join("") + `</details>`;
 }
 
 function renderPick(d) {

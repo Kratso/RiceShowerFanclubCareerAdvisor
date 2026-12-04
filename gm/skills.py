@@ -276,6 +276,8 @@ class SkillOption:
     value: float
     needs: list[int] = field(default_factory=list)   # lower tiers bought with it
     why: list[str] = field(default_factory=list)
+    total: int = 0                                   # price + the lower tiers it needs (what it really costs)
+    need_names: list[str] = field(default_factory=list)
 
 
 def offered(state: RunState, m=None) -> set[int]:
@@ -314,8 +316,11 @@ def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
             why = why + ["evolution · " + bonus[sid][1]]
         needs = [s for s in m.skill_groups.get(meta.group, ())
                  if 0 < m.skill_meta[s].group_rate < meta.group_rate and s not in state.learned_skills]
-        out.append(SkillOption(sid, m.skill_names.get(sid, str(sid)), price(sid, state, m),
-                               hint_level(sid, state, m), round(v, 3), needs, why))
+        p = price(sid, state, m)
+        out.append(SkillOption(sid, m.skill_names.get(sid, str(sid)), p,
+                               hint_level(sid, state, m), round(v, 3), needs, why,
+                               p + sum(price(n, state, m) for n in needs),
+                               [m.skill_names.get(n, str(n)) for n in needs]))
     return sorted(out, key=lambda o: (-o.value, o.price))
 
 
@@ -398,18 +403,19 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     if state.turn >= cal.GM_TURN:
         now, why = plan(state, cfg, state.skill_pts, opts, m), "last chance: spend it all"
     elif near_race or ramonu:
-        budget = state.skill_pts
+        budget, by = state.skill_pts, {o.id: o for o in opts}
         for o in end:
-            if len(now) >= bn["max"]:
-                break
+            if len(now) >= bn["max"] or o in now:
+                continue
             speedy = ramonu and o.id in m.velocity_skills
             if o.value < bn["min_value"] and not speedy:
                 continue
             if o.hint < bn["min_hint"] and not speedy:
                 continue
-            cost = o.price + sum(x.price for x in end if x.id in o.needs and x not in now)
+            lower = [by[n] for n in o.needs if n in by and by[n] not in now]   # a gold / ◎ comes with its lower tiers
+            cost = o.price + sum(x.price for x in lower)
             if cost <= budget:
-                now.append(o)
+                now.extend(lower + [o])
                 budget -= cost
         if now:
             why = (f"before the scenario race on turn {next_race}" if near_race else "Ramonu: velocity skills raise her TE")

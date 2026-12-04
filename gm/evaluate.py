@@ -1051,18 +1051,24 @@ def ramonu_reminder(state: RunState, cfg: dict) -> str | None:
     if not spots:
         return None
     m = default_master()
-    picks, groups = [], set()
-    for sid, lvl in sorted(state.speed_skill_hints.items(), key=lambda kv: (-kv[1], m.skill_cost.get(kv[0], 0))):
-        grp = m.skill_group.get(sid, (sid, 0))[0]
-        if grp in groups:
-            continue                # one skill per family (○ / ◎ / gold): the cheapest comes first
+    picks, listed = [], set()
+    # Every velocity skill counts for her, ◎ and gold included; a higher tier needs its lower
+    # ones (bought with it, each counting too when it is a velocity skill).
+    order = sorted(state.speed_skill_hints.items(),
+                   key=lambda kv: (m.skill_meta[kv[0]].group_rate if kv[0] in m.skill_meta else 0,
+                                   -kv[1], m.skill_cost.get(kv[0], 0)))
+    for sid, lvl in order:
         part = sid in m.course_part_skills
         if lvl < rc["min_hint"] and not (part and lvl >= rc["course_part_min_hint"]):
             continue
         if skill_relevance(m.skill_tags.get(sid, ANY_SKILL), state, cfg) < 0.99:
             continue
-        groups.add(grp)
-        picks.append(f"{m.skill_names.get(sid, sid)} (hint {lvl}{', corner/straight' if part else ''})")
+        meta = m.skill_meta.get(sid)
+        lower = [s for s in m.skill_groups.get(meta.group, ()) if 0 < m.skill_meta[s].group_rate < meta.group_rate
+                 and s not in state.learned_skills and s not in listed] if meta else []
+        listed.add(sid)
+        extra = f", with {', '.join(m.skill_names.get(s, str(s)) for s in lower)}" if lower else ""
+        picks.append(f"{m.skill_names.get(sid, sid)} (hint {lvl}{', corner/straight' if part else ''}{extra})")
     if not picks:
         return None
     return (f"Ramonu on {', '.join(spots)} with {state.velocity_skills}/{rc['max_skills']} speed skills: "
