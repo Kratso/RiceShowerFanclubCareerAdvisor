@@ -44,6 +44,23 @@ class Skills(unittest.TestCase):
         self.s.conditions = frozenset({skills.FAST_LEARNER})
         self.assertEqual(skills.price(self.id["On the Attack"], self.s), 108)
 
+    def test_pvp_guide_tiers(self):
+        from unittest import mock
+        from gm.targets import Goal
+        goal = Goal("cm", "middle", "senko", "turf", "test", event="cm-23")
+        with mock.patch.object(skills, "_goal", return_value=goal):
+            t0 = skills.pvp_fit(self.id["Triple 7s"], self.s, self.cfg)          # T0 for pace
+            t1 = skills.pvp_fit(self.id["Nimble Navigator"], self.s, self.cfg)   # T1 for everyone
+            uma = skills.pvp_fit(next(k for k, v in self.m.skill_names.items() if v == "U=ma2" and k >= 900000),
+                                 self.s, self.cfg)                                # the inherited copy of a listed unique
+            out = skills.pvp_fit(self.id["Pace Chaser Corners ○"], self.s, self.cfg)
+        self.assertTrue(t0[2] and t1[2] and uma[2])
+        self.assertGreater(t0[0], t1[0])
+        self.assertFalse(out[2])
+        self.assertLess(out[0], 1.0)
+        with mock.patch.object(skills, "_goal", return_value=Goal("cm", "middle", "senko", "turf", "test")):
+            self.assertIsNone(skills.pvp_fit(self.id["Triple 7s"], self.s, self.cfg))   # no event: no guide
+
     def test_ramonu_counts_every_speed_skill(self):
         vel = self.m.velocity_skills
         for n in ("Festive Miracle", "High Speed", "Divine Speed", "Medium Straightaways ○"):   # target or current speed

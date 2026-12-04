@@ -331,3 +331,10 @@ skills:
   wrong_position: 0.5          # front-half skills for a back runner and the reverse
   evolution_value: 3.0         # an evolution: to its base skill, or split over the skills a condition still needs
   buy_now: {min_hint: 4, min_value: 0.8, max: 3, race_window: 3}   # buy early: before scenario races, planned, hint 4+
+  # With a PvP event set on the run, its guide (data/pvp_skills.json, umacaratcalculator.com)
+  # decides fit: a skill listed for everyone or the run's style (any tier of its group) x its
+  # tier's multiplier, in place of the style / course / season checks; unlisted skills x unlisted.
+  pvp:
+    tiers: {0: 2.0, 1: 1.6, 2: 1.3, 3: 1.1, 4: 1.0}
+    green: 1.0                 # a green skill the guide lists without a tier
+    unlisted: 0.6

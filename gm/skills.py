@@ -44,7 +44,11 @@ DEFAULTS = {
     "wrong_position": 0.5,             # front-half skills for a back runner and the reverse
     "evolution_value": 3.0,
     "buy_now": {"min_hint": 4, "min_value": 0.8, "max": 3, "race_window": 3},
+    # A PvP event's guide (data/pvp_skills.json): a listed skill's fit is its tier; unlisted x `unlisted`.
+    "pvp": {"tiers": {0: 2.0, 1: 1.6, 2: 1.3, 3: 1.1, 4: 1.0}, "green": 1.0, "unlisted": 0.6},
 }
+PVP_STYLE = {"nige": "front", "senko": "pace", "sashi": "late", "oikomi": "end"}
+_PVP_CACHE: dict[str, tuple[float, dict]] = {}
 SPEED_ABILITIES = {21, 22, 27, 31}   # current speed, target speed, acceleration
 RECOVERY, NAVIGATION, GATE = 9, 28, 10
 SITUATIONAL = re.compile(r"season==|weather==|ground_condition==|rotation==|track_id==|is_basis_distance|"
@@ -128,8 +132,65 @@ def _distance(state: RunState, cfg: dict) -> str:
     return getattr(_goal(state, cfg), "distance", "middle")
 
 
+def pvp_guide(event: str | None) -> list:
+    """[style, category, tier, skill id] rows of a PvP event's guide (data/pvp_skills.json)."""
+    if not event:
+        return []
+    from pathlib import Path
+    import json
+    path = Path(__file__).resolve().parent.parent / "data" / "pvp_skills.json"
+    try:
+        mtime = path.stat().st_mtime
+        hit = _PVP_CACHE.get(str(path))
+        if not hit or hit[0] != mtime:
+            hit = (mtime, json.loads(path.read_text(encoding="utf-8")).get("events") or {})
+            _PVP_CACHE[str(path)] = hit
+    except (OSError, ValueError):
+        return []
+    return (hit[1].get(event) or {}).get("skills") or []
+
+
+def pvp_fit(sid: int, state: RunState, cfg: dict, m=None) -> tuple[float, str, bool] | None:
+    """The run's PvP guide on this skill: its tier for the run's style (or everyone), counting
+    any tier of the same skill group: (multiplier, why, listed). None when the run has no event
+    with a guide."""
+    m = m or _m()
+    goal = _goal(state, cfg)
+    rows = pvp_guide(getattr(goal, "event", None))
+    if not rows:
+        return None
+    pc = _cfg(cfg)["pvp"]
+    tiers = {int(k): float(v) for k, v in pc["tiers"].items()}
+    style = PVP_STYLE.get(getattr(goal, "style", ""), "")
+    group = m.skill_meta[sid].group if sid in m.skill_meta else None
+    name = m.skill_names.get(sid)
+    best = None
+    for st, _cat, tier, rid in rows:
+        if st not in ("everyone", style):
+            continue
+        same = (rid == sid or (group is not None and rid in m.skill_meta and m.skill_meta[rid].group == group)
+                or (name and m.skill_names.get(rid) == name))   # a unique and its inherited copy share the name
+        if not same:
+            continue
+        mult = float(pc["green"]) if tier is None else tiers.get(int(tier), 1.0)
+        if best is None or mult > best[0]:
+            best = (mult, f"{goal.event} guide: {'listed' if tier is None else f'T{tier}'}"
+                          f"{'' if st == 'everyone' else ' for ' + st}")
+    return (best[0], best[1], True) if best else (float(pc["unlisted"]), f"not in the {goal.event} guide", False)
+
+
 def fit(sid: int, state: RunState, cfg: dict, m=None) -> tuple[float, str]:
     m = m or _m()
+    pv = pvp_fit(sid, state, cfg, m)
+    if pv is not None and pv[2]:
+        return pv[0], pv[1]                          # the guide already judged course, season and position
+    f, why = _fit(sid, state, cfg, m)
+    if pv is not None:                               # an event with a guide that leaves this skill out
+        return f * pv[0], "; ".join(x for x in (why, pv[1]) if x)
+    return f, why
+
+
+def _fit(sid: int, state: RunState, cfg: dict, m) -> tuple[float, str]:
     from .master import ANY_SKILL
     c = _cfg(cfg)
     rel = _goal(state, cfg).hint_relevance(m.skill_tags.get(sid, ANY_SKILL), c["irrelevant"])
