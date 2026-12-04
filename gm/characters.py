@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .state import Command, RunState
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 STATS = ("speed", "stamina", "power", "guts", "wit")
 _CACHE: dict[str, tuple[float, dict]] = {}
 

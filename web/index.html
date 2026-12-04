@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GM Advisor</title>
+<script>/* the desktop app's overlay (gm/desktop.py) opens /?overlay=1[&compact=1] */
+const q = new URLSearchParams(location.search);
+if (q.get("overlay") === "1") document.documentElement.classList.add("overlay");
+if (q.get("compact") === "1") document.documentElement.classList.add("compact");</script>
 <style>
 :root {
   --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
@@ -222,9 +226,86 @@ tr.r1 .score { color: var(--gold); }
 #waiting { text-align: center; color: var(--dim); padding: 80px 0; font-size: 18px; }
 .flash { animation: flash .6s ease-out; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--text); } to { box-shadow: 0 0 0 2px transparent; } }
+
+/* overlay on top of the game (Milestone 10, desktop app): toolbar, fold, resize grip */
+#ovbar, #ovgrip { display: none; }
+html.overlay #tabs { display: none; }
+html.overlay body { padding-top: 0; }
+html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 5; margin: 0 -8px 8px;
+  padding: 4px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
+#ovbar .ovtitle { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); flex: 1; }
+#ovbar .ovconn { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
+#ovbar.on .ovconn { background: var(--good); }
+#ovbar input[type=range] { width: 80px; accent-color: var(--blue); cursor: pointer; }
+#ovbar button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px;
+  font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
+#ovbar button:hover { border-color: var(--blue); }
+#ovbar #ovclose:hover { border-color: var(--bad); color: var(--bad); }
+html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 6;
+  background: linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 58%, transparent 58%, transparent 72%, var(--dim) 72%, var(--dim) 80%, transparent 80%); }
+html.overlay #status { display: none; }
+/* folded: the suggestion only; the window's height follows the content */
+html.overlay.compact body { padding-bottom: 6px; }
+html.overlay.compact :is(#pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders, #goddess, .turnbar) { display: none !important; }
+html.overlay.compact #ovgrip { cursor: ew-resize; }
+
+/* narrow portrait window, side by side with the game (Milestone 10, ~630 x 920) */
+@media (max-width: 760px) {
+  body { padding: 8px 8px 30px; font-size: 14px; }
+  .card { padding: 10px 12px; }
+  #top { grid-template-columns: 1fr auto auto; gap: 8px 16px; }
+  #top > :first-child { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: baseline; }
+  #top > :first-child .turnbar { grid-column: 1 / -1; }
+  #turn { font-size: 21px; }
+  .big { font-size: 18px; }
+  #goddess { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+  .god { min-width: 0; padding: 4px 8px; }
+  .god .lv { font-size: 17px; }
+  .god .nx { white-space: normal; line-height: 1.25; }
+  #pick { grid-template-columns: 1fr auto; gap: 4px 12px; padding: 10px 12px; border-left-width: 5px; }
+  #pick .tag { grid-column: 1 / -1; font-size: 12px; }
+  #pick .what { grid-column: 1; font-size: 24px; }
+  #pick .alt { grid-column: 2; white-space: normal; }
+  #pick .gains, #pick .evname, #pick .why, #pick .choices { grid-column: 1 / -1 !important; }
+  #pick .gains { max-width: none; }
+  #pick .ch { grid-template-columns: 78px 44px 1fr; gap: 8px; padding: 4px 6px; }
+  #absorb { font-size: 16px; padding: 10px 12px; }
+  #races .rc { grid-template-columns: 1fr auto auto 36px; padding: 4px 6px; }
+  #pace { gap: 6px 16px; padding: 8px 12px; }
+  .tgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 12px; }
+  #main > :last-child { order: -1; }   /* the ranked actions above the insight tree */
+  /* ranked actions: one block per action instead of eight columns */
+  #main table, #main tbody { display: block; }
+  #main thead { display: none; }
+  #main tr { display: grid; grid-template-columns: 26px 1fr auto 44px 58px; gap: 4px 8px; align-items: center;
+    padding: 7px 4px; border-bottom: 1px solid var(--line); }
+  #main tr.top { background: var(--panel2); }
+  #main td { padding: 0; border: 0; background: none !important; }
+  #main tr.r1 td:first-child, #main tr.r2 td:first-child, #main tr.r3 td:first-child { box-shadow: none; }
+  #main tr.r1 { box-shadow: inset 4px 0 var(--gold); } #main tr.r2 { box-shadow: inset 4px 0 var(--silver); }
+  #main tr.r3 { box-shadow: inset 4px 0 var(--bronze); }
+  #main td.rank { grid-row: 1 / span 4; align-self: start; width: auto; }
+  #main td.act { grid-column: 2; }
+  #main td.shard { grid-column: 3; grid-row: 1; }
+  #main td.fail { grid-column: 4; grid-row: 1; width: auto; }
+  #main td.score { grid-column: 5; grid-row: 1; width: auto; }
+  #main td.bd { grid-column: 2 / -1; width: auto; }
+  #main td.gn { grid-column: 2 / -1; }
+  #main td.gn:has(.gains:empty) { display: none; }
+  #main .gains { max-width: none; }
+  #main td.why { grid-column: 2 / -1; max-width: none; }
+  #main td.why:empty { display: none; }
+  #status { left: 8px; right: 8px; bottom: 4px; max-width: none; }
+}
 </style>
 </head>
 <body>
+<div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">GM Advisor</span>
+  <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
+  <button id="ovfold" title="Fold to the suggestion only, or unfold everything">Fold</button>
+  <button id="ovrep" title="Open the run reports in your browser">Reports</button>
+  <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit GM Advisor">×</button></div>
+<div id="ovgrip" title="Drag to resize"></div>
 <nav id="tabs"><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="app" hidden>
@@ -539,8 +620,8 @@ function renderActions(d) {
       <td class="act">${actLabel(a)}<small>${esc(a.note || a.kind)}</small></td>
       <td class="score num">${a.score.toFixed(1)}</td>
       <td class="bd"><div class="bdbar">${segs}<div class="zero" style="left:${zero}%"></div></div></td>
-      <td><div class="gains">${gains.join("")}</div></td>
-      <td>${icon}</td>
+      <td class="gn"><div class="gains">${gains.join("")}</div></td>
+      <td class="shard">${icon}</td>
       <td class="fail num ${fcls}">${fr ? Math.round(fr * 100) + "%" : "–"}</td>
       <td class="why">${esc(a.reasons.join(" · "))}</td></tr>`;
   }).join("");
@@ -731,6 +812,8 @@ function render(msg) {
 
 function setStatus(meta, connected) {
   const s = $("status");
+  $("ovbar").classList.toggle("on", connected);
+  $("ovbar").title = s.querySelector(".msg").textContent;
   s.classList.toggle("on", connected);
   s.classList.toggle("err", meta && meta.level === "error");
   s.classList.toggle("warn", meta && (meta.level === "warn" || meta.level === "skip"));
@@ -752,6 +835,45 @@ function connect() {
   ws.onerror = () => ws.close();
 }
 connect();
+
+// ---------------------------------------------------------------- overlay (desktop app, Milestone 10)
+// Python side: gm/desktop.py Api. Window geometry is in physical pixels there: sizes go with devicePixelRatio.
+if (document.documentElement.classList.contains("overlay")) {
+  const root = document.documentElement, api = () => window.pywebview && window.pywebview.api;
+  const compact = () => root.classList.contains("compact");
+  const fit = () => { if (compact() && api()) api().fit(Math.ceil(document.body.getBoundingClientRect().height * devicePixelRatio)); };
+  new ResizeObserver(fit).observe(document.body);
+  const foldLabel = () => { $("ovfold").textContent = compact() ? "Unfold" : "Fold"; };
+  foldLabel();
+  window.addEventListener("pywebviewready", async () => {
+    const st = await api().state();
+    $("ovop").value = Math.round(st.opacity * 100);
+    $("ovhide").title = st.hotkey ? `Hide (${st.hotkey} shows it again)` : "Hide";
+    if (st.hotkey_error) $("ovhide").title += ` · ${st.hotkey_error}`;
+    fit();
+  });
+  $("ovop").oninput = () => api() && api().set_opacity($("ovop").value / 100);
+  $("ovfold").onclick = async () => {
+    root.classList.toggle("compact"); foldLabel();
+    if (api()) { await api().set_compact(compact()); fit(); }
+  };
+  $("ovrep").onclick = () => api() ? api().open_external("/reports") : window.open("/reports");
+  $("ovhide").onclick = () => api() && api().hide();
+  $("ovclose").onclick = () => api() && api().quit();
+  const grip = $("ovgrip");
+  grip.onpointerdown = e => {
+    e.preventDefault(); grip.setPointerCapture(e.pointerId);
+    const x0 = e.screenX, y0 = e.screenY, w0 = innerWidth, h0 = innerHeight;
+    let pending = false;
+    grip.onpointermove = m => {
+      if (pending || !api()) return;
+      pending = true;
+      const w = Math.max(320, w0 + m.screenX - x0), h = compact() ? null : Math.max(240, h0 + m.screenY - y0);
+      api().resize(Math.round(w * devicePixelRatio), h && Math.round(h * devicePixelRatio)).finally(() => { pending = false; });
+    };
+    grip.onpointerup = () => { grip.onpointermove = null; fit(); };
+  };
+}
 </script>
 </body>
 </html>

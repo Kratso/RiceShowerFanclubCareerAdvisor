@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .state import RunState
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 GODDESSES = ("darley", "godolphin", "byerley")
 CHAIN = GODDESSES + ("students", "you")
 _CACHE: dict[str, tuple[float, dict]] = {}

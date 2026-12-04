@@ -138,7 +138,8 @@ def pvp_guide(event: str | None) -> list:
         return []
     from pathlib import Path
     import json
-    path = Path(__file__).resolve().parent.parent / "data" / "pvp_skills.json"
+    from gm.paths import ROOT
+    path = ROOT / "data" / "pvp_skills.json"
     try:
         mtime = path.stat().st_mtime
         hit = _PVP_CACHE.get(str(path))

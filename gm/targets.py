@@ -46,7 +46,7 @@ from pathlib import Path
 from . import calendar as cal
 from .state import APTITUDE_LETTERS, DISTANCES, STATS, STYLES, RunState
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 BUILD_FOR_DISTANCE = {"short": "sprint", "mile": "mile", "middle": "medium", "long": "long"}
 DEFAULT_SP_TARGET = 2000
 FALLBACK_START = 120          # per stat, when the curve file is missing

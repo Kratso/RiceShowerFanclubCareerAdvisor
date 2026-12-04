@@ -312,6 +312,65 @@ py tools\report.py captures --check          # also print the compare tools' hea
 - Reports are generated from raw captures: they stay under `runs/` (git-ignored), never
   committed.
 
+## Milestone 10 / desktop app: overlay on the game
+
+GM Advisor installs as a Windows app that draws the panel as an overlay on top of the game,
+like the UmaLadder Companion's overlay. No terminal, no Python needed.
+
+**Install:** run `build\GM-Advisor-Setup.exe`. It installs for your user only (no admin), adds
+Start menu and desktop shortcuts and an entry in Settings > Apps (uninstall there). Running a
+newer setup updates in place. The app starts right after setup.
+
+**Using it:**
+
+- It starts the panel's server inside the app (the CarrotBlender feed on UDP 17229, packets
+  saved to the captures folder) and shows it in a frameless, always-on-top, see-through window
+  pinned to the game window (`UmamusumePrettyDerby.exe`). The first time it sits at the game's
+  top-left corner.
+- Drag the toolbar to move it and the corner grip to resize it. Its place is kept relative to
+  the game, so it follows the game window. It shows while the game or the overlay is the
+  active window, and hides when the game is minimised or another program is in front.
+- Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = only the suggestion or event
+  pick, with the window sized to it), **Reports** (opens the run reports in your browser),
+  **–** hide, **×** quit.
+- **Ctrl+Shift+G** hides and shows the overlay from anywhere (`hotkey` in overlay.json, e.g.
+  `"Alt+F9"`). Starting the app again while it runs shows the running overlay.
+- Your files live in `%LOCALAPPDATA%\GM Advisor`: `config.yaml`, `data\events.sqlite`,
+  `captures\`, `runs\` (targets, reports), `overlay.json` and `gm-advisor.log`. Updates and
+  uninstalls keep them. The shipped `data\*.json` are refreshed there on every start, while
+  `config.yaml` and `events.sqlite` are copied only when missing.
+- If a gm-advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
+  terminal), the overlay shows that panel instead of starting its own. If another program
+  holds UDP 17229 but no panel answers, the app says so instead of starting.
+- Uninstall: Settings > Apps > GM Advisor (runs `"GM Advisor.exe" --uninstall`).
+
+**Build** (from a checkout, writes `build\`, which is git-ignored):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1     # app + installer
+py -m gm.desktop                                                 # the overlay from a checkout (uses the repo's files)
+```
+
+`packaging\build.ps1` runs PyInstaller twice: the app (`packaging\gm_advisor.spec`, one
+folder) and the setup (`packaging\setup.spec`, one file that carries the app as a zip;
+`packaging\setup_main.py` and `gm/install.py`). Build packages are listed in
+`packaging\requirements-app.txt`. Setup errors go to `%LOCALAPPDATA%\GM Advisor\setup-error.log`.
+Inside the app, Reports > Rebuild runs the tools through the exe itself
+(`"GM Advisor.exe" --tool report.py ...`). `gm/paths.py` splits the files into `APP`
+(program files) and `ROOT` (working files, `GM_HOME`). `packaging\make_icon.py` draws the icon.
+
+The panel also reads well in narrow windows (below 760 px wide), whether in the overlay or in
+a browser beside a portrait game window:
+
+- Live: the top bar packs turn, energy, mood and SP into two rows with the goddess cards
+  wrapping below, so the Suggested / Event card shows without scrolling. The ranked actions
+  turn into one block per action (name, shard, fail, score on the first line; breakdown bar,
+  gains and reasons under it) and move above the insight tree.
+- Reports: the career list becomes a dropdown above the report, and wide report tables
+  scroll on their own instead of the whole page (`gm/report.py`; the Reports tab adds the
+  same rule to reports written before this).
+- Above 760 px nothing changes.
+
 ## Phase 0 checklist (done)
 
 Full install steps for the Steam Global client: [docs/SETUP-WINDOWS.md](docs/SETUP-WINDOWS.md).

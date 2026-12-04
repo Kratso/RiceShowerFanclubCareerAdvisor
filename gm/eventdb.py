@@ -27,7 +27,7 @@ from pathlib import Path
 
 from .state import EventChoice, EventEffect, RunState
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 DB_PATH = ROOT / "data" / "events.sqlite"
 PRIOR_WEIGHT = 10.0       # the published (or equal) odds count as this many picks
 

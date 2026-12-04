@@ -41,7 +41,7 @@ from .master import GODDESS_COLOR, Master
 from .mechanics import Color, FragType
 from .state import Command, EventChoice, EventEffect, FragmentIcon, PendingEvent, RunState
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 TABLE_PATH = ROOT / "data" / "events.sqlite"
 
 PARAM_TARGET = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit",

@@ -9,7 +9,7 @@ import yaml
 from .mechanics import Color, Crystal, Fragment, FragType
 from .state import Command, FragmentIcon, RunState, SupportOnFacility
 
-ROOT = Path(__file__).resolve().parent.parent
+from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
 
 
 def load_config(path: str | Path | None = None) -> dict:

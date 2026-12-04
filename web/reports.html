@@ -41,6 +41,18 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
 #view { width: 100%; height: 100%; border: 0; background: #fff; }
 #empty { padding: 40px; color: var(--dim); }
 #empty code { font-family: var(--mono); color: var(--text); }
+#pickSel { display: none; }
+/* narrow portrait window (Milestone 10): the career list becomes a dropdown above the report */
+@media (max-width: 760px) {
+  header { flex-wrap: wrap; gap: 6px 10px; padding: 8px; }
+  header h1 { display: none; }
+  #pickSel { display: block; order: 10; flex: 1 1 100%; min-width: 0; background: var(--panel2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; font-size: 14px; }
+  #buildmsg { order: 11; flex: 1 1 100%; }
+  #buildmsg:empty { display: none; }
+  main { grid-template-columns: 1fr; }
+  main > nav { display: none; }
+}
 </style>
 </head>
 <body>
@@ -51,6 +63,7 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
   <span id="buildmsg"></span>
   <button id="build" title="Add new events and outcomes seen to the event database, then rewrite every career's report from the capture folder (takes a few minutes)">Rebuild reports</button>
   <a id="open" href="#" target="_blank" title="Open the report shown on the right in its own tab">open in a new tab</a>
+  <select id="pickSel" aria-label="Report to show"></select>
 </header>
 <main>
   <nav id="list"></nav>
@@ -67,6 +80,7 @@ function pick(file) {
   $("open").href = "/report/" + file;
   location.hash = file;
   document.querySelectorAll("nav .item").forEach(b => b.classList.toggle("sel", b.dataset.file === file));
+  $("pickSel").value = file;
 }
 
 function ago(t) {
@@ -83,6 +97,10 @@ function render() {
       + `<div class="s">${c.turns || ""} · ${ago(c.mtime)}</div></button>`);
   $("list").innerHTML = items.join("");
   document.querySelectorAll("nav .item").forEach(b => b.onclick = () => pick(b.dataset.file));
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  $("pickSel").innerHTML = (data.has_index ? `<option value="index.html">All careers: summary of every run</option>` : "")
+    + data.careers.map(c => `<option value="${esc(c.file)}">#${c.career} ${esc(c.title.replace(/^Career \d+:\s*/, ""))}`
+      + ` · ${esc(c.turns || "")} · ${ago(c.mtime)}</option>`).join("");
   if (!data.careers.length && !data.has_index) {
     $("view").hidden = true; $("empty").hidden = false;
     $("empty").innerHTML = data.can_build ? "No reports yet. Press <b>Rebuild reports</b>."
@@ -118,6 +136,15 @@ $("build").onclick = async () => {
   if (r.ok) setTimeout(poll, 5000); else load();
 };
 
+// Reports written before Milestone 10 lack the narrow-window rule in gm/report.py: add it to the frame.
+$("view").onload = () => {
+  const d = $("view").contentDocument;
+  if (!d || !d.head || d.getElementById("narrow")) return;
+  const st = d.createElement("style"); st.id = "narrow";
+  st.textContent = "@media (max-width:760px){body{margin:8px;font-size:13px}table{display:block;overflow-x:auto;max-width:100%}td,th{padding:2px 4px}}";
+  d.head.appendChild(st);
+};
+$("pickSel").onchange = () => pick($("pickSel").value);
 window.addEventListener("hashchange", () => { const f = decodeURIComponent(location.hash.slice(1)); if (f) pick(f); });
 load();
 </script>

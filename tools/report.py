@@ -32,7 +32,8 @@ def main(argv=None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("dir", type=Path)
-    ap.add_argument("--out", type=Path, default=ROOT / "runs" / "report")
+    from gm.paths import ROOT as HOME
+    ap.add_argument("--out", type=Path, default=HOME / "runs" / "report")
     ap.add_argument("--config", type=Path)
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--career", type=int, help="only the Nth career seen (1-based)")

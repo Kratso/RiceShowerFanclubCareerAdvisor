@@ -216,8 +216,11 @@ class ReportBuilder:
         return True
 
     def _step(self, script: str, *args: str) -> tuple[bool, str]:
-        r = subprocess.run([sys.executable, str(ROOT / "tools" / script), str(self.captures), *args],
-                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        from gm.paths import APP
+        # the desktop app (gm/desktop.py) is one exe: it runs a tool when called with --tool
+        cmd = [sys.executable, "--tool", script] if getattr(sys, "frozen", False) else [sys.executable, str(APP / "tools" / script)]
+        r = subprocess.run([*cmd, str(self.captures), *args], cwd=ROOT, capture_output=True, text=True, timeout=1800,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         lines = (r.stdout or r.stderr or "").strip().splitlines()
         return r.returncode == 0, lines[-1] if lines else f"{script}: exit {r.returncode}"
 

@@ -554,7 +554,11 @@ CSS = """body{font:14px/1.45 system-ui,sans-serif;margin:16px;background:#fff;co
 table{border-collapse:collapse;margin:8px 0}td,th{border:1px solid #ccc;padding:3px 6px;vertical-align:top}
 th{background:#f3f3f3}code{background:#f3f3f3;padding:0 3px}a{color:#0b62c4}
 @media (prefers-color-scheme:dark){body{background:#16181c;color:#ddd}td,th{border-color:#444}
-th,code{background:#24272d}a{color:#7ab7ff}}"""
+th,code{background:#24272d}a{color:#7ab7ff}}
+"""
+# Narrow portrait window (Milestone 10): wide tables scroll on their own, the page does not.
+# web/reports.html adds the same rule to reports written before it.
+CSS += "@media (max-width:760px){body{margin:8px;font-size:13px}table{display:block;overflow-x:auto;max-width:100%}td,th{padding:2px 4px}}"
 
 
 def _inline(t: str) -> str:
