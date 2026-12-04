@@ -85,7 +85,10 @@ you use (uma_it_plugin.dll, for example) stays in the list too.
    [qwcan/CarrotBlender releases](https://github.com/qwcan/CarrotBlender/releases)) in the game folder.
 3. Add `"CarrotBlender.dll"` to `load_libraries` in `hachimi\config.json`, as above. Entries
    are relative to the game folder, not to `hachimi\`. A DLL kept in `hachimi\` needs
-   `"hachimi\\CarrotBlender.dll"`.
+   `"hachimi\\CarrotBlender.dll"`. With horseACT and uma_it_plugin also installed, it looks
+   like this:
+
+   ![load_libraries with horseACT, uma_it_plugin and CarrotBlender](images/hachimi-load-libraries.png)
 4. Leave `CarrotBlender\config.properties` at its defaults (127.0.0.1, port 17229).
 
 ## 4. Check it works
