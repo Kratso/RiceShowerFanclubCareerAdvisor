@@ -369,3 +369,6 @@ skills:
     tiers: {0: 2.0, 1: 1.6, 2: 1.3, 3: 1.1, 4: 1.0}
     green: 1.0                 # a green skill the guide lists without a tier
     unlisted: 0.6
+
+updates:                         # the update notice (gm/update.py): asks GitHub for a newer release
+  check: true                    # false = never contact GitHub

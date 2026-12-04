@@ -185,6 +185,13 @@ class Api:
         import webbrowser
         webbrowser.open(self._base.rstrip("/") + "/" + path.lstrip("/"))
 
+    def open_url(self, url: str) -> None:
+        """The update notice's release page: only links into the app's GitHub repo."""
+        import webbrowser
+        from gm.update import REPO
+        if url.startswith(f"https://github.com/{REPO}/"):
+            webbrowser.open(url)
+
 
 def show_window(url: str | None, home: Path, html: str | None = None) -> bool:
     """The overlay window (WebView2) on top of the game; False when it cannot open.
@@ -236,6 +243,11 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--tool"] and len(argv) >= 2:
         return run_tool(argv[1], argv[2:])
+    if argv[:1] == ["--setup-game"]:                   # Start menu: GM Advisor - set up CarrotBlender
+        from gm.gamesetup import interactive
+        from gm.install import message
+        interactive(message, quiet_if_ready=False)
+        return
     if argv[:1] == ["--uninstall"]:                    # Settings > Apps > GM Advisor > Uninstall
         from gm.install import uninstall
         uninstall()

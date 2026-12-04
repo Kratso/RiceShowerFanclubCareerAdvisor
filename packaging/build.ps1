@@ -17,6 +17,17 @@ function Invoke-PyInstaller($spec, $distpath) {
     if ($LASTEXITCODE) { throw "PyInstaller $spec failed ($LASTEXITCODE)" }
 }
 
+# CarrotBlender, shipped for the setup's game step (gm/gamesetup.py pins version and SHA-256)
+$third = Join-Path $build "thirdparty"
+New-Item -ItemType Directory -Force $third | Out-Null
+$cb = (& $py -c "import sys; sys.path.insert(0, r'$root'); from gm import gamesetup as g; print(g.CB_URL); print(g.CB_SHA256)") -split "`r?`n"
+$dll = Join-Path $third "CarrotBlender.dll"
+if (-not (Test-Path $dll) -or (Get-FileHash $dll -Algorithm SHA256).Hash -ne $cb[1].Trim()) {
+    Invoke-WebRequest -UseBasicParsing $cb[0].Trim() -OutFile $dll
+}
+if ((Get-FileHash $dll -Algorithm SHA256).Hash -ne $cb[1].Trim()) { Remove-Item $dll; throw "CarrotBlender.dll does not match its pinned SHA-256" }
+Copy-Item (Join-Path $PSScriptRoot "thirdparty\CarrotBlender-LICENSE.txt") $third -Force
+
 if (-not $SkipApp) {
     & $py -m pip install -q -r (Join-Path $root "requirements.txt") -r (Join-Path $PSScriptRoot "requirements-app.txt")
     Invoke-PyInstaller "gm_advisor.spec" (Join-Path $build "dist")

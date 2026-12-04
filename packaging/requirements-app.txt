@@ -1,3 +1,4 @@
 pyinstaller>=6.0
 pywebview>=5.0      # the overlay window (WebView2, built into Windows 11)
 pywin32>=306       # shortcuts for setup / uninstall (gm/install.py)
+certifi            # CA bundle for the update check (gm/update.py)

@@ -299,6 +299,17 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   #status { left: 8px; right: 8px; bottom: 4px; max-width: none; }
 }
 
+/* update notice (gm/update.py): a newer release on GitHub */
+#update { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; padding: 8px 12px;
+  border-color: #2a3a5a; background: #141c2b; font-size: 13px; }
+#update b { color: var(--blue); }
+#update .umsg { flex: 1 1 200px; }
+#update .ubtns { display: flex; gap: 6px; }
+#update button, #update a.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
+  padding: 4px 10px; font: inherit; cursor: pointer; text-decoration: none; }
+#update button.primary { border-color: var(--blue); }
+#update button:disabled { opacity: .5; cursor: default; }
+#update .uerr { color: var(--bad); flex-basis: 100%; }
 /* end of career (gm/finish.py): replaces the live view until the next career starts */
 #finish { display: grid; gap: 10px; }
 #finish .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
@@ -336,6 +347,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit GM Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <nav id="tabs"><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<div id="update" class="card" hidden></div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
 <div id="app" hidden>
@@ -898,6 +910,41 @@ function onFinish(msg) {
   document.title = `${finishData.grade} ${finishData.name} · GM Advisor`;
   loadFinish();
 }
+
+// ---------------------------------------------------------------- update notice (gm/update.py)
+let updateInfo = null;
+function renderUpdate(u) {
+  updateInfo = u;
+  const box = $("update"), a = u && u.available;
+  if (!a || localStorage.getItem("gm-update-later") === a.version) { box.hidden = true; return; }
+  let btn = "";
+  if (u.can_install) {
+    const why = u.installing ? "Downloading the update…" : (u.between_careers ? "Download, check and install it; the app restarts"
+                                                                                  : "Available when this career ends");
+    btn = `<button id="ugo" class="primary" title="${why}" ${u.installing || !u.between_careers ? "disabled" : ""}>`
+        + `${u.installing ? "Updating…" : (u.between_careers ? "Update now" : "Update after this career")}</button>`;
+  }
+  box.innerHTML = `<span class="umsg">GM Advisor <b>${esc(a.version)}</b> is available (you have ${esc(u.current)}).</span>
+    <span class="ubtns">${btn}<a class="btn" id="unotes" href="${esc(a.url)}" target="_blank">What's new</a>
+    <button id="ulater" title="Hide this notice until the next version">Later</button></span>`
+    + (u.install_error ? `<span class="uerr">Update failed: ${esc(u.install_error)}. Get the setup from “What's new”.</span>` : "");
+  box.hidden = false;
+  $("ulater").onclick = () => { localStorage.setItem("gm-update-later", a.version); box.hidden = true; };
+  const notes = $("unotes");
+  if (window.pywebview && window.pywebview.api) notes.onclick = e => { e.preventDefault(); window.pywebview.api.open_url(a.url); };
+  const go = $("ugo");
+  if (go) go.onclick = async () => {
+    go.disabled = true; go.textContent = "Updating…";
+    const r = await (await fetch("/api/update/install", {method: "POST"})).json();
+    renderUpdate(r);
+    if (r.error) { $("update").insertAdjacentHTML("beforeend", `<span class="uerr">${esc(r.error)}</span>`); }
+  };
+}
+async function loadUpdate() {
+  try { renderUpdate(await (await fetch("/api/update", {cache: "no-store"})).json()); } catch (e) { /* server restarting */ }
+}
+loadUpdate();
+setInterval(loadUpdate, 60000);
 
 let lastAdvice = null;
 function render(msg) {

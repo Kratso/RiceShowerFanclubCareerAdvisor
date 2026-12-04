@@ -7,6 +7,7 @@ datas = [(str(p), "web") for p in (ROOT / "web").glob("*.html")]
 datas += [(str(p), "data") for p in (ROOT / "data").iterdir() if p.is_file()]
 datas += [(str(p), "tools") for p in (ROOT / "tools").glob("*.py")]
 datas += [(str(ROOT / "config.yaml"), ".")]
+datas += [(str(p), "thirdparty") for p in (ROOT / "build" / "thirdparty").iterdir()]   # CarrotBlender (build.ps1)
 hidden = collect_submodules("gm") + collect_submodules("capture") + collect_submodules("web")
 hidden += collect_submodules("uvicorn")
 hidden += ["win32com.client", "win32com.shell.shell", "win32com.shell.shellcon"]   # --uninstall (gm/install.py)

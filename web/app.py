@@ -217,6 +217,88 @@ class Hub:
                 + [self.status])
 
 
+class Updater:
+    """The update notice (gm/update.py): checks GitHub in the background on start and every
+    `EVERY` seconds, unless config.yaml says `updates: {check: false}`. Installing is offered
+    only between careers (no run going, or the end-of-career screen), never mid-career."""
+
+    EVERY = 6 * 3600
+
+    def __init__(self, hub: Hub, check=None, can_install=None):
+        from gm import update
+        self.hub = hub
+        self._check = check or update.check
+        self._can_install = can_install or update.can_install
+        self.available: dict | None = None
+        self.checked_at = 0.0
+        self.error: str | None = None
+        self.installing = False
+        self.install_error: str | None = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+
+    def enabled(self) -> bool:
+        cfg = self.hub.cfg or {}
+        return (cfg.get("updates") or {}).get("check", True) is not False
+
+    def check_now(self) -> None:
+        if not self.enabled():
+            return
+        try:
+            self.available, self.error = self._check(), None
+        except Exception as e:      # noqa: BLE001 – offline, rate-limited, GitHub down: stay quiet
+            self.error = f"{type(e).__name__}: {e}"
+        self.checked_at = time.time()
+
+    def start(self, delay: float = 5) -> None:
+        def loop():
+            if self._stop.wait(delay):
+                return
+            while True:
+                self.check_now()
+                if self._stop.wait(self.EVERY):
+                    return
+        threading.Thread(target=loop, name="update-check", daemon=True).start()
+
+    def stop(self) -> None:
+        self._stop.set()
+
+    def between_careers(self) -> bool:
+        h = self.hub
+        return h.finish is not None or h.last_state is None or h.last_state.turn >= 78
+
+    def snapshot(self) -> dict:
+        from gm.version import VERSION
+        return {"current": VERSION, "available": self.available, "checked_at": self.checked_at,
+                "enabled": self.enabled(), "can_install": self._can_install(),
+                "between_careers": self.between_careers(), "installing": self.installing,
+                "install_error": self.install_error}
+
+    def install(self) -> str | None:
+        """Start the download and setup in the background; returns why it can't, or None."""
+        if not self.available:
+            return "no update available"
+        if not self._can_install():
+            return "only the installed app updates itself: download the setup from the release page"
+        if not self.between_careers():
+            return "a career is in progress: update when it ends"
+        with self._lock:
+            if self.installing:
+                return "already updating"
+            self.installing, self.install_error = True, None
+        threading.Thread(target=self._install, args=(self.available,), name="update", daemon=True).start()
+        return None
+
+    def _install(self, info: dict) -> None:
+        from gm import update
+        try:
+            setup = update.download(info)
+            update.run_setup(setup)          # stops this app, installs, starts the new version
+        except Exception as e:      # noqa: BLE001
+            self.install_error = f"{type(e).__name__}: {e}"
+            self.installing = False
+
+
 class ReportBuilder:
     """Rebuild, in a background process, one at a time: first the event database
     (tools/build_event_db.py: new previews and outcomes seen), then the run reports
@@ -344,9 +426,11 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         await hub.process(resume or [])                                   # the last saved state, if any
         await hub.process(await asyncio.to_thread(source.poll))   # snapshot ready before the first client
         task = asyncio.create_task(hub.pump())
+        app.state.updater.start()                                          # update notice (gm/update.py)
         try:
             yield
         finally:
+            app.state.updater.stop()
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -357,6 +441,17 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app.state.reports = REPORTS
     app.state.builder = ReportBuilder(captures, REPORTS)
     hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
+    app.state.updater = Updater(hub)
+
+    @app.get("/api/update")
+    async def update_status():
+        return JSONResponse(app.state.updater.snapshot())
+
+    @app.post("/api/update/install")
+    async def update_install():
+        why = app.state.updater.install()
+        return JSONResponse({"started": why is None, "error": why, **app.state.updater.snapshot()},
+                            status_code=200 if why is None else 409)
 
     @app.get("/")
     async def index():

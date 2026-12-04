@@ -4,14 +4,15 @@ import sys
 import traceback
 from pathlib import Path
 
-from gm.install import DATA, NAME, install, message
+from gm import gamesetup
+from gm.install import DATA, NAME, install, launch, message
 
 
 def main() -> None:
     here = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
     version = (here / "version.txt").read_text(encoding="utf-8").strip() if (here / "version.txt").exists() else "dev"
     try:
-        install(here / "app.zip", version)
+        exe = install(here / "app.zip", version, start=False)
     except Exception as e:      # noqa: BLE001
         log = DATA / "setup-error.log"
         try:
@@ -21,7 +22,12 @@ def main() -> None:
             pass
         message(f"{NAME} could not be installed:\n\n{type(e).__name__}: {e}\n\n(details: {log})", 0x10)
         sys.exit(1)
-    message(f"{NAME} {version} is installed and starting.\n\nIt opens on top of the game. Ctrl+Shift+G hides "
+    try:                                     # CarrotBlender in the game's Hachimi folder, if the user agrees
+        cb = gamesetup.interactive(message, here / "thirdparty")
+    except Exception as e:      # noqa: BLE001 – the app is installed either way
+        cb = f"CarrotBlender: not set up ({type(e).__name__}: {e})."
+    launch(exe)
+    message(f"{NAME} {version} is installed and starting.\n\n{cb}\n\nIt opens on top of the game. Ctrl+Shift+G hides "
             "and shows it. Start it again from the Start menu or the desktop shortcut.")
 
 

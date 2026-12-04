@@ -321,7 +321,18 @@ like the UmaLadder Companion's overlay. No terminal, no Python needed.
 [releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/releases) (or build it,
 below) and run it. It installs for your user only (no admin), adds
 Start menu and desktop shortcuts and an entry in Settings > Apps (uninstall there). Running a
-newer setup updates in place. The app starts right after setup.
+newer setup updates in place. The app starts right after setup. Step by step for testers,
+with what the game folder should look like (CarrotBlender alone, or with horseACT):
+[docs/INSTALL.md](docs/INSTALL.md).
+
+**CarrotBlender step** (`gm/gamesetup.py`): after installing, the setup finds the game through
+Steam (app 3224770, every library) and, when Hachimi Edge is there, offers to set up
+CarrotBlender: it copies the bundled `CarrotBlender.dll` (pinned version and SHA-256, fetched
+and checked by `build.ps1`) unless one is already there, and adds it to `load_libraries` in
+`hachimi\config.json`, keeping every other plugin, after a backup
+(`config.json.gm-advisor.bak`). It never installs Hachimi itself, and asks first. The game must
+be closed. The Start menu's **GM Advisor - set up CarrotBlender** (`"GM Advisor.exe"
+--setup-game`) runs the same step later.
 
 **Using it:**
 
@@ -408,6 +419,17 @@ the [releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/rel
 release at the time (`CarrotBlender.dll`, unchanged from
 [qwcan/CarrotBlender](https://github.com/qwcan/CarrotBlender/releases), MIT, with its license
 as `CarrotBlender-LICENSE.txt`), so testers find both in one place.
+
+**Update notice.** On start and every 6 hours the app asks GitHub for the latest release
+(`gm/update.py`, one unauthenticated request). When it is newer, a banner names the version
+with **What's new** (the release page) and **Later** (hides it until the next version). In
+the installed app, **Update now** downloads `GM-Advisor-Setup.exe`, checks it against the
+SHA-256 GitHub publishes for the upload, and runs it: the setup closes the app, installs the
+update and starts it again, keeping your files. It is offered only between careers (no run
+going, or on the end-of-career screen). Mid-career the button waits for the career to end.
+From a checkout there is no button, only the link. `updates: {check: false}` in config.yaml
+turns the check off (existing installs keep their config.yaml, so the key may be missing
+there: missing = on).
 
 ## Phase 0 checklist (done)
 

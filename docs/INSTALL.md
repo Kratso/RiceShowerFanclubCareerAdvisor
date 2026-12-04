@@ -1,0 +1,110 @@
+# Installing GM Advisor (Steam Global)
+
+GM Advisor reads the game through **CarrotBlender**, a plugin for **Hachimi Edge** that sends
+the game's server responses to `127.0.0.1:17229`, where GM Advisor listens. It never clicks
+or changes anything in the game.
+
+> **Risk.** Hachimi Edge and its plugins load into the game. Mods like this are against the
+> game's terms of service and carry a small risk to your account. GM Advisor itself only reads.
+
+## 1. Hachimi Edge (once)
+
+Install Hachimi Edge with its Windows installer and point it at the game folder:
+<https://hachimi.noccu.art/docs/hachimi/installing-windows>. **Don't install translations**:
+on Global they can corrupt textures. If you already use Hachimi (for horseACT, for example),
+skip this.
+
+## 2. GM Advisor and CarrotBlender
+
+1. Close the game.
+2. Download `GM-Advisor-Setup.exe` from the release page and run it. It installs for your
+   user only, with no admin rights needed.
+3. The setup finds the game through Steam and offers to set up CarrotBlender. Say **Yes**. It:
+   - copies `CarrotBlender.dll` (v0.3.0, from [qwcan/CarrotBlender](https://github.com/qwcan/CarrotBlender),
+     MIT) next to `UmamusumePrettyDerby.exe`, unless you already have one there;
+   - adds `"CarrotBlender.dll"` to `load_libraries` in `hachimi\config.json`, keeping every
+     plugin already listed (horseACT, ...), after saving a backup as
+     `hachimi\config.json.gm-advisor.bak`.
+4. Start the game, then GM Advisor. The overlay picks up the next career screen.
+
+If you said No, or installed Hachimi later, run **GM Advisor - set up CarrotBlender** from the
+Start menu at any time. If the game isn't found through Steam, set it up by hand (below).
+
+## 3. What it should look like
+
+Your game folder (Steam: right-click the game → Manage → Browse local files):
+
+### Hachimi Edge + CarrotBlender
+
+```text
+UmamusumePrettyDerby\
+├─ UmamusumePrettyDerby.exe
+├─ CarrotBlender.dll              ← the plugin
+├─ CarrotBlender\
+│  └─ config.properties           ← made by CarrotBlender on its first run; leave it as is
+└─ hachimi\
+   └─ config.json                 ← Hachimi's settings
+```
+
+In `hachimi\config.json`, among Hachimi's other settings:
+
+```json
+"load_libraries": [
+  "CarrotBlender.dll"
+]
+```
+
+### Hachimi Edge + CarrotBlender + horseACT
+
+```text
+UmamusumePrettyDerby\
+├─ UmamusumePrettyDerby.exe
+├─ CarrotBlender.dll
+├─ horseACT.dll
+├─ CarrotBlender\
+│  └─ config.properties
+└─ hachimi\
+   ├─ config.json
+   └─ horseACTConfig.json         ← horseACT's own settings (keep your key private)
+```
+
+```json
+"load_libraries": [
+  "horseACT.dll",
+  "CarrotBlender.dll"
+]
+```
+
+The plugins don't interfere with each other. The order doesn't matter, and any other plugin
+you use (uma_it_plugin.dll, for example) stays in the list too.
+
+### By hand
+
+1. Close the game.
+2. Put `CarrotBlender.dll` (attached to the release, or from
+   [qwcan/CarrotBlender releases](https://github.com/qwcan/CarrotBlender/releases)) in the game folder.
+3. Add `"CarrotBlender.dll"` to `load_libraries` in `hachimi\config.json`, as above. Entries
+   are relative to the game folder, not to `hachimi\`. A DLL kept in `hachimi\` needs
+   `"hachimi\\CarrotBlender.dll"`.
+4. Leave `CarrotBlender\config.properties` at its defaults (127.0.0.1, port 17229).
+
+## 4. Check it works
+
+- During a career, the panel shows the current turn and changes with each screen.
+- Is CarrotBlender loaded? While the game runs, this prints a path ending in `CarrotBlender.dll`:
+
+  ```powershell
+  (Get-Process UmamusumePrettyDerby).Modules | Where-Object ModuleName -match carrot | Select-Object FileName
+  ```
+
+- **"GM Advisor can't listen for the game"**: another program holds UDP 17229, usually
+  UmaLauncher. Close it, or set UmaLauncher's CarrotBlender port to another one (e.g. 17230).
+- Nothing arrives: check the `load_libraries` entry, and restart the game after any change.
+
+## Updating and removing
+
+- New versions show a notice in the panel. **Update now** installs them between careers.
+- Uninstall GM Advisor from Settings > Apps. Your captures and reports stay in
+  `%LOCALAPPDATA%\GM Advisor`.
+- To remove CarrotBlender: close the game, take `"CarrotBlender.dll"` out of `load_libraries`
+  (or restore `config.json.gm-advisor.bak`), and delete the DLL.

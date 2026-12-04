@@ -26,6 +26,7 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
 DEST = LOCAL / "Programs" / NAME
 DATA = LOCAL / NAME
+SETUP_LNK = f"{NAME} - set up CarrotBlender.lnk"
 
 
 def message(text: str, flags: int = 0x40) -> int:
@@ -68,6 +69,10 @@ def install(app_zip: Path, version: str, dest: Path = DEST, shortcuts: bool = Tr
             lnk.TargetPath, lnk.WorkingDirectory, lnk.IconLocation = str(exe), str(dest), f"{exe},0"
             lnk.Description = "Advice overlay for Umamusume Grand Masters"
             lnk.Save()
+        lnk = sh.CreateShortcut(str(folders()[0] / SETUP_LNK))           # Start menu only (gm/gamesetup.py)
+        lnk.TargetPath, lnk.Arguments, lnk.WorkingDirectory = str(exe), "--setup-game", str(dest)
+        lnk.IconLocation, lnk.Description = f"{exe},0", "Set up CarrotBlender in the game's Hachimi folder"
+        lnk.Save()
     if register:
         import winreg
         size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) // 1024
@@ -79,9 +84,13 @@ def install(app_zip: Path, version: str, dest: Path = DEST, shortcuts: bool = Tr
             for name, value in {"EstimatedSize": size, "NoModify": 1, "NoRepair": 1}.items():
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
     if start:
-        subprocess.Popen([str(exe)], cwd=str(dest), close_fds=True,
-                         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
+        launch(exe)
     return exe
+
+
+def launch(exe: Path) -> None:
+    subprocess.Popen([str(exe)], cwd=str(exe.parent), close_fds=True,
+                     creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
 def uninstall(dest: Path = DEST, ask: bool = True, shortcuts: bool = True, register: bool = True) -> bool:
@@ -94,6 +103,7 @@ def uninstall(dest: Path = DEST, ask: bool = True, shortcuts: bool = True, regis
     if shortcuts:
         for folder in folders():
             (folder / f"{NAME}.lnk").unlink(missing_ok=True)
+            (folder / SETUP_LNK).unlink(missing_ok=True)
     if register:
         import winreg
         try:
