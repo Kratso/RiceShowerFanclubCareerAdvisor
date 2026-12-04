@@ -268,6 +268,10 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
     state.race_bonus = master.race_bonus(chara.get("support_card_array"))
+    state.deck_cards = {cid: bonds.get(pos, 0) for pos, cid in cards.items() if cid}
+    if master.cards:
+        state.deck_charas = {master.cards[cid].chara_id: b for cid, b in state.deck_cards.items()
+                             if cid in master.cards and master.cards[cid].chara_id}
     deck = {s.get("position"): (int(s.get("exp") or 0), int(s.get("limit_break_count") or 0))
             for s in chara.get("support_card_array") or ()}
     state.learned_skills = frozenset(k.get("skill_id") for k in chara.get("skill_array") or () if isinstance(k, dict))

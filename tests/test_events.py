@@ -216,3 +216,32 @@ class PurePassion(unittest.TestCase):
         early = pure_passion_value(s, CFG)
         s.turn = 77
         self.assertLess(pure_passion_value(s, CFG), early)
+
+
+class DeckBond(unittest.TestCase):
+    """Bond only counts for the deck's cards (and scenario characters such as the goddesses)."""
+
+    def test_bond_outside_the_deck_is_worthless(self):
+        from gm.events import _ev_cfg, bond_useless, effect_value
+        from gm.state import EventEffect
+        s = parse("t23_x2_training")
+        s.deck_cards = {30134: 40, 30010: 90}
+        s.deck_charas = {1086: 40, 1022: 90}
+        self.assertFalse(bond_useless(s, 30134))     # deck card
+        self.assertFalse(bond_useless(s, 1086))      # its character
+        self.assertTrue(bond_useless(s, 30028))      # another card
+        self.assertTrue(bond_useless(s, 1068))       # another character
+        self.assertFalse(bond_useless(s, 9040))      # goddess
+        ec = _ev_cfg(CFG)
+        self.assertGreater(effect_value(EventEffect("bond", "1086", 5), s, CFG, {}, ec)[1], 0)
+        self.assertEqual(effect_value(EventEffect("bond", "1068", 5), s, CFG, {}, ec)[1], 0.0)
+        self.assertEqual(effect_value(EventEffect("bond", "1022", 5), s, CFG, {}, ec)[1], 0.0)   # already 80+
+
+    def test_unknown_deck_keeps_the_value(self):
+        from gm.events import bond_useless
+        s = parse("t23_x2_training")
+        s.deck_cards, s.deck_charas = {}, None
+        self.assertFalse(bond_useless(s, 1068))
+        s.deck_cards = {30134: 40}                  # cards known, characters not (no master.mdb)
+        self.assertFalse(bond_useless(s, 1068))
+        self.assertTrue(bond_useless(s, 30028))

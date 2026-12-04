@@ -13,12 +13,17 @@ re-scores the latest state and pushes the new advice to every page.
 
 `GET /report/<file>` (Milestone 9) serves the run reports `tools/report.py` writes to
 runs/report/ (`/report/` = the index, `/report/last.html` = the most recent career).
+`/reports` is a page of its own for browsing them: `GET /api/reports` lists the careers,
+`POST /api/reports/build` rewrites them in the background from the capture folder.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
 import re
+import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -33,6 +38,8 @@ from gm.state import DISTANCES, STATS, STYLES, RunState
 from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
+REPORTS_PAGE = Path(__file__).resolve().parent / "reports.html"
+CAREER_FILE = re.compile(r"career-(\d+)-(\d+)\.md")
 REPORTS = ROOT / "runs" / "report"
 REPORT_FILE = re.compile(r"[\w.-]+\.(html|md)")
 
@@ -186,15 +193,84 @@ class Hub:
         return ([self.latest] if self.latest else []) + [self.status]
 
 
+class ReportBuilder:
+    """Rebuild, in a background process, one at a time: first the event database
+    (tools/build_event_db.py: new previews and outcomes seen), then the run reports
+    (tools/report.py), so the reports use the fresh odds. The panel reloads the database after."""
+
+    def __init__(self, captures: str | Path | None, out: Path):
+        self.captures = Path(captures) if captures else None
+        self.out = out
+        self.lock = threading.Lock()
+        self.running = False
+        self.last: dict | None = None          # {"ok", "at", "seconds", "message"}
+
+    def start(self) -> bool:
+        if self.captures is None:
+            return False
+        with self.lock:
+            if self.running:
+                return True
+            self.running = True
+        threading.Thread(target=self._run, daemon=True).start()
+        return True
+
+    def _step(self, script: str, *args: str) -> tuple[bool, str]:
+        r = subprocess.run([sys.executable, str(ROOT / "tools" / script), str(self.captures), *args],
+                           cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        lines = (r.stdout or r.stderr or "").strip().splitlines()
+        return r.returncode == 0, lines[-1] if lines else f"{script}: exit {r.returncode}"
+
+    def _run(self) -> None:
+        t0 = time.time()
+        try:
+            ok, msg = self._step("build_event_db.py")
+            if ok:
+                import gm.events as _events
+                _events._table = None               # the next event screen reads the new database
+                ok, msg = self._step("report.py", "--out", str(self.out))
+                msg = f"{msg}; event database rebuilt" if ok else msg
+            else:
+                msg = f"event database: {msg}"
+            self.last = {"ok": ok, "message": msg}
+        except Exception as e:      # noqa: BLE001
+            self.last = {"ok": False, "message": f"{type(e).__name__}: {e}"}
+        self.last.update(at=time.time(), seconds=round(time.time() - t0))
+        self.running = False
+
+
+def list_reports(folder: Path) -> list[dict]:
+    """Careers with a report, newest first: file, number, run id, title line, turns line."""
+    out = []
+    for p in folder.glob("career-*.md") if folder.is_dir() else ():
+        m = CAREER_FILE.fullmatch(p.name)
+        if not m:
+            continue
+        try:
+            head = p.read_text(encoding="utf-8").splitlines()[:3]
+        except OSError:
+            continue
+        title = head[0].lstrip("# ").strip() if head else p.stem
+        turns = next((x.split(";")[0].split(".")[0] for x in head[1:] if x.startswith("Turns")), "")
+        html = p.with_suffix(".html")
+        out.append({"file": html.name if html.is_file() else p.name, "career": int(m.group(1)), "run": m.group(2),
+                    "title": title, "turns": turns, "mtime": p.stat().st_mtime})
+    return sorted(out, key=lambda r: -r["career"])
+
+
 def create_app(source: StateSource, config_path: str | Path | None = None,
-               store_path: str | Path | None = None) -> FastAPI:
-    """`store_path`: target overrides JSON (default: config `targets.store`, runs/targets.json)."""
+               store_path: str | Path | None = None, resume: list[SourceEvent] | None = None,
+               captures: str | Path | None = None) -> FastAPI:
+    """`store_path`: target overrides JSON (default: config `targets.store`, runs/targets.json).
+    `resume`: events shown before the source sends anything (the last saved state).
+    `captures`: the folder the reports are rebuilt from (None = no rebuild button)."""
     hub = Hub(source, config_path, store_path)
     hub._load_cfg()   # fail fast on a broken config at startup
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         await asyncio.to_thread(source.start)
+        await hub.process(resume or [])                                   # the last saved state, if any
         await hub.process(await asyncio.to_thread(source.poll))   # snapshot ready before the first client
         task = asyncio.create_task(hub.pump())
         try:
@@ -208,6 +284,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app = FastAPI(title="gm-advisor", lifespan=lifespan)
     app.state.hub = hub
     app.state.reports = REPORTS
+    app.state.builder = ReportBuilder(captures, REPORTS)
 
     @app.get("/")
     async def index():
@@ -235,6 +312,23 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
             return HTMLResponse("<p>No run report yet. Write one with <code>py tools/report.py captures</code> "
                                 "(it goes to runs/report/).</p>", status_code=404)
         return FileResponse(p, headers={"Cache-Control": "no-store"})
+
+    @app.get("/reports")
+    async def reports_page():
+        return FileResponse(REPORTS_PAGE, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/reports")
+    async def reports_list():
+        b = app.state.builder
+        return JSONResponse({"careers": list_reports(app.state.reports),
+                             "has_index": (app.state.reports / "index.html").is_file(),
+                             "can_build": b.captures is not None, "building": b.running, "last_build": b.last})
+
+    @app.post("/api/reports/build")
+    async def reports_build():
+        ok = app.state.builder.start()
+        return JSONResponse({"started": ok, "building": app.state.builder.running},
+                            status_code=200 if ok else 409)
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

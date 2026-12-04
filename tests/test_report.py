@@ -203,13 +203,67 @@ class PanelLink(unittest.TestCase):
             app = create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"))
             app.state.reports = tmp
             with TestClient(app) as client:
-                self.assertIn('href="/report/last.html"', client.get("/").text)
+                self.assertIn('href="/reports"', client.get("/").text)
                 self.assertIn("Career 7", client.get("/report/last.html").text)
                 self.assertIn("index", client.get("/report/").text)
                 self.assertEqual(client.get("/report/nope.html").status_code, 404)
                 self.assertEqual(client.get("/report/..%2Fconfig.yaml").status_code, 404)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_reports_page_lists_careers(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from web.app import create_app
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            for n, run, turns in ((1, 3944, "15–78"), (2, 3945, "1–40")):
+                (tmp / f"career-0{n}-{run}.md").write_text(
+                    f"# Career {n}: Taiki Shuttle (run {run})\n\nTurns {turns} captured; 9 decision screens.\n",
+                    encoding="utf-8")
+                (tmp / f"career-0{n}-{run}.html").write_text("<h1>x</h1>", encoding="utf-8")
+            (tmp / "index.html").write_text("<h1>index</h1>", encoding="utf-8")
+            app = create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"))
+            app.state.reports = tmp
+            with TestClient(app) as client:
+                self.assertIn("Run reports", client.get("/reports").text)
+                d = client.get("/api/reports").json()
+                self.assertEqual([c["career"] for c in d["careers"]], [2, 1])         # newest first
+                self.assertEqual(d["careers"][0]["file"], "career-02-3945.html")
+                self.assertEqual(d["careers"][0]["turns"], "Turns 1–40 captured")
+                self.assertTrue(d["has_index"])
+                self.assertFalse(d["can_build"])                                       # no capture folder given
+                self.assertEqual(client.post("/api/reports/build").status_code, 409)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_rebuild_refreshes_the_event_database_first(self):
+        from unittest import mock
+
+        import gm.events as events
+        from web.app import ReportBuilder
+        calls = []
+
+        def fake(cmd, **kw):
+            calls.append(Path(cmd[1]).name)
+            out = "wrote data/events.sqlite" if calls[-1] == "build_event_db.py" else "32 careers"
+            return mock.Mock(returncode=0, stdout=out, stderr="")
+        events._table = object()
+        b = ReportBuilder("captures", Path("runs/report"))
+        with mock.patch("web.app.subprocess.run", fake):
+            b._run()
+        self.assertEqual(calls, ["build_event_db.py", "report.py"])
+        self.assertIsNone(events._table)                       # reloaded on the next event screen
+        self.assertTrue(b.last["ok"])
+        self.assertEqual(b.last["message"], "32 careers; event database rebuilt")
+
+        def broken(cmd, **kw):
+            return mock.Mock(returncode=1, stdout="", stderr="Traceback\nboom")
+        with mock.patch("web.app.subprocess.run", broken):
+            b._run()
+        self.assertFalse(b.last["ok"])
+        self.assertEqual(b.last["message"], "event database: boom")
 
 
 if __name__ == "__main__":

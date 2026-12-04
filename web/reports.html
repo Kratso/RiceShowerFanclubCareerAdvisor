@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GM Advisor · Run reports</title>
+<style>
+:root {
+  --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
+  --text: #e6e9ef; --dim: #8b94a7; --faint: #5b6476;
+  --blue: #4d8dff; --good: #3ecf8e; --warn: #f5a524; --bad: #ff5c5c;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+body { display: grid; grid-template-rows: auto 1fr; }
+header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+header h1 { font-size: 18px; font-weight: 650; margin: 0; }
+header a { color: var(--blue); text-decoration: none; font-size: 13px; }
+#tabs { display: flex; gap: 4px; }
+#tabs a { color: var(--dim); font-weight: 600; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+#tabs a:hover { color: var(--text); border-color: var(--blue); }
+#tabs a.sel { color: var(--text); background: var(--panel2); border-color: var(--blue); }
+header .spacer { flex: 1; }
+#buildmsg { color: var(--dim); font-size: 13px; }
+#buildmsg.bad { color: var(--bad); }
+button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); }
+button:disabled { color: var(--faint); cursor: default; }
+main { display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
+nav { border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
+nav .item { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent;
+  border-radius: 8px; padding: 7px 10px; margin-bottom: 2px; color: var(--text); cursor: pointer; }
+nav .item:hover { background: var(--panel); }
+nav .item.sel { background: var(--panel2); border-color: var(--line); }
+nav .item .t { font-size: 14px; font-weight: 600; }
+nav .item .s { font-size: 12px; color: var(--dim); font-family: var(--mono); }
+nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 10px 10px 4px; }
+#view { width: 100%; height: 100%; border: 0; background: #fff; }
+#empty { padding: 40px; color: var(--dim); }
+#empty code { font-family: var(--mono); color: var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <nav id="tabs"><a href="/" title="The live advisor panel">Live</a><a href="/reports" class="sel">Reports</a></nav>
+  <h1>Run reports</h1>
+  <span class="spacer"></span>
+  <span id="buildmsg"></span>
+  <button id="build" title="Add new events and outcomes seen to the event database, then rewrite every career's report from the capture folder (takes a few minutes)">Rebuild reports</button>
+  <a id="open" href="#" target="_blank" title="Open the report shown on the right in its own tab">open in a new tab</a>
+</header>
+<main>
+  <nav id="list"></nav>
+  <div id="right"><iframe id="view" title="Run report"></iframe><div id="empty" hidden></div></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let data = null, building = false;
+
+function pick(file) {
+  if (!file) return;
+  $("view").hidden = false; $("empty").hidden = true;
+  if ($("view").getAttribute("src") !== "/report/" + file) $("view").src = "/report/" + file;
+  $("open").href = "/report/" + file;
+  location.hash = file;
+  document.querySelectorAll("nav .item").forEach(b => b.classList.toggle("sel", b.dataset.file === file));
+}
+
+function ago(t) {
+  const s = Math.round(Date.now() / 1000 - t);
+  return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
+}
+
+function render() {
+  const items = [];
+  if (data.has_index) items.push(`<button class="item" data-file="index.html"><div class="t">All careers</div><div class="s">summary of every run</div></button>`);
+  if (data.careers.length) items.push(`<div class="sep">Careers, newest first</div>`);
+  for (const c of data.careers)
+    items.push(`<button class="item" data-file="${c.file}"><div class="t">#${c.career} ${c.title.replace(/^Career \d+:\s*/, "")}</div>`
+      + `<div class="s">${c.turns || ""} · ${ago(c.mtime)}</div></button>`);
+  $("list").innerHTML = items.join("");
+  document.querySelectorAll("nav .item").forEach(b => b.onclick = () => pick(b.dataset.file));
+  if (!data.careers.length && !data.has_index) {
+    $("view").hidden = true; $("empty").hidden = false;
+    $("empty").innerHTML = data.can_build ? "No reports yet. Press <b>Rebuild reports</b>."
+      : "No reports yet. Write them with <code>py tools/report.py captures</code>.";
+  }
+  const want = decodeURIComponent(location.hash.slice(1));
+  const files = new Set([...(data.has_index ? ["index.html"] : []), ...data.careers.map(c => c.file)]);
+  pick(files.has(want) ? want : (data.careers[0] || {}).file || (data.has_index ? "index.html" : null));
+  building = data.building;
+  $("build").disabled = !data.can_build || building;
+  const lb = data.last_build;
+  $("buildmsg").className = lb && !lb.ok && !building ? "bad" : "";
+  $("buildmsg").textContent = building ? "rebuilding reports… (a few minutes)"
+    : lb ? `last rebuild ${ago(lb.at)} (${lb.seconds}s): ${lb.message}` : (data.can_build ? "" : "rebuild needs the panel started with --save");
+}
+
+async function load() {
+  data = await (await fetch("/api/reports", {cache: "no-store"})).json();
+  render();
+  if (building) setTimeout(poll, 5000);
+}
+
+async function poll() {
+  const d = await (await fetch("/api/reports", {cache: "no-store"})).json();
+  if (d.building) { building = true; setTimeout(poll, 5000); return; }
+  data = d; const cur = $("view").getAttribute("src"); $("view").removeAttribute("src"); render();
+  if (cur && !$("view").getAttribute("src")) $("view").src = cur;
+}
+
+$("build").onclick = async () => {
+  $("build").disabled = true; $("buildmsg").className = ""; $("buildmsg").textContent = "rebuilding reports… (a few minutes)";
+  const r = await fetch("/api/reports/build", {method: "POST"});
+  if (r.ok) setTimeout(poll, 5000); else load();
+};
+
+window.addEventListener("hashchange", () => { const f = decodeURIComponent(location.hash.slice(1)); if (f) pick(f); });
+load();
+</script>
+</body>
+</html>

@@ -213,12 +213,19 @@ tr.r1 .score { color: var(--gold); }
 #status.on .conn { background: var(--good); }
 #status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status.err .msg { color: var(--bad); } #status.warn .msg { color: var(--warn); }
+/* page tabs (also on /reports) */
+#tabs { display: flex; gap: 4px; margin: -4px 0 10px; }
+#tabs a { color: var(--dim); text-decoration: none; font-size: 13px; font-weight: 600; padding: 4px 12px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
+#tabs a:hover { color: var(--text); border-color: var(--blue); }
+#tabs a.sel { color: var(--text); background: var(--panel2); border-color: var(--blue); }
 #waiting { text-align: center; color: var(--dim); padding: 80px 0; font-size: 18px; }
 .flash { animation: flash .6s ease-out; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--text); } to { box-shadow: 0 0 0 2px transparent; } }
 </style>
 </head>
 <body>
+<nav id="tabs"><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="app" hidden>
   <div id="top" class="card">
@@ -280,7 +287,7 @@ tr.r1 .score { color: var(--gold); }
   </div>
   <div id="skills" class="card" hidden></div>
 </div>
-<div id="status"><a class="report" href="/report/last.html" target="_blank" title="Report of the most recent recorded career (written by tools/report.py)">last run</a><span class="conn"></span><span class="msg">connecting…</span></div>
+<div id="status"><span class="conn"></span><span class="msg">connecting…</span></div>
 
 <script>
 "use strict";
@@ -410,7 +417,7 @@ function renderEvent(d) {
   const nxt = e.choices.find((c, i) => i > 0 && c.score != null);
   const alt = e.known && nxt ? `next: choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
   const chips = e.known ? best.effects.map(x => `<span class="chip ${/[-−]\d/.test(x) || /^bad /.test(x) ? "neg" : ""}">${esc(x)}</span>`) : [];
-  const src = { preview: "server preview", table: "outcome table (data/events.json)", "": "no data" };
+  const src = { preview: "server preview", table: "outcome table (data/events.sqlite)", "": "no data" };
   const rows = e.choices.slice().sort((x, y) => x.number - y.number).map(c => `<div class="ch${c.rank === 1 && e.known ? " best" : ""}">
       <span class="n">${c.number} · ${esc(c.position)}</span><span class="sc">${c.score == null ? "?" : c.score.toFixed(1)}</span>
       <span>${esc(c.effects.join(", ") || "unknown")}${c.reasons.length ? ` <span class="r">— ${esc(c.reasons.join(" · "))}</span>` : ""}</span></div>`);

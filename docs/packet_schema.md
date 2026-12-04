@@ -235,8 +235,8 @@ Checked on all 47 against the stat change after the pick:
 
 **master.mdb has no per-event outcomes.** `single_mode_event_choice_reward (id, disp_type,
 effect_value_type_0..2)` and `single_mode_event_cr_priority` only describe how each `display_id`
-is drawn and sorted. Outcomes come from the preview, or from `data/events.json` (previews harvested
-from captures by `tools/build_event_table.py`, plus hand entries).
+is drawn and sorted. Outcomes come from the preview, or from `data/events.sqlite` (previews harvested
+from captures by `tools/build_event_db.py`, plus hand entries).
 
 The Progenitors card's **"A Change of Pace with the Goddesses"** (story 830137003, event 21074, later
 21084) is the Ancestors colour pick: choice 1 Darley Arabian (Red shard, +4 SP), 2 Godolphin Barb

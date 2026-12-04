@@ -26,8 +26,8 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/serialize.py` + `web/` – live browser panel (`py -m gm.serve`) | Milestone 1, tested |
 | `gm/targets.py` – per-run target stats: caps, aptitude suggestion, overrides, projection, pace, smooth taper | **Milestone 4**: targets strip + editor in the panel (`POST /api/targets`); checked against the recorded runs ([report](docs/targets_report.md)) |
 | `tools/build_pace_curve.py` – stat-by-turn reference curve from captures → `data/pace_curve.json` | Milestone 4 |
-| `gm/events.py` – event screens: which option to pick and why (server preview, else `data/events.json`) | **Milestone 5**: ranked options in the Suggested card; advisor = player on 56% of 93 recorded event screens, 87% within 5 points ([report](docs/events_report.md)) |
-| `tools/compare_events.py` / `tools/build_event_table.py` – event picks vs the player; outcome table from captured previews | Milestone 5 |
+| `gm/events.py` – event screens: which option to pick and why (server preview, else `data/events.sqlite`) | **Milestone 5**: ranked options in the Suggested card; advisor = player on 56% of 93 recorded event screens, 87% within 5 points ([report](docs/events_report.md)) |
+| `tools/compare_events.py` / `tools/build_event_db.py` – event picks vs the player; known events, odds and outcomes seen (SQLite) | Milestone 5 |
 | `gm/racelist.py` – race list ranking, race replay decoding, the continue rule | **Milestone 6**: "If you race" card and a race-result card; advisor = player on 26/29 recorded race entries (28/29 in its top 3) and 17/17 continue decisions |
 | `tools/compare_races.py` – race entries and continues vs the player | Milestone 6 |
 | `gm/skills.py` – skill shop: prices, end-of-run list, buy-now, evolutions | **Milestone 7**: Skills card; 75% of the player's final buys in the advisor's list, the evolution pick matched on 7/7 careers |
@@ -176,14 +176,25 @@ the run's style and distance (`ramonu`).
 On an event screen with options, the top card turns into **Event**: the option to pick (and its
 position, "top" / "bottom"), every option's outcomes and score, and where the numbers come from.
 The best source is the server's own preview, which the client fetches when it shows the options.
-Otherwise the outcomes come from `data/events.json`, which holds previews harvested from earlier
-captures plus hand entries for the Progenitors events. Values reuse the scorer: stat targets, SP
-and energy prices, and the shard's fragment value (so the Ancestors colour pick follows the plan).
-Mood, bond, hints and conditions are priced under `events:` in `config.yaml`.
+Otherwise the outcomes come from the known events in `data/events.sqlite`: previews harvested
+from earlier captures (135 stories) plus hand rows for the Progenitors events. Values reuse the
+scorer: stat targets, SP and energy prices, and the shard's fragment value (so the Ancestors
+colour pick follows the plan). Mood, bond, hints and conditions are priced under `events:` in
+`config.yaml`.
+
+A random option ("Randomly either") weighs its outcomes by their odds when the same database
+has any, and the panel shows "odds ~90% / ~10% (GameTora + 3 seen)":
+
+- **published odds**: GameTora's "~NN%", which it gives only for the acupuncturist (all
+  characters) and Oguri Cap's Bottomless Pit. They are matched to the preview's outcomes by
+  their effects, not their order.
+- **outcomes seen**: every random pick in the captures, with the outcome that happened (told
+  apart by the stat, energy, mood, SP and condition change after the pick). They move the odds
+  from the published ones, or from equal odds when none are published, which count as 10 picks.
 
 ```powershell
 py tools\compare_events.py captures             # advisor vs player on every event screen
-py tools\build_event_table.py captures          # add new previews to data/events.json
+py tools\build_event_db.py captures             # add new previews and outcomes seen to data/events.sqlite
 ```
 
 Coverage, decoding and the comparison: [docs/events_report.md](docs/events_report.md).

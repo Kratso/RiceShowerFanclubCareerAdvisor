@@ -7,11 +7,14 @@ Where the outcomes come from (docs/packet_schema.md, "Events"):
    `choice_number`, 1 = top option) a `gain_param_array` of `{display_id, effect_value_0..2}`.
    A choice listed twice has two possible outcomes (random success / failure). These are
    exact for this run, and `EventTracker` attaches them to the state on screen.
-2. **`data/events.json`**: previews harvested from earlier captures
-   (`tools/build_event_table.py`) plus hand entries (`"hand": true`) for the Progenitors /
+2. **`data/events.sqlite`** (gm.eventdb): previews harvested from earlier captures
+   (`tools/build_event_db.py`) plus hand rows (`hand = 1`) for the Progenitors /
    goddess events. Used when the client didn't ask for a preview (about 2 in 3 picks in the
    recorded runs).
 3. Nothing: the choices are listed with "no outcome data".
+
+A random choice's outcomes count equally unless the same database has odds for them: GameTora's
+"~NN%" where published, moved by every outcome seen in the captures (gm.eventdb.EventDB.weights).
 
 master.mdb has no per-event outcomes (only `single_mode_event_choice_reward`, the display
 types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
@@ -30,7 +33,6 @@ types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
 from __future__ import annotations
 
 import copy
-import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -40,7 +42,7 @@ from .mechanics import Color, FragType
 from .state import Command, EventChoice, EventEffect, FragmentIcon, PendingEvent, RunState
 
 ROOT = Path(__file__).resolve().parent.parent
-TABLE_PATH = ROOT / "data" / "events.json"
+TABLE_PATH = ROOT / "data" / "events.sqlite"
 
 PARAM_TARGET = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit",
                 10: "energy", 11: "max_energy", 20: "mood", 30: "sp"}
@@ -133,14 +135,14 @@ def clean(text: str) -> str:
 # ---------------------------------------------------------------- outcome table
 
 class EventTable:
-    """data/events.json: {"events": {story_id: {"name", "choices": choice_reward_array, "hand", "seen"}}}."""
+    """Known events and outcome odds (data/events.sqlite, gm.eventdb): `events` is
+    {story_id: {"name", "event_id", "n_choices", "seen", "choices": choice_reward_array, "hand"}}."""
 
     def __init__(self, path: str | Path | None = TABLE_PATH):
+        from .eventdb import EventDB
         self.path = Path(path) if path else None
-        self.events: dict[int, dict] = {}
-        if self.path and self.path.is_file():
-            d = json.loads(self.path.read_text(encoding="utf-8"))
-            self.events = {int(k): v for k, v in (d.get("events") or {}).items()}
+        self.db = EventDB(self.path)
+        self.events: dict[int, dict] = self.db.events
 
     def lookup(self, story_id: int) -> dict | None:
         return self.events.get(story_id)
@@ -252,7 +254,23 @@ def effect_label(e: EventEffect, master: Master | None) -> str:
     return f"other ({e.target})"
 
 
+NPC_BOND = 9000      # bond targets from here up are scenario characters (goddesses, Etsuko, ...), not deck cards
+
+
+def bond_useless(state: RunState, tid: int) -> bool:
+    """Bond with a support card (or its character) that isn't in the deck: it does nothing.
+    Random events of other characters' cards hand it out. False when the deck is unknown."""
+    if tid >= NPC_BOND and tid < 10000 or not state.deck_cards:
+        return False
+    if tid >= 10000:
+        return tid not in state.deck_cards
+    return state.deck_charas is not None and tid not in state.deck_charas
+
+
 def _bond_full(state: RunState, card_or_chara: int) -> bool:
+    for k in (state.deck_cards, state.deck_charas or {}):
+        if k.get(card_or_chara, 0) >= 80:
+            return True
     for c in state.commands:
         for s in c.supports:
             if s.card_id == card_or_chara and s.bond >= 80:
@@ -279,7 +297,7 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
         return "mood", ev.mood_change_value(e.amount, state, cfg)
     if e.kind == "bond":
         tid = int(e.target)
-        if _bond_full(state, tid):
+        if _bond_full(state, tid) or bond_useless(state, tid):
             return "bond", 0.0
         w = ev._sec(cfg, "weights")
         decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
@@ -312,18 +330,23 @@ def shard_value(color: Color, state: RunState, cfg: dict, ctx: dict) -> float:
     return sum(vals) / len(vals)
 
 
-def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master: Master | None) -> ChoiceAdvice:
+def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master: Master | None,
+                 odds: tuple[list[float], str] | None = None) -> ChoiceAdvice:
+    """`odds`: (the odds of each outcome, where they come from) from gm.eventdb; None = equally likely."""
+    weights, odds_src = odds if odds else (None, "")
     ec = _ev_cfg(cfg)
     if not ch.outcomes:
         return ChoiceAdvice(ch.number, None, [], ["no outcome data for this event"], {}, "")
+    n = len(ch.outcomes)
+    w = weights if weights and len(weights) == n else [1.0 / n] * n
     totals: list[float] = []
     bd: dict[str, float] = {}
-    for outcome in ch.outcomes:
+    for outcome, wi in zip(ch.outcomes, w):
         t = 0.0
         for e in outcome:
             k, v = effect_value(e, state, cfg, ctx, ec)
             t += v
-            bd[k] = bd.get(k, 0.0) + v / len(ch.outcomes)
+            bd[k] = bd.get(k, 0.0) + v * wi
         totals.append(t)
     # Effects common to every outcome first, then "or: ..." per outcome that adds something.
     per = [[effect_label(e, master) for e in o] for o in ch.outcomes]
@@ -343,11 +366,16 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
             reasons.append("energy would overflow")
         if e.kind == "mood" and e.amount > 0 and state.mood >= 5:
             reasons.append("mood already great")
-        if e.kind == "bond" and _bond_full(state, int(e.target)):
+        if e.kind == "bond" and bond_useless(state, int(e.target)):
+            reasons.append("bond with a card not in the deck: worth nothing")
+        elif e.kind == "bond" and _bond_full(state, int(e.target)):
             reasons.append("bond already 80+")
-    if len(ch.outcomes) > 1:
-        reasons.append(f"{len(ch.outcomes)} possible outcomes (averaged)")
-    score = sum(totals) / len(totals)
+    if n > 1 and w is weights:
+        reasons.append(f"{n} possible outcomes, odds " + " / ".join(f"~{x * 100:.0f}%" for x in w)
+                       + (f" ({odds_src})" if odds_src else ""))
+    elif n > 1:
+        reasons.append(f"{n} possible outcomes (averaged)")
+    score = sum(t * wi for t, wi in zip(totals, w))
     top = sorted(((k, v) for k, v in bd.items() if abs(v) >= 0.5), key=lambda kv: -abs(kv[1]))[:3]
     if top:
         reasons.insert(0, ", ".join(f"{k} {v:+.0f}" for k, v in top))
@@ -363,7 +391,8 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
         fill_choices(ev)
     if not ev.name and master is not None:
         ev.name = clean(master.story_names.get(ev.story_id, ""))
-    ranked = [score_choice(c, state, cfg, ctx, master) for c in ev.choices]
+    db = default_table().db
+    ranked = [score_choice(c, state, cfg, ctx, master, db.weights(ev.story_id, c)) for c in ev.choices]
     from .characters import choice_bonus
     for r in ranked:
         bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg)

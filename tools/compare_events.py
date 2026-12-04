@@ -2,7 +2,7 @@
 
     py tools\\compare_events.py captures                 # table + summary
     py tools\\compare_events.py captures --brief         # summary only
-    py tools\\compare_events.py captures --no-table      # previews only (data/events.json not used)
+    py tools\\compare_events.py captures --no-table      # previews only (data/events.sqlite not used)
     py tools\\compare_events.py captures --out docs\\x.md # also write Markdown
 
 Walks requests and responses in timestamp order, like tools/compare.py. The decision state
@@ -11,7 +11,7 @@ answered (`{event_id, choice_number}` request); a preview response in between
 (`choice_reward_array`) gives the exact outcomes, as it does in the live panel
 (gm.events.EventTracker). Only events with 2+ choices are counted.
 
-Caveat: data/events.json was harvested from these same captures, so "table" rows use
+Caveat: data/events.sqlite was harvested from these same captures, so "table" rows use
 outcomes seen elsewhere in the recording (another career, or the same event on another
 turn). It never contains the player's picks.
 """

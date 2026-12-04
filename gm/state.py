@@ -66,7 +66,7 @@ class EventEffect:
 class EventChoice:
     number: int                # choice_number the game sends (1 = top option)
     outcomes: list[list[EventEffect]] = field(default_factory=list)   # possible outcomes; [] = unknown
-    source: str = ""           # preview (server, this event) | table (data/events.json) | "" (no data)
+    source: str = ""           # preview (server, this event) | table (data/events.sqlite) | "" (no data)
 
 
 @dataclass
@@ -108,6 +108,8 @@ class RunState:
     races_on_offer: frozenset = frozenset()               # optional races on offer this turn (race_condition_array)
     conditions: frozenset = frozenset()                   # condition ids on the trainee (chara_effect_id_array)
     run_goals: list = field(default_factory=list)         # fan / race-result objectives (master.run_goals)
+    deck_cards: dict = field(default_factory=dict)     # support card id -> bond, the deck (incl. the borrowed card)
+    deck_charas: Optional[dict] = None                 # chara id -> bond for the deck's cards; None = unknown (no master.mdb)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})
     wisdom_ready: bool = False

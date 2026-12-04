@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+import time
 
 
 def build_source(a: argparse.Namespace):
@@ -27,6 +28,35 @@ def build_source(a: argparse.Namespace):
     if a.source == "carrotblender":
         return CarrotBlenderUdp(port=a.relay_port, save=a.save, forward_udp=a.forward_udp)
     return Relay(port=a.relay_port, forward=a.forward, save=a.save)
+
+
+def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> list:
+    """The newest state among the last `last` saved responses in `folder`, replayed through the
+    packet parser (so event / race context is rebuilt), when a run is still going (before turn 78,
+    saved in the last `max_age_h` hours): the panel shows it right after a restart instead of
+    waiting for the next packet."""
+    if not folder:
+        return []
+    from pathlib import Path
+    import msgpack
+    from capture.source import SourceEvent, parse_packet
+    def ns(p):
+        try:
+            return int(p.stem[:-1])
+        except ValueError:
+            return 0
+    files = sorted(Path(folder).glob("*R.msgpack"), key=ns)[-last:]
+    found = None
+    for f in files:
+        try:
+            ev = parse_packet(msgpack.unpackb(f.read_bytes(), raw=False, strict_map_key=False), f.name)
+        except Exception:       # noqa: BLE001  (a damaged file: skip it)
+            continue
+        if ev.kind == "state":
+            found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime)
+    if found is None or found.state.turn >= 78 or time.time() - found.at > max_age_h * 3600:
+        return []                       # no run going: the panel waits; past runs are on the Reports page
+    return [found]
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -50,7 +80,7 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"{e}. Run: pip install -r requirements.txt")
 
     source = build_source(a)
-    app = create_app(source, a.config, a.targets)
+    app = create_app(source, a.config, a.targets, resume=resume_events(a.save), captures=a.save)
     print(f"gm-advisor panel: http://{a.host}:{a.port}   source: {source.describe()}")
     uvicorn.run(app, host=a.host, port=a.port, log_level="warning")
 
