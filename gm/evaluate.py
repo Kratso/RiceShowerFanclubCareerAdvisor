@@ -129,6 +129,7 @@ DEFAULTS: dict[str, dict] = {
                "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
     "pacing": {"junior_red": False, "buffer": 1, "junior_holds": False,
                "junior_check": {"turn": 24, "bursts": 3, "shards": 4}},
+    "pure_passion": {"chance": {80: 0.46, 60: 0.12}, "value": 14, "turns": 4},
     "ramonu": {"max_skills": 5, "heads": 4, "rainbow_heads": 3, "min_hint": 4, "course_part_min_hint": 3},
     "hints": {"irrelevant_mult": 0.1, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
     "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
@@ -811,11 +812,35 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
                                               + _sec(cfg, "fragments")["colour_premium"] * 0.15)
             c, _ = ancestors_pick(state, slot, target)
             reasons.append(f"Progenitors {p_extra:.0%} extra shard: pick {c.value}")
+    if anc and cmd.kind == "train" and PURE_PASSION not in state.conditions:
+        p, v = pure_passion_chance(anc.bond, cfg), pure_passion_value(state, cfg)
+        if p * v:
+            bd["pure_passion"] = ok * p * v
+            reasons.append(f"{p:.0%} chance of Pure Passion (goddess friendship training for ~4 turns)")
 
     return Recommendation(cmd, round(sum(bd.values()), 1), {k: round(v, 1) for k, v in bd.items()}, reasons)
 
 
 # ---------------------------------------------------------------- absorb composites
+
+PURE_PASSION = 102     # condition: Pure Passion: Progenitors and Guides (the card gives friendship training)
+
+
+def pure_passion_chance(bond: int, cfg: dict) -> float:
+    """Chance a training with the Progenitors card starts Pure Passion while it is off. In the
+    captures: 44/95 at bond 80+, 2/16 at 60-79, 0/66 below 60."""
+    pc = _sec(cfg, "pure_passion")
+    return next((float(p) for b, p in sorted(((int(k), v) for k, v in pc["chance"].items()), reverse=True)
+                 if bond >= b), 0.0)
+
+
+def pure_passion_value(state: RunState, cfg: dict) -> float:
+    """Value of starting Pure Passion now: about 4 turns of the card's friendship bonus (+8 to
+    +14 stats when trained with it, captures), less when fewer turns are left."""
+    pc = _sec(cfg, "pure_passion")
+    left = max(cal.LAST_TURN - state.turn, 0)
+    return float(pc["value"]) * min(1.0, left / max(pc["turns"], 1))
+
 
 def next_anchor(turn: int, cfg: dict, after: bool = False) -> int | None:
     anchors = ((cal.JUNIOR_RED_ANCHOR,) if _c(cfg, "pacing", "junior_red") else ()) + cal.RED_ANCHORS

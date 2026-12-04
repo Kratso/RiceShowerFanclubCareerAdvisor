@@ -68,8 +68,10 @@ def reward_value(r: dict, state: RunState, cfg: dict) -> float:
     from . import characters as ch
     from . import evaluate as ev
     from .events import BAD_CONDITIONS
-    rest = {k: v for k, v in r.items() if k not in ("energy", "mood", "max_energy", "heal")}
+    rest = {k: v for k, v in r.items() if k not in ("energy", "mood", "max_energy", "heal", "status")}
     v = ch.reward_value(rest, state, cfg, race_bonus=False) * share(cfg)
+    if r.get("status") is not None:     # a condition starts on the turn of the date: counted in full
+        v += ch.reward_value({"status": r["status"]}, state, cfg, race_bonus=False)
     if r.get("max_energy"):
         v += r["max_energy"] * (cfg.get("events") or {}).get("max_energy_value", 1.5) * ev.energy_price(state, cfg)
     if r.get("heal"):

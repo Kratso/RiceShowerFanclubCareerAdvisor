@@ -112,6 +112,15 @@ mood:
   fallback_turn_value: 30   # per-turn training value when the screen has no trainings
   nominal: {outing: 1, "outing:goddess": 1, summer_outing: 1}
 
+# Pure Passion: Progenitors and Guides (condition 102): the goddess card gives friendship training
+# for ~4 turns (3-5 in the captures), +8 to +14 stats when trained with it. It starts on the
+# outing unlock, on date 5, and by chance when training with the card while it is off (captures:
+# 44/95 at bond 80+, 2/16 at 60-79, 0/66 below). value = one start, fewer turns left = less.
+pure_passion:
+  chance: {80: 0.46, 60: 0.12}   # by the card's bond
+  value: 14                     # ~26 stat points over a spell at the usual taper; best fit to the player (sweep 0-28)
+  turns: 4
+
 # Milestone 5: event choices (gm/events.py). Stats, SP, energy and shards use the scorer's own
 # values (stat_value with the targets taper, sp_weight, energy_price, fragment value); these
 # price what training never gives.
@@ -123,7 +132,7 @@ events:
   status_bad: -40        # a bad one (Night Owl, Slacker, Skin Outbreak, Slow Metabolism, Migraine, Practice Poor, ...)
   # 4 Slow Metabolism (training gives 0 Speed until healed); 10/11 Practice Perfect ○/◎ (only -2%
   # failure on its own); 102 Pure Passion: Progenitors
-  status: {4: -90, 10: 5, 11: 8, 102: 60}
+  status: {4: -90, 10: 5, 11: 8, 102: 14}   # 102 = pure_passion.value
   cures: {10: [6], 11: [6]}           # Practice Perfect removes Practice Poor: then also worth -status_bad (+40)
   # The infirmary healing a bad condition (others: -status_bad). Practice Poor is low: each
   # training's fail % in the packet already includes it, and the player lives with it for 10 turns.

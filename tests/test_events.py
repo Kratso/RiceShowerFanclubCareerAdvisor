@@ -201,3 +201,18 @@ class PracticePerfect(unittest.TestCase):
         s.conditions = frozenset({10})                       # already has it
         self.assertEqual(status_value(10, s, ec), 0.0)
         self.assertLess(status_value(6, s, ec), 0)           # a bad one stays bad
+
+
+class PurePassion(unittest.TestCase):
+    """Training with the Progenitors card can start Pure Passion (bond 80+: about half the time)."""
+
+    def test_chance_by_bond_and_value_by_turns_left(self):
+        from gm.evaluate import pure_passion_chance, pure_passion_value
+        from gm.io import load_state
+        self.assertEqual(pure_passion_chance(40, CFG), 0.0)
+        self.assertGreater(pure_passion_chance(85, CFG), pure_passion_chance(65, CFG))
+        s = load_state(Path(__file__).resolve().parent.parent / "examples" / "turn_classic_june.json")
+        s.turn = 30
+        early = pure_passion_value(s, CFG)
+        s.turn = 77
+        self.assertLess(pure_passion_value(s, CFG), early)

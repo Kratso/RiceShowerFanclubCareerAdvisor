@@ -53,8 +53,8 @@ DEFAULTS = {
     "bond_point": 0.9,          # one bond point, x the training bond decay; x ancestors_bond_mult for Progenitors
     "hint_value": 15,           # one hint level (weights.hint)
     "status_good": 20, "status_bad": -40,
-    # Practice Perfect ○/◎ alone is only -2% training failure; Pure Passion: Progenitors (friendship with the card)
-    "status": {4: -90, 10: 5, 11: 8, 102: 60},   # 4 Slow Metabolism: training gives 0 Speed until healed
+    # Practice Perfect ○/◎ alone is only -2% training failure; Pure Passion: Progenitors = pure_passion.value
+    "status": {4: -90, 10: 5, 11: 8, 102: 14},   # 4 Slow Metabolism: training gives 0 Speed until healed
     "cures": {10: [6], 11: [6]},   # Practice Perfect removes Practice Poor: worth -status_bad when she has it
     "unknown_gap": 0.0,
 }
