@@ -32,7 +32,8 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/compare_races.py` – race entries and continues vs the player | Milestone 6 |
 | `gm/skills.py` – skill shop: prices, end-of-run list, buy-now, evolutions | **Milestone 7**: Skills card; 75% of the player's final buys in the advisor's list, the evolution pick matched on 7/7 careers |
 | `tools/compare_skills.py` – skill buys and evolutions vs the player | Milestone 7 |
-| Lookahead simulator (M8), run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/lookahead.py` – a few turns of energy lookahead over the calendar (forced races, summer camp, end of run, a held Red's anchor energy) | **Milestone 8**: `lookahead:` in `config.yaml`, on/off switch; top-1 unchanged at 845/1059, end-of-run and held-Red energy fixed, the Red-push rest not ([report](docs/lookahead_report.md)) |
+| Run log/report (M9), overlay (M10) | later milestones: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
 
@@ -234,6 +235,34 @@ shop opens without a packet, so everything comes from the turn's data:
 ```powershell
 py tools\compare_skills.py captures            # final buys, mid-run buys and evolutions vs the player
 ```
+
+## Milestone 8 / lookahead
+
+Each option on the main turn gets a `lookahead` term: what the energy it leaves is worth over
+the next `depth` turns (3 by default). A small rollout tries a main training, Wit or a rest on
+each of those turns. It uses the fail rate each would have at that energy (fitted on the
+captures) and a typical training's value from this turn's board. The rollout sees:
+
+- the calendar: objective races and the GM race (no choice, no rest), summer camp (trainings
+  worth more), and no use for energy after turn 77;
+- a Red held for its anchor bringing its +50 on that turn.
+
+In the default `correction` mode the tuned linear energy price stays. The term is the
+rollout's value on the real calendar minus the same rollout on an empty one, so ordinary
+turns score exactly as before. `mode: full` drops the linear price instead; it agreed less
+with the player.
+
+```powershell
+py tools\compare.py captures --until <ns>                         # lookahead on (config.yaml)
+py tools\compare.py captures --until <ns> --config off.yaml       # with lookahead.enabled: false
+```
+
+On 1,059 recorded choices top-1 is 845 either way: 14 top picks change, almost all near-ties.
+Fixed: turn 77 (a Wit's +6 energy is worthless on the last training turn). New and arguably
+right: don't rest while holding a Red whose +50 lands next turn. Not fixed: resting before a
+Red push (`push_flex` can price it, but costs picks elsewhere, so it is off). Holds for Blue /
+Yellow boards and infirmary timing are not modelled. It adds about 0.5 ms per state. Details
+and sweeps: [docs/lookahead_report.md](docs/lookahead_report.md).
 
 ## Phase 0 checklist (done)
 

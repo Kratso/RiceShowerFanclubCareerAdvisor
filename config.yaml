@@ -268,8 +268,39 @@ goddess_plan:
 
 colour_preference: [blue, yellow, red]   # outside Red anchor trees (VF: Yellow is the weakest burst)
 
+# Milestone 8 lookahead (gm/lookahead.py, docs/lookahead_report.md): a 3-action rollout of the
+# next `depth` turns (main training / Wit / rest) that sees the calendar: forced objective races
+# and the GM race, summer camp, no use for energy after turn 77, and a held Red's +50 on its
+# anchor. mode correction: the tuned linear energy price stays and each option gets
+# [V_calendar(e1) - V_calendar(e0)] - [V_flat(e1) - V_flat(e0)] (0 on an ordinary stretch);
+# mode full: the rollout replaces the linear energy terms (cost 21 top-1 picks). false = off.
+lookahead:
+  enabled: true
+  mode: correction
+  depth: 3                     # turns rolled out (2-4 within 3 top-1 picks of each other)
+  discount: 0.9                # per turn
+  train_energy: -19            # captures: main trainings -19 (-21.5 in summer camp), Wit +6
+  summer_train_energy: -21
+  wit_energy: 6
+  rest_energy: 50
+  summer_rest_energy: 40       # the summer outing
+  wit_share: 0.8               # a future Wit training, x a good main training's value over a rest
+  rest_share: 0.0              # rests carry fragment icons too; fragments are left out of both
+  summer_mult: 1.15            # captures: summer boards 1.26x the turns around them in Classic, 1.08x in Senior
+  # A rest in a Red push (push_turns turns before 48 / 72, and 73-77) costs push_flex more (Wit
+  # wit_push_share of it). 30 makes "rest at 43 energy on turn 42" the top pick but costs 5 picks
+  # elsewhere; off until the push is modelled with the tree (docs/lookahead_report.md).
+  push_flex: 0
+  wit_push_share: 0.5
+  push_turns: 5
+  fail_slope: 0.022            # fail = slope x (zero - energy), fitted on 1,140 boards
+  fail_zero: 50
+  wit_fail_zero: 33
+  terminal_price: 0.35         # energy left past the horizon, per point (= weights.energy)
+  jitter: 0                    # > 0: average over energy +-jitter (5 / 10: within 2 picks)
+
 pacing:
-  junior_red: false   # VF: Junior December Red is optional; don't sacrifice pace for it
+  junior_red: false  # VF: Junior December Red is optional; don't sacrifice pace for it
   buffer: 1           # spare turns kept before a Red anchor tree must start
   junior_holds: false # VF: "Year one is whatever": never hold a Blue / Yellow Wisdom in Junior
   # VF's restart benchmark at the end of Junior: 3 bursts + 4 shards (3.5); Classic needs 4 bursts.

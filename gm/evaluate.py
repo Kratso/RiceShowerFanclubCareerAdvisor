@@ -1,8 +1,9 @@
 """Scorer: ranks every available action and explains why.
 
 Score units are "weighted stat points". Every coefficient lives in config.yaml.
-A transparent linear model so each term can be seen and tuned; Phase 4 replaces
-the fragment/absorb parts with a simulator lookahead.
+A transparent linear model so each term can be seen and tuned. Milestone 8 (gm/lookahead.py,
+`lookahead:` in config.yaml) adds a `lookahead` term per option: a few-turn rollout of energy
+over the calendar (forced races, summer camp, the end of the run, a held Red's anchor energy).
 
 v2 (after the VF / NexusPace transcripts): pacing-aware fragment value, Red
 anchor trees, Blue SP-per-head and Yellow new-rainbow absorb rules, Ancestors
@@ -52,6 +53,7 @@ from collections import ChainMap
 from dataclasses import dataclass, field
 
 from . import calendar as cal
+from . import lookahead
 from . import pacing
 from .mechanics import (
     ARABIAN_ENERGY_DISCOUNT_PCT, BARB_HINT_RATE_PCT, MAX_LEVEL, STAT_CAPS, TRAINING_BONUS_PCT,
@@ -83,6 +85,8 @@ class Recommendation:
     reasons: list[str] = field(default_factory=list)
     absorb: Color | None = None   # composite: absorb this Wisdom before the action
     hold: bool = False            # composite: Wisdom ready but kept for later
+    energy: int = 0               # the action's energy change (preview or nominal), for the lookahead
+    wait: int = 0                 # hold composites: turns until the held Wisdom is absorbed
 
     @property
     def label(self) -> str:
@@ -818,7 +822,8 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
             bd["pure_passion"] = ok * p * v
             reasons.append(f"{p:.0%} chance of Pure Passion (goddess friendship training for ~4 turns)")
 
-    return Recommendation(cmd, round(sum(bd.values()), 1), {k: round(v, 1) for k, v in bd.items()}, reasons)
+    return Recommendation(cmd, round(sum(bd.values()), 1), {k: round(v, 1) for k, v in bd.items()}, reasons,
+                          energy=energy)
 
 
 # ---------------------------------------------------------------- absorb composites
@@ -893,8 +898,18 @@ def red_race_bonus(cfg: dict, state: RunState | None = None, turn: int | None = 
     return max(computed, floor)
 
 
-def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tuple[float, list[str]]:
-    """One-turn value of absorbing `color` right before `cmd`."""
+def red_energy_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
+    """Red's +50 energy at the one-turn energy price (the part that fits under max energy)."""
+    gain = min(_sec(cfg, "absorb").get("red_energy", 50), max(state.max_energy - state.energy, 0))
+    if not gain:
+        return 0.0, []
+    return gain * energy_price(state, cfg), [f"Red +{gain} energy"]
+
+
+def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
+                 with_energy: bool = True) -> tuple[float, list[str]]:
+    """One-turn value of absorbing `color` right before `cmd` (Red's energy left out when
+    `with_energy` is false: composites list it as its own term, `red_energy`)."""
     a, w = _sec(cfg, "absorb"), _sec(cfg, "weights")
     ok = 1.0 - cmd.fail_rate
     if color == Color.BLUE:
@@ -917,11 +932,7 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict) -> tupl
         v = n * (a.get("yellow_gain_frac", 0.25) * stats + ok * a.get("yellow_sp_per_rainbow", 6) * sp_weight(state, cfg))
         return v, [f"Yellow: {n} new rainbow(s)"]
     # Red
-    v, reasons = 0.0, []
-    gain = min(a.get("red_energy", 50), max(state.max_energy - state.energy, 0))
-    if gain:
-        v += gain * energy_price(state, cfg)
-        reasons.append(f"Red +{gain} energy")
+    v, reasons = red_energy_value(state, cfg) if with_energy else (0.0, [])
     if state.mood < 5:
         v += mood_change_value(5 - state.mood, state, cfg)
         reasons.append("max mood")
@@ -1031,15 +1042,22 @@ def composites(state: RunState, cfg: dict, target: Color | None, p: pacing.Pace,
         red_state.mood = 5
     for cmd in (c for c in state.commands if c.enabled):
         base = score_command(cmd, state, cfg, target, press)
-        h = Recommendation(cmd, 0, dict(base.breakdown), list(base.reasons), hold=True)
+        h = Recommendation(cmd, 0, dict(base.breakdown), list(base.reasons), hold=True,
+                           energy=base.energy, wait=wait_turns)
         h.breakdown["wisdom"] = round(later_v, 1)
         h.breakdown["wait"] = round(wait_v, 1)
         h.breakdown["hold_cost"] = round(-cost, 1)
         h.reasons = wait_r + cost_r[-1:] + h.reasons
         out.append(h)
         ab = score_command(cmd, red_state or state, cfg, target, press)
-        act, act_r = active_value(color, cmd, state, cfg)
-        r = Recommendation(cmd, 0, dict(ab.breakdown), first_r + act_r + level_r + ab.reasons, absorb=color)
+        act, act_r = active_value(color, cmd, state, cfg, with_energy=False)
+        if color == Color.RED:
+            rv, rr = red_energy_value(state, cfg)
+            act_r = rr + act_r
+        r = Recommendation(cmd, 0, dict(ab.breakdown), first_r + act_r + level_r + ab.reasons, absorb=color,
+                           energy=ab.energy)
+        if color == Color.RED and rv:
+            r.breakdown["red_energy"] = round(rv, 1)
         r.breakdown["wisdom"] = round(level_v, 1)
         r.breakdown["active"] = round(act, 1)
         if sure < 1:
@@ -1165,6 +1183,8 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
             wv = expected_wisdom_value(state, cfg, probs, fill)
             cv = colour_values(state, cfg, target, p, fill)
         recs = [score_command(c, state, cfg, target, press, wv, cv) for c in state.commands if c.enabled]
+    if lookahead.enabled(cfg) and recs:
+        lookahead.apply(state, cfg, recs)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
     from .events import advise_event, shard_value   # local: gm.events uses this module's value functions
     from .parse import default_master
