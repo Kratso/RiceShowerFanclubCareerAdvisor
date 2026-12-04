@@ -67,6 +67,14 @@ except ImportError:
     HAVE_WEB = False
 
 
+class Page(unittest.TestCase):
+    def test_hidden_end_screen_is_not_drawn(self):
+        # `#finish { display: grid }` beat the hidden attribute: the end screen stayed above the
+        # next career's live view. A global [hidden] rule must win over every display rule.
+        css = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertIn("[hidden] { display: none !important; }", css)
+
+
 @unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed")
 class Routes(unittest.TestCase):
     def setUp(self):

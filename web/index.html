@@ -9,6 +9,7 @@ const q = new URLSearchParams(location.search);
 if (q.get("overlay") === "1") document.documentElement.classList.add("overlay");
 if (q.get("compact") === "1") document.documentElement.classList.add("compact");</script>
 <style>
+[hidden] { display: none !important; }   /* `hidden` wins over any display rule (#finish is a grid) */
 :root {
   --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
   --text: #e6e9ef; --dim: #8b94a7; --faint: #5b6476;

@@ -404,7 +404,10 @@ py tools\build_secret_events.py                 # fetch once and rebuild the tab
 
 **Version and releases.** `gm/version.py` holds the version. The installer is published on
 the [releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/releases) as
-`GM-Advisor-Setup.exe`, tagged `v<version>`.
+`GM-Advisor-Setup.exe`, tagged `v<version>`. Each release also carries the latest CarrotBlender
+release at the time (`CarrotBlender.dll`, unchanged from
+[qwcan/CarrotBlender](https://github.com/qwcan/CarrotBlender/releases), MIT, with its license
+as `CarrotBlender-LICENSE.txt`), so testers find both in one place.
 
 ## Phase 0 checklist (done)
 
