@@ -121,7 +121,13 @@ events:
   hint_value: 15         # one hint level
   status_good: 20        # a good condition (Fast Learner, Hot Topic, Charming, ...)
   status_bad: -40        # a bad one (Night Owl, Slacker, Skin Outbreak, Slow Metabolism, Migraine, Practice Poor, ...)
-  status: {10: 35, 11: 35, 102: 60}   # Practice Perfect; Pure Passion: Progenitors (friendship with the card)
+  # 4 Slow Metabolism (training gives 0 Speed until healed); 10/11 Practice Perfect ○/◎ (only -2%
+  # failure on its own); 102 Pure Passion: Progenitors
+  status: {4: -90, 10: 5, 11: 8, 102: 60}
+  cures: {10: [6], 11: [6]}           # Practice Perfect removes Practice Poor: then also worth -status_bad (+40)
+  # The infirmary healing a bad condition (others: -status_bad). Practice Poor is low: each
+  # training's fail % in the packet already includes it, and the player lives with it for 10 turns.
+  heal: {4: 90, 6: 12}
 
 fragments:
   avg_per_turn: 1.4            # fragments per turn, used to estimate tree lifetime

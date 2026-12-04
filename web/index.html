@@ -580,7 +580,7 @@ function renderTargets(d) {
       <span class="pm ${sp.projected >= sp.target ? "ahead" : "behind"}">${sp.projected >= sp.target ? "▲ on budget" : "▼ short"}</span></div>
     <div class="tbar"><div class="proj" style="width:${100 * sp.projected / spmax}%"></div>
       <div class="fill" style="width:${100 * sp.value / spmax}%"></div><div class="tgt" style="left:${100 * sp.target / spmax}%"></div></div>
-    <div class="sub num">→ <b>${sp.projected}</b> proj · budget <b>${sp.target}</b></div>
+    <div class="sub num">→ <b>${sp.projected}</b> proj · budget <b>${sp.target}</b>${sp.spent ? ` (${sp.budget} − ${sp.spent} spent)` : ""}</div>
     <div class="sub">SP value ×${sp.weight_mult.toFixed(2)}</div></div>`);
   $("tgrid").innerHTML = cells.join("");
   if (!editorDirty) fillEditor(currentValues());
@@ -588,7 +588,7 @@ function renderTargets(d) {
 
 function currentValues() {
   const {T, stats} = lastTargets;
-  const v = {build: T.build, sp: T.sp.target};
+  const v = {build: T.build, sp: T.sp.budget ?? T.sp.target};
   for (const st of stats) v[st.stat] = st.target;
   return v;
 }
@@ -644,7 +644,7 @@ $("tsave").onclick = async () => {
 $("tsugg").onclick = () => {
   const S = lastTargets && lastTargets.T.suggestion;
   if (!S) return;
-  fillEditor({build: S.build, sp: S.sp ?? lastTargets.T.sp.target, ...S.stats});
+  fillEditor({build: S.build, sp: S.sp ?? lastTargets.T.sp.budget ?? lastTargets.T.sp.target, ...S.stats});
   editorDirty = true;
   $("editmsg").className = ""; $("editmsg").textContent = `filled from the suggestion (${S.reason}); Save to apply`;
 };

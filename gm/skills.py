@@ -74,6 +74,14 @@ def price(sid: int, state: RunState, m=None) -> int:
     return math.floor(m.skill_cost.get(sid, 0) * (1 - d) + 1e-9)
 
 
+def sp_spent(state: RunState, m=None) -> int:
+    """SP spent on skills so far this run. Hints stay in `skill_tips_array` after a purchase, so
+    each owned skill is priced as it was bought; the unique skill (rarity 3+) came free."""
+    m = m or _m()
+    return sum(price(s, state, m) for s in state.learned_skills
+               if s in m.skill_meta and m.skill_meta[s].rarity < 3)
+
+
 def hint_level(sid: int, state: RunState, m=None) -> int:
     m = m or _m()
     meta = m.skill_meta.get(sid)

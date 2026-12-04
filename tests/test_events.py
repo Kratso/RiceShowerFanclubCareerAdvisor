@@ -184,3 +184,20 @@ class Table(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PracticePerfect(unittest.TestCase):
+    """Practice Perfect is only -2% failure, unless it heals Practice Poor."""
+
+    def test_worth_more_when_it_heals_practice_poor(self):
+        from gm.events import _ev_cfg, status_value
+        from gm.io import load_state
+        ec, s = _ev_cfg(CFG), load_state(Path(__file__).resolve().parent.parent / "examples" / "turn_classic_june.json")
+        s.conditions = frozenset()
+        plain = status_value(10, s, ec)
+        self.assertLess(plain, 10)
+        s.conditions = frozenset({6})                        # Practice Poor
+        self.assertAlmostEqual(status_value(10, s, ec), plain - ec["status_bad"])
+        s.conditions = frozenset({10})                       # already has it
+        self.assertEqual(status_value(10, s, ec), 0.0)
+        self.assertLess(status_value(6, s, ec), 0)           # a bad one stays bad

@@ -126,7 +126,8 @@ def targets_dict(state: RunState, m: StatModel, cfg: dict) -> dict:
         "build": t.build,
         "source": t.source,                    # override | character | suggestion | config
         "reason": t.reason,
-        "sp": {"value": m.sp_value, "target": t.sp, "projected": m.sp_projected, "weight_mult": m.sp_mult},
+        "sp": {"value": m.sp_value, "target": m.sp_target_left, "budget": t.sp, "spent": m.sp_spent,
+               "projected": m.sp_projected, "weight_mult": m.sp_mult},
         "clamped": list(t.clamped),
         "suggestion": None if not t.suggestion else {
             "build": t.suggestion.build, "distance": t.suggestion.distance, "reason": t.suggestion.reason,

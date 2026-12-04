@@ -537,6 +537,26 @@ def consecutive_race_penalty(state: RunState, cfg: dict) -> tuple[float, str]:
     return p * hit, f"{which} race in a row: risk of mood, stat and bad-condition penalties"
 
 
+HEAL_NOTE = {4: "training gives 0 Speed", 6: "more training failures"}
+
+
+def heal_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
+    """The infirmary heals the trainee's bad conditions: each is worth `events.heal[id]`, else
+    -`events.status_bad` (the same price an event pays for giving one)."""
+    from .events import BAD_CONDITIONS
+    bad = sorted(set(state.conditions) & BAD_CONDITIONS)
+    if not bad:
+        return 0.0, []
+    ec = cfg.get("events") or {}
+    heal = {int(k): float(v) for k, v in (ec.get("heal") or {4: 90, 6: 12}).items()}
+    base = -float(ec.get("status_bad", -40))
+    from .parse import default_master
+    names = default_master().condition_names
+    v = sum(heal.get(c, base) for c in bad)
+    why = ", ".join(names.get(c, f"#{c}") + (f" ({HEAL_NOTE[c]})" if c in HEAL_NOTE else "") for c in bad)
+    return v, [f"heals {why}"]
+
+
 def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, float], list[str]]:
     w = _sec(cfg, "weights")
     rc = cfg.get("races") or {}
@@ -765,6 +785,12 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         if sv:
             bd["secret"] = sv
             reasons += sr
+
+    if cmd.kind == "infirmary":
+        hv, hr = heal_value(state, cfg)
+        if hv:
+            bd["heal"] = hv
+            reasons += hr
 
     fac = facility_value(cmd, state, cfg)
     if fac:

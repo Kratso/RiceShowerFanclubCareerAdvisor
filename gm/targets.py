@@ -587,6 +587,8 @@ class StatModel:
     turn: int
     curve_source: str
     cfg: dict = field(repr=False, default_factory=dict)
+    sp_spent: int = 0                  # SP already spent on skills this run
+    sp_target_left: int = 0            # the SP budget less what's spent: what the projection must reach
 
     def weight_at(self, stat: str, value: float) -> float:
         """Marginal weight of `stat` at `value` (weighted stat points per point)."""
@@ -667,8 +669,15 @@ def build_model(state: RunState, cfg: dict, targets: Targets | None = None,
         lines[s] = StatLine(s, cur, tgt, cap, pr, gl, int(round(ref)), pace, round(boost, 3))
     sp_left = curve.remaining(state.turn, "sp")
     sp_proj = int(round(state.skill_pts + sp_left))
-    sp_mult = max(taper(sp_proj, max(targets.sp, 1), float("inf"), tc.get("taper") or {}), tc.get("sp_floor", 0.6))
-    return StatModel(targets, lines, state.skill_pts, sp_proj, round(sp_mult, 3), state.turn, curve.source, cfg)
+    try:                               # SP spent on skills counts toward the budget
+        from .skills import sp_spent
+        spent = sp_spent(state)
+    except Exception:                  # noqa: BLE001  (no master.mdb)
+        spent = 0
+    left = max(targets.sp - spent, 0)
+    sp_mult = max(taper(sp_proj, max(left, 1), float("inf"), tc.get("taper") or {}), tc.get("sp_floor", 0.6))
+    return StatModel(targets, lines, state.skill_pts, sp_proj, round(sp_mult, 3), state.turn, curve.source, cfg,
+                     spent, left)
 
 
 def stat_model(state: RunState, cfg: dict) -> StatModel:

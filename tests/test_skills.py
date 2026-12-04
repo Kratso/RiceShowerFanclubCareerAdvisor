@@ -44,6 +44,17 @@ class Skills(unittest.TestCase):
         self.s.conditions = frozenset({skills.FAST_LEARNER})
         self.assertEqual(skills.price(self.id["On the Attack"], self.s), 108)
 
+    def test_sp_spent_counts_toward_the_budget(self):
+        from gm.targets import build_model
+        self.s.skill_tips = {}
+        self.tip("On the Attack", 3)                          # 126 SP
+        unique = next(s for s, meta in self.m.skill_meta.items() if meta.rarity >= 3)
+        self.s.learned_skills = frozenset({self.id["On the Attack"], unique})   # the unique came free
+        self.assertEqual(skills.sp_spent(self.s), 126)
+        mdl = build_model(self.s, self.cfg)
+        self.assertEqual(mdl.sp_spent, 126)
+        self.assertEqual(mdl.sp_target_left, mdl.targets.sp - 126)
+
     def test_gold_comes_with_its_white(self):
         self.s.skill_tips = {}
         self.tip("In Body and Mind", 1)                       # gold hinted, its white (Homestretch Haste) not

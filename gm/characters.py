@@ -75,8 +75,8 @@ def reward_value(rewards: dict, state: RunState, cfg: dict, race_bonus: bool = T
     for sid, value in rewards.get("skill_value") or ():      # a skill the event unlocks (flat value)
         v += float(value) * ev.skill_relevance(_tags(sid), state, cfg)
     if rewards.get("status") is not None:
-        st = (cfg.get("events") or {}).get("status") or {}
-        v += float(st.get(rewards["status"], st.get(str(rewards["status"]), 20)))
+        from .events import _ev_cfg, status_value
+        v += status_value(int(rewards["status"]), state, _ev_cfg(cfg))
     return v
 
 

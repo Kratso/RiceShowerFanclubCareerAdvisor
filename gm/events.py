@@ -53,7 +53,9 @@ DEFAULTS = {
     "bond_point": 0.9,          # one bond point, x the training bond decay; x ancestors_bond_mult for Progenitors
     "hint_value": 15,           # one hint level (weights.hint)
     "status_good": 20, "status_bad": -40,
-    "status": {10: 35, 11: 35, 102: 60},   # Practice Perfect, Pure Passion: Progenitors (friendship with the card)
+    # Practice Perfect ○/◎ alone is only -2% training failure; Pure Passion: Progenitors (friendship with the card)
+    "status": {4: -90, 10: 5, 11: 8, 102: 60},   # 4 Slow Metabolism: training gives 0 Speed until healed
+    "cures": {10: [6], 11: [6]},   # Practice Perfect removes Practice Poor: worth -status_bad when she has it
     "unknown_gap": 0.0,
 }
 
@@ -62,7 +64,18 @@ def _ev_cfg(cfg: dict) -> dict:
     out = dict(DEFAULTS)
     out.update(cfg.get("events") or {})
     out["status"] = {int(k): v for k, v in {**DEFAULTS["status"], **(out.get("status") or {})}.items()}
+    out["cures"] = {int(k): [int(x) for x in v] for k, v in {**DEFAULTS["cures"], **(out.get("cures") or {})}.items()}
     return out
+
+
+def status_value(cid: int, state: RunState, ec: dict) -> float:
+    """A condition gained: its own value, plus the bad conditions it heals that she has now.
+    Nothing for a good one she already has."""
+    if cid in state.conditions and cid not in BAD_CONDITIONS:
+        return 0.0
+    v = float(ec["status"][cid] if cid in ec["status"] else ec["status_bad"] if cid in BAD_CONDITIONS else ec["status_good"])
+    healed = set(ec["cures"].get(cid, ())) & set(state.conditions)
+    return v - len(healed) * float(ec["status_bad"])
 
 
 # ---------------------------------------------------------------- decoding
@@ -280,10 +293,7 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
             rel = ev.skill_relevance(tags, state, cfg) if tags else 1.0
         return "hints", e.amount * ec["hint_value"] * rel
     if e.kind == "status":
-        cid = int(e.target)
-        if cid in ec["status"]:
-            return "status", float(ec["status"][cid])
-        return "status", float(ec["status_bad"] if cid in BAD_CONDITIONS else ec["status_good"])
+        return "status", status_value(int(e.target), state, ec)
     if e.kind == "shard":
         return "fragments", shard_value(Color(e.target), state, cfg, ctx)
     return "other", 0.0
