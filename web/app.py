@@ -28,7 +28,7 @@ import time
 from pathlib import Path
 
 from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
@@ -41,6 +41,7 @@ INDEX = Path(__file__).resolve().parent / "index.html"
 REPORTS_PAGE = Path(__file__).resolve().parent / "reports.html"
 CAREER_FILE = re.compile(r"career-(\d+)-(\d+)\.md")
 REPORTS = ROOT / "runs" / "report"
+FEEDBACK = ROOT / "runs" / "feedback"     # per-career decision logs (JSON) for testers to send back
 REPORT_FILE = re.compile(r"[\w.-]+\.(html|md)")
 
 
@@ -57,6 +58,8 @@ class Hub:
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
         self.count = 0
+        self.finish: dict | None = None        # the end-of-career screen (gm.finish), until the next run starts
+        self.on_finish = None                  # callback(run_id): write that career's report and decision log
 
     def _status(self, level: str, message: str, origin: str = "") -> dict:
         return {"type": "status", "meta": {"level": level, "message": message, "origin": origin,
@@ -73,10 +76,14 @@ class Hub:
 
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
+        if ev.kind == "finish" and ev.finish:
+            return self.handle_finish(ev)
         if ev.kind != "state":
             self.status = self._status("error" if ev.kind == "error" else "skip", ev.message, ev.origin)
             return [self.status]
         warn = self._load_cfg()
+        if self.finish and ev.state.run_id and ev.state.run_id != self.finish.get("run_id"):
+            self.finish = None                 # a new career started
         self.last_state, self.last_origin = ev.state, ev.origin
         try:
             data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
@@ -89,6 +96,22 @@ class Hub:
                                 "seq": self.count, "config": str(self.config_path), "warning": warn}}
         self.status = self._status("warn" if warn else "ok", warn or f"turn {ev.state.turn} from {ev.origin}", ev.origin)
         return [self.latest, self.status]
+
+    def handle_finish(self, ev: SourceEvent) -> list[dict]:
+        from gm.finish import secret_events
+        if self.cfg is None:
+            self._load_cfg()
+        fin = dict(ev.finish)
+        try:
+            fin["secret_events"] = secret_events(fin, self.cfg or {})
+        except Exception:           # noqa: BLE001 – the screen still shows without them
+            fin["secret_events"] = []
+        first = not self.finish or self.finish.get("run_id") != fin["run_id"]
+        self.finish = fin
+        self.status = self._status("ok", f"career finished: {fin['name']} {fin['grade']}", ev.origin)
+        if first and self.on_finish:
+            self.on_finish(fin["run_id"])
+        return [{"type": "finish", "data": fin}, self.status]
 
     def store(self) -> TargetStore:
         return TargetStore(self.store_path) if self.store_path else default_store(self.cfg or {})
@@ -190,7 +213,8 @@ class Hub:
             await asyncio.sleep(self.source.interval)
 
     def snapshot(self) -> list[dict]:
-        return ([self.latest] if self.latest else []) + [self.status]
+        return (([self.latest] if self.latest else []) + ([{"type": "finish", "data": self.finish}] if self.finish else [])
+                + [self.status])
 
 
 class ReportBuilder:
@@ -204,15 +228,20 @@ class ReportBuilder:
         self.lock = threading.Lock()
         self.running = False
         self.last: dict | None = None          # {"ok", "at", "seconds", "message"}
+        self.queued: str | None = None
+        self.feedback = FEEDBACK
 
-    def start(self) -> bool:
+    def start(self, run_id: str | None = None) -> bool:
+        """Everything, or only the career `run_id` (when it ends: its report and decision log)."""
         if self.captures is None:
             return False
         with self.lock:
             if self.running:
+                if run_id:
+                    self.queued = run_id        # one career at a time: run it after the current job
                 return True
             self.running = True
-        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._run, args=(run_id,), daemon=True).start()
         return True
 
     def _step(self, script: str, *args: str) -> tuple[bool, str]:
@@ -224,22 +253,26 @@ class ReportBuilder:
         lines = (r.stdout or r.stderr or "").strip().splitlines()
         return r.returncode == 0, lines[-1] if lines else f"{script}: exit {r.returncode}"
 
-    def _run(self) -> None:
+    def _run(self, run_id: str | None = None) -> None:
         t0 = time.time()
         try:
             ok, msg = self._step("build_event_db.py")
             if ok:
                 import gm.events as _events
                 _events._table = None               # the next event screen reads the new database
-                ok, msg = self._step("report.py", "--out", str(self.out))
+                only = ["--run-id", run_id] if run_id else []
+                ok, msg = self._step("report.py", "--out", str(self.out), "--json", str(self.feedback), *only)
                 msg = f"{msg}; event database rebuilt" if ok else msg
             else:
                 msg = f"event database: {msg}"
             self.last = {"ok": ok, "message": msg}
         except Exception as e:      # noqa: BLE001
             self.last = {"ok": False, "message": f"{type(e).__name__}: {e}"}
-        self.last.update(at=time.time(), seconds=round(time.time() - t0))
+        self.last.update(at=time.time(), seconds=round(time.time() - t0), run_id=run_id)
         self.running = False
+        nxt, self.queued = self.queued, None
+        if nxt:
+            self.start(nxt)
 
 
 def list_reports(folder: Path) -> list[dict]:
@@ -259,6 +292,41 @@ def list_reports(folder: Path) -> list[dict]:
         out.append({"file": html.name if html.is_file() else p.name, "career": int(m.group(1)), "run": m.group(2),
                     "title": title, "turns": turns, "mtime": p.stat().st_mtime})
     return sorted(out, key=lambda r: -r["career"])
+
+
+def feedback_summary(run_id: str) -> dict | None:
+    """Agreement per kind and the biggest differences, from the career's decision log."""
+    import json
+    for p in FEEDBACK.glob(f"career-*-{run_id}.json") if FEEDBACK.is_dir() else ():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        top = [{"kind": x["kind"], "turn": x["turn"], "title": x["title"], "lost": x["lost"], "status": x["status"],
+                "advisor": (x.get("advisor") or {}).get("label"), "player": x["player"]}
+               for x in d.get("differences") or () if x["status"] == "miss"][:5]
+        return {"agreement": d.get("agreement") or {}, "differences": top, "file": p.name}
+    return None
+
+
+def feedback_archive() -> bytes:
+    import io
+    import zipfile
+    from gm.version import VERSION
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        readme = [f"gm-advisor {VERSION} feedback, {time.strftime('%Y-%m-%d %H:%M')}.",
+                  "feedback/: one decision log per career (advisor vs player on every screen).",
+                  "report/: the same careers as readable reports."]
+        z.writestr("README.txt", "\n".join(readme) + "\n")
+        for p in sorted(FEEDBACK.glob("career-*.json")) if FEEDBACK.is_dir() else ():
+            z.write(p, f"feedback/{p.name}")
+        for p in sorted(REPORTS.glob("career-*.md")) if REPORTS.is_dir() else ():
+            z.write(p, f"report/{p.name}")
+        cfg = ROOT / "config.yaml"
+        if cfg.is_file():
+            z.write(cfg, "config.yaml")
+    return buf.getvalue()
 
 
 def create_app(source: StateSource, config_path: str | Path | None = None,
@@ -288,6 +356,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app.state.hub = hub
     app.state.reports = REPORTS
     app.state.builder = ReportBuilder(captures, REPORTS)
+    hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
 
     @app.get("/")
     async def index():
@@ -332,6 +401,26 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         ok = app.state.builder.start()
         return JSONResponse({"started": ok, "building": app.state.builder.running},
                             status_code=200 if ok else 409)
+
+    @app.get("/api/finish")
+    async def finish():
+        """The end-of-career screen: the summary, plus the advisor's numbers once the career's
+        decision log is written (runs/feedback)."""
+        fin = hub.finish
+        if not fin:
+            return JSONResponse({"finish": None})
+        b = app.state.builder
+        return JSONResponse({"finish": fin, "advisor": feedback_summary(fin["run_id"]),
+                             "building": b.running, "can_build": b.captures is not None})
+
+    @app.get("/feedback.zip")
+    async def feedback_zip():
+        """Every career's decision log and report, plus the app version and config, in one zip
+        for testers to send back. No captures: those hold account data."""
+        data = await asyncio.to_thread(feedback_archive)
+        name = f"gm-advisor-feedback-{time.strftime('%Y%m%d-%H%M')}.zip"
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

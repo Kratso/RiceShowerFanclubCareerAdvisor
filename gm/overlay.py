@@ -7,7 +7,7 @@
 * Shown while the game or the overlay is the active window, hidden when the game is minimised or
   another program is in front, so it never covers other programs.
 * A global hotkey (default Ctrl+Shift+G, `hotkey` in overlay.json) hides / shows it.
-* Folded ("compact"): only the suggestion; the page sets the window's height to its content.
+* Folded ("compact"): the top bar (turn, energy, mood, SP, goddess cards) and the suggestion; the page sets the window's height to its content.
 * Starting the app a second time shows the running overlay instead of opening another one.
 
 Every size and place here is in physical pixels (GetWindowRect / SetWindowPos), the page sends

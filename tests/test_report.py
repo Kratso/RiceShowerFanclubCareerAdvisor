@@ -112,6 +112,20 @@ class Pairing(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(report_cli.main([str(self.tmp), "--out", str(out), "--career", "3"]), 1)
 
+    def test_cli_writes_the_decision_log(self):
+        import json
+        fb = self.tmp / "feedback"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(report_cli.main([str(self.tmp), "--out", str(self.tmp / "out"), "--json", str(fb)]), 0)
+        d = json.loads((fb / "career-01-3944.json").read_text(encoding="utf-8"))
+        from gm.version import VERSION
+        self.assertEqual((d["app_version"], d["run_id"]), (VERSION, "3944"))
+        self.assertTrue(d["screens"])
+        self.assertTrue(all(x["status"] in ("miss", "near_tie") for x in d["differences"]))
+        lost = [x["lost"] or 0 for x in d["differences"] if x["status"] == "miss"]
+        self.assertEqual(lost, sorted(lost, reverse=True))
+        self.assertNotIn("viewer_id", json.dumps(d))
+
 
 def _row(rank, ranked, run="1", turn=10, choices=None):
     st = RunState(turn=turn, stats={}, energy=50)

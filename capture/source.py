@@ -56,11 +56,12 @@ def load_msgpack(path: Path | None = None, raw: bytes | None = None, request: bo
 
 @dataclass
 class SourceEvent:
-    kind: str                      # "state" | "skip" | "error"
+    kind: str                      # "state" | "finish" | "skip" | "error"
     origin: str                    # file name / "relay"
     state: RunState | None = None
     message: str = ""
     at: float = 0.0
+    finish: dict | None = None     # kind "finish": gm.finish.parse_finish (the career's end screen)
 
     def __post_init__(self):
         if not self.at:
@@ -196,6 +197,11 @@ def race_result_state(body, last: RunState | None) -> RunState | None:
 def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> SourceEvent:
     tracker = tracker or EVENTS
     try:
+        if isinstance(data, dict) and isinstance(data.get("data"), dict) and "single_mode_finish_common" in data["data"]:
+            from gm.finish import parse_finish
+            fin = parse_finish(data)
+            if fin is not None:
+                return SourceEvent("finish", origin, message=f"career finished: {fin['name']} {fin['grade']}", finish=fin)
         RACES.feed(data)
         state = parse_response(data) if isinstance(data, dict) else None
         if state is not None:

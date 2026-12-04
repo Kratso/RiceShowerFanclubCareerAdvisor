@@ -41,6 +41,7 @@ def main(argv=None) -> int:
     g.add_argument("--last", action="store_true", help="only the most recent career")
     ap.add_argument("--until", type=int, help="ignore capture files with a later timestamp (ns)")
     ap.add_argument("--check", action="store_true", help="print the compare tools' headline numbers")
+    ap.add_argument("--json", type=Path, help="also write each career's decision log as JSON here (runs/feedback)")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
     t0 = time.time()
@@ -70,6 +71,12 @@ def main(argv=None) -> int:
         md = report.render_career(c)
         (a.out / f"{c.slug}.md").write_text(md, encoding="utf-8")
         (a.out / f"{c.slug}.html").write_text(report.md_to_html(md, f"Career {c.index}"), encoding="utf-8")
+        if a.json:
+            import json
+            from gm.version import VERSION
+            a.json.mkdir(parents=True, exist_ok=True)
+            (a.json / f"{c.slug}.json").write_text(json.dumps(report.career_json(c, VERSION), ensure_ascii=False, indent=1),
+                                                  encoding="utf-8")
         written.append(c)
     if written:
         last = max(written, key=lambda c: c.last_ns)

@@ -1,0 +1,111 @@
+"""The end-of-career screen (gm.finish, /api/finish) and the feedback log (/feedback.zip)."""
+from __future__ import annotations
+
+import io
+import json
+import shutil
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from capture.source import parse_packet
+from gm.finish import grade, parse_finish
+from gm.master import no_master
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def finish_packet(tid: int = 7) -> dict:
+    tc = {"trained_chara_id": 7, "card_id": 100601, "single_mode_chara_id": 4242,
+          "speed": 1395, "stamina": 738, "power": 1022, "guts": 1017, "wiz": 976,
+          "rank": 25, "rank_score": 22400, "fans": 332203, "wins": 16,
+          "race_result_list": [{"turn": 12, "program_id": 1001, "result_rank": 1}],
+          "skill_array": [{"skill_id": 200012, "level": 1}],
+          "factor_info_array": [{"factor_id": 2004301}, {"factor_id": 101}]}
+    other = dict(tc, trained_chara_id=3, card_id=100101)
+    return {"data": {"single_mode_finish_common": {
+        "trained_chara_id": tid, "trained_chara": [other, tc],
+        "chara_info": {"single_mode_chara_id": 4242, "max_speed": 1554, "max_stamina": 1427,
+                       "max_power": 1500, "max_guts": 1300, "max_wiz": 1313}}}}
+
+
+class Grade(unittest.TestCase):
+    def test_labels(self):
+        self.assertEqual([grade(r) for r in (1, 15, 18, 19, 20, 25, 28, 29, 30)],
+                         ["G", "S", "SS+", "UG", "UG1", "UG6", "UG9", "UF", "UF1"])
+        self.assertEqual(grade(0), "?")
+
+
+class Parse(unittest.TestCase):
+    def test_picks_this_careers_trainee(self):
+        f = parse_finish(finish_packet(), no_master())
+        self.assertEqual((f["card_id"], f["run_id"], f["grade"]), (100601, "4242", "UG6"))
+        self.assertEqual(f["stats"]["wit"], 976)
+        self.assertEqual(f["caps"]["speed"], 1554)
+        self.assertEqual(f["races"], [{"turn": 12, "program": 1001, "name": "race 1001", "rank": 1}])
+        self.assertEqual([s["stars"] for s in f["sparks"]], [1, 1])
+        self.assertNotIn("viewer_id", json.dumps(f))
+
+    def test_deleted_career_or_other_packet(self):
+        self.assertIsNone(parse_finish(finish_packet(tid=0), no_master()))
+        self.assertIsNone(parse_finish({"data": {"chara_info": {}}}, no_master()))
+
+    def test_packet_becomes_a_finish_event(self):
+        with mock.patch("gm.parse.default_master", no_master):
+            ev = parse_packet(finish_packet(), "test")
+        self.assertEqual(ev.kind, "finish")
+        self.assertEqual(ev.finish["grade"], "UG6")
+
+
+try:
+    import fastapi  # noqa: F401
+    import httpx  # noqa: F401
+    HAVE_WEB = True
+except ImportError:
+    HAVE_WEB = False
+
+
+@unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed")
+class Routes(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / "feedback").mkdir()
+        (self.tmp / "report").mkdir()
+        log = {"agreement": {"turn": {"n": 3}}, "differences": [
+            {"kind": "turn", "turn": 20, "title": "T20", "lost": 12.5, "status": "miss",
+             "advisor": {"label": "Rest"}, "player": "Speed"},
+            {"kind": "turn", "turn": 21, "title": "T21", "lost": 1, "status": "near_tie",
+             "advisor": {"label": "Wit"}, "player": "Guts"}]}
+        (self.tmp / "feedback" / "career-01-4242.json").write_text(json.dumps(log), encoding="utf-8")
+        (self.tmp / "report" / "career-01-4242.md").write_text("# Career 1", encoding="utf-8")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_finish_and_feedback_zip(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay, SourceEvent
+        from web.app import create_app
+        with mock.patch("web.app.FEEDBACK", self.tmp / "feedback"), mock.patch("web.app.REPORTS", self.tmp / "report"):
+            app = create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"))
+            started = []
+            app.state.hub.on_finish = started.append
+            with TestClient(app) as client:
+                self.assertIsNone(client.get("/api/finish").json()["finish"])
+                fin = parse_finish(finish_packet(), no_master())
+                app.state.hub.handle(SourceEvent("finish", "test", finish=fin))
+                app.state.hub.handle(SourceEvent("finish", "test", finish=fin))
+                self.assertEqual(started, ["4242"])                      # the report is built once
+                d = client.get("/api/finish").json()
+                self.assertEqual(d["finish"]["grade"], "UG6")
+                self.assertEqual([x["title"] for x in d["advisor"]["differences"]], ["T20"])
+                z = zipfile.ZipFile(io.BytesIO(client.get("/feedback.zip").content))
+                self.assertEqual(sorted(z.namelist()), ["README.txt", "config.yaml", "feedback/career-01-4242.json",
+                                                        "report/career-01-4242.md"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -55,6 +55,16 @@ def seed(home: Path) -> None:
         keep = src.suffix == ".sqlite"                 # grows with every rebuild: never overwrite
         if not dst.exists() or (not keep and src.stat().st_mtime > dst.stat().st_mtime):
             shutil.copy2(src, dst)
+        elif keep:                                     # an update ships new odds / secret events: merge them in
+            stamp = dst.with_suffix(".shipped")
+            mtime = str(int(src.stat().st_mtime))
+            if not stamp.exists() or stamp.read_text().strip() != mtime:
+                from gm.eventdb import merge_shipped
+                try:
+                    merge_shipped(src, dst)
+                    stamp.write_text(mtime)
+                except Exception as e:                 # noqa: BLE001 – the app still runs on the old tables
+                    print(f"could not merge the shipped {src.name}: {e}")
     if not (home / "config.yaml").exists():
         shutil.copy2(APP / "config.yaml", home / "config.yaml")
 

@@ -395,7 +395,7 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
     ranked = [score_choice(c, state, cfg, ctx, master, db.weights(ev.story_id, c)) for c in ev.choices]
     from .characters import choice_bonus
     for r in ranked:
-        bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg)
+        bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg, ev.story_id)
         if bonus and r.score is not None:
             r.score = round(r.score + bonus, 1)
             r.breakdown["secret"] = round(bonus, 1)

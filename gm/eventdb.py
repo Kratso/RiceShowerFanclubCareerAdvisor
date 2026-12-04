@@ -60,6 +60,13 @@ create table if not exists observed (
     n        integer not null,               -- outcomes the choice had
     primary key (run_id, ns)
 );
+create table if not exists secret_events (
+    chara    integer not null,               -- chara id (card_id // 100)
+    story    integer not null,
+    data     text    not null,               -- JSON in the gm.characters secret event format
+    source   text    not null,
+    primary key (chara, story)
+);
 """
 
 
@@ -81,7 +88,11 @@ def _jaccard(a: frozenset, b: frozenset) -> float:
 def connect(path: str | Path = DB_PATH, write: bool = False) -> sqlite3.Connection:
     if write:
         db = sqlite3.connect(path)
-        db.executescript(SCHEMA)
+        try:
+            db.executescript(SCHEMA)
+        except sqlite3.Error:
+            db.close()                       # not a database: leave the file alone and unlocked
+            raise
         return db
     return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
 
@@ -94,9 +105,15 @@ class EventDB:
         self.odds_source: dict[tuple[int, int], str] = {}
         # (story, choice) -> {outcome effect keys: times seen}
         self.seen: dict[tuple[int, int], dict[frozenset[str], int]] = {}
+        self.secret: dict[int, list[dict]] = {}      # chara id -> secret events (tools/build_secret_events.py)
         if path is None or not Path(path).exists():
             return
         with closing(connect(path)) as db:
+            try:
+                for chara, data in db.execute("select chara, data from secret_events order by chara, story"):
+                    self.secret.setdefault(chara, []).append(json.loads(data))
+            except sqlite3.OperationalError:          # a database from before the table existed
+                pass
             for story, name, eid, n, seen, hand, choices in db.execute(
                     "select story, name, event_id, n_choices, seen, hand, choices from events"):
                 e = {"name": name, "event_id": eid, "n_choices": n, "seen": seen, "choices": json.loads(choices)}
@@ -199,3 +216,23 @@ def which_outcome(ch: EventChoice, before: RunState, after: RunState) -> int | N
     if errs[best] > 10 or min(rest) - errs[best] < 5:
         return None
     return best
+
+
+def merge_shipped(shipped: str | Path, mine: str | Path) -> None:
+    """Bring a newer shipped database into the user's copy (desktop app updates): the published
+    odds and secret events are replaced, new known events and hand rows are taken, and the user's
+    own harvested events and outcomes seen are kept."""
+    with closing(connect(mine, write=True)) as db:
+        db.execute("attach database ? as shipped", (str(Path(shipped)),))
+        have = {r[0] for r in db.execute("select name from shipped.sqlite_master where type = 'table'")}
+        for t in ("odds", "secret_events"):
+            if t in have:
+                db.execute(f"delete from main.{t}")
+                db.execute(f"insert into main.{t} select * from shipped.{t}")
+        if "events" in have:
+            db.execute("insert or replace into main.events select * from shipped.events where hand = 1")
+            db.execute("insert or ignore into main.events select * from shipped.events")
+        if "observed" in have:
+            db.execute("insert or ignore into main.observed select * from shipped.observed")
+        db.commit()
+        db.execute("detach database shipped")

@@ -37,6 +37,27 @@ class SeedTest(unittest.TestCase):
             self.assertEqual(db.read_bytes(), b"learned")
             self.assertNotEqual(old.read_text(encoding="utf-8"), "{}")
 
+    def test_update_merges_shipped_tables_and_keeps_outcomes_seen(self):
+        import shutil
+        import sqlite3
+        from contextlib import closing
+        with tempfile.TemporaryDirectory() as d:
+            home = Path(d)
+            desktop.seed(home)
+            db = home / "data" / "events.sqlite"
+            with closing(sqlite3.connect(db)) as c:
+                c.execute("delete from secret_events")
+                c.execute("insert into observed values ('mine', 1, 501006516, 2, '[]', 2)")
+                c.commit()
+            (home / "data" / "events.shipped").write_text("0")     # an older app's database
+            desktop.seed(home)
+            with closing(sqlite3.connect(db)) as c, closing(sqlite3.connect(ROOT / "data" / "events.sqlite")) as s:
+                n = s.execute("select count(*) from secret_events").fetchone()[0]
+                self.assertGreater(n, 100)
+                self.assertEqual(c.execute("select count(*) from secret_events").fetchone()[0], n)
+                self.assertEqual(c.execute("select count(*) from observed where run_id = 'mine'").fetchone()[0], 1)
+            shutil.rmtree(home / "data")
+
 
 class HomeTest(unittest.TestCase):
     def test_gm_home_moves_the_working_files(self):

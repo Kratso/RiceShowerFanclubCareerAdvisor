@@ -54,7 +54,11 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
             continue
         if ev.kind == "state":
             found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime)
-    if found is None or found.state.turn >= 78 or time.time() - found.at > max_age_h * 3600:
+        elif ev.kind == "finish":           # a career that just ended: show its end screen again
+            found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish)
+    if found is None or time.time() - found.at > max_age_h * 3600:
+        return []
+    if found.kind == "state" and found.state.turn >= 78:
         return []                       # no run going: the panel waits; past runs are on the Reports page
     return [found]
 

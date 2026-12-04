@@ -244,9 +244,9 @@ html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: st
 html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 6;
   background: linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 58%, transparent 58%, transparent 72%, var(--dim) 72%, var(--dim) 80%, transparent 80%); }
 html.overlay #status { display: none; }
-/* folded: the suggestion only; the window's height follows the content */
+/* folded: the top bar (turn, energy, mood, SP, goddess cards) and the suggestion; the window's height follows the content */
 html.overlay.compact body { padding-bottom: 6px; }
-html.overlay.compact :is(#pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders, #goddess, .turnbar) { display: none !important; }
+html.overlay.compact :is(#pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders) { display: none !important; }
 html.overlay.compact #ovgrip { cursor: ew-resize; }
 
 /* narrow portrait window, side by side with the game (Milestone 10, ~630 x 920) */
@@ -297,17 +297,46 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   #main td.why:empty { display: none; }
   #status { left: 8px; right: 8px; bottom: 4px; max-width: none; }
 }
+
+/* end of career (gm/finish.py): replaces the live view until the next career starts */
+#finish { display: grid; gap: 10px; }
+#finish .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+#finish .grade { font-size: 40px; font-weight: 800; color: var(--gold); line-height: 1; letter-spacing: -.02em; }
+#finish .fname { font-size: 22px; font-weight: 650; }
+#finish .fsub { color: var(--dim); font-size: 13px; }
+#finish .fbtns { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+#finish button, #finish a.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
+#finish button:hover, #finish a.btn:hover { border-color: var(--blue); }
+#finish .fstats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+#finish .fstat .v { font-size: 20px; font-weight: 700; }
+#finish .fstat .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 4px; }
+#finish .fstat .bar i { display: block; height: 100%; background: var(--blue); }
+#finish .sparks { display: flex; flex-wrap: wrap; gap: 5px; }
+#finish .spark { font-size: 12px; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); }
+#finish .spark.blue { color: #7fb0ff; border-color: #2a3a5a; } #finish .spark.pink { color: #ff8fc8; border-color: #5a2a48; }
+#finish .spark.green { color: var(--good); border-color: #24503d; }
+#finish .spark b { color: var(--gold); font-weight: 600; margin-left: 4px; }
+#finish ul { margin: 4px 0 0; padding-left: 18px; }
+#finish li { margin: 2px 0; }
+#finish .agree { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+#finish .ok { color: var(--good); } #finish .no { color: var(--bad); }
+#finish details summary { cursor: pointer; color: var(--dim); font-size: 13px; }
+#finish table { border-collapse: collapse; font-size: 13px; width: 100%; }
+#finish td { padding: 2px 8px 2px 0; border-bottom: 1px solid var(--line); }
+@media (max-width: 760px) { #finish .fstats { grid-template-columns: repeat(3, 1fr); } #finish .grade { font-size: 32px; } }
 </style>
 </head>
 <body>
 <div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">GM Advisor</span>
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
-  <button id="ovfold" title="Fold to the suggestion only, or unfold everything">Fold</button>
+  <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit GM Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <nav id="tabs"><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="waiting">Waiting for the advisor…</div>
+<div id="finish" hidden></div>
 <div id="app" hidden>
   <div id="top" class="card">
     <div>
@@ -802,9 +831,77 @@ function goalChip(T) {
   return `<span class="pill goalchip" id="gchip" title="${esc(g.reason)} · click to change">${esc(ev)} · ${lab("distance", g.distance)} · ${lab("style", g.style)}${g.picked ? "" : " ?"}</span>`;
 }
 
+
+// ---------------------------------------------------------------- end of career (gm/finish.py)
+let finishData = null, finishPoll = null;
+const KIND_NAME = {turn: "Training turns", event: "Events", race: "Race entries", continue: "Continues",
+                   buy: "Skill buys", final_buy: "Final skill buy", evolution: "Evolutions"};
+function renderFinish(f, adv, building) {
+  const st = ["speed", "stamina", "power", "guts", "wit"];
+  const stats = st.map(k => {
+    const v = f.stats[k] || 0, cap = f.caps[k] || 1200;
+    return `<div class="fstat"><div class="label">${k}</div><div class="v num">${v}</div>
+      <div class="bar"><i style="width:${Math.min(100, 100 * v / cap).toFixed(0)}%"></i></div><div class="fsub num">/ ${cap}</div></div>`;
+  }).join("");
+  const sparks = f.sparks.map(s => `<span class="spark ${s.color}">${esc(s.name)}<b>${"★".repeat(s.stars)}</b></span>`).join("");
+  const secrets = (f.secret_events || []).map(e => `<li class="${e.earned ? "ok" : "no"}">${e.earned ? "✓" : "✗"} ${esc(e.name)}`
+    + (e.earned ? "" : ` <span class="fsub">(missed: ${esc(e.missed)})</span>`) + "</li>").join("");
+  let advisor;
+  if (adv) {
+    const rows = Object.entries(adv.agreement).filter(([, a]) => a.judged).map(([k, a]) =>
+      `<span><b>${KIND_NAME[k] || k}</b> ${a.followed + a.near_tie}/${a.judged} <span class="fsub">(${Math.round(100 * (a.followed + a.near_tie) / a.judged)}% agree or near tie)</span></span>`).join("");
+    const diffs = adv.differences.map(x => `<li>T${x.turn} ${esc(x.title)}: you picked <b>${esc(x.player)}</b>, advisor <b>${esc(x.advisor || "?")}</b>`
+      + (x.lost != null ? ` <span class="fsub">(−${x.lost.toFixed(1)})</span>` : "") + "</li>").join("");
+    advisor = `<div class="agree">${rows || "<span class='fsub'>no scored decisions</span>"}</div>`
+      + (diffs ? `<div class="label" style="margin-top:8px">Biggest differences</div><ul>${diffs}</ul>` : "");
+  } else {
+    advisor = `<div class="fsub">${building ? "Writing this career's report and decision log… (a minute or two)" : "No decision log for this career yet."}</div>`;
+  }
+  const races = f.races.map(r => `<tr><td class="num">T${r.turn}</td><td>${esc(r.name)}</td><td class="num ${r.rank === 1 ? "ok" : ""}">${r.rank}</td></tr>`).join("");
+  const report = adv ? "/report/" + adv.file.replace(/\.json$/, ".html") : null;
+  $("finish").innerHTML = `
+    <div class="card fhead">
+      <div class="grade">${esc(f.grade)}</div>
+      <div><div class="label">Career complete</div><div class="fname">${esc(f.name)}</div>
+        <div class="fsub num">${f.rank_score.toLocaleString()} pts · ${f.fans.toLocaleString()} fans · ${f.wins} wins in ${f.races.length} races · ${f.skills.length} skills</div></div>
+      <div class="fbtns">${report ? `<a class="btn" id="frep" href="${report}" target="_blank">Open report</a>` : ""}
+        <a class="btn" id="fexp" href="/feedback.zip" title="Every career's decision log and report in one zip, to send back">Export feedback</a>
+        <button id="fback">Back to live</button></div>
+    </div>
+    <div class="card"><div class="fstats">${stats}</div></div>
+    <div class="card"><div class="label">Sparks</div><div class="sparks" style="margin-top:6px">${sparks || "<span class='fsub'>none</span>"}</div></div>
+    ${secrets ? `<div class="card"><div class="label">Secret events</div><ul>${secrets}</ul></div>` : ""}
+    <div class="card"><div class="label">Advisor vs your picks</div>${advisor}</div>
+    <div class="card"><details><summary>Races (${f.races.length})</summary><table>${races}</table></details>
+      <details><summary>Skills (${f.skills.length})</summary><div class="fsub">${f.skills.map(s => esc(s.name)).join(" · ")}</div></details></div>`;
+  $("fback").onclick = () => showFinish(false);
+  const ext = id => { const a = $(id); if (a && window.pywebview && window.pywebview.api) a.onclick = e => { e.preventDefault(); window.pywebview.api.open_external(a.getAttribute("href")); }; };
+  ext("frep"); ext("fexp");
+}
+function showFinish(on) {
+  $("finish").hidden = !on;
+  if (on) { $("waiting").hidden = true; $("app").hidden = true; }
+  else if (lastAdvice) { $("app").hidden = false; } else { $("waiting").hidden = false; }
+}
+async function loadFinish() {
+  clearTimeout(finishPoll);
+  const r = await (await fetch("/api/finish", {cache: "no-store"})).json();
+  if (!r.finish) return;
+  renderFinish(r.finish, r.advisor, r.building);
+  if (!r.advisor && r.building) finishPoll = setTimeout(loadFinish, 5000);
+}
+function onFinish(msg) {
+  finishData = msg.data;
+  renderFinish(finishData, null, true);
+  showFinish(true);
+  document.title = `${finishData.grade} ${finishData.name} · GM Advisor`;
+  loadFinish();
+}
+
+let lastAdvice = null;
 function render(msg) {
   const d = msg.data;
-  $("waiting").hidden = true; $("app").hidden = false;
+  $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
   renderTop(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
@@ -828,7 +925,8 @@ function connect() {
   ws.onopen = () => { delay = 500; setStatus(lastMeta, true); ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 20000); };
   ws.onmessage = ev => {
     const msg = JSON.parse(ev.data);
-    if (msg.type === "advice") render(msg);
+    if (msg.type === "advice") { lastAdvice = msg; render(msg); if (finishData && !$("finish").hidden && msg.meta && msg.meta.at > finishData.at) { finishData = null; showFinish(false); } }
+    else if (msg.type === "finish") onFinish(msg);
     else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); }
   };
   ws.onclose = () => { clearInterval(ping); setStatus(null, false); setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };

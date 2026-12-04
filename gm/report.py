@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import html
 import re
+import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
@@ -308,6 +309,31 @@ def check(b: Build) -> dict[str, tuple[int, int]]:
                                          sum(len(x.bought) for x in fin)),
         "mid-run buys in plan": (sum(len(x.ids & x.plan) for x in buys), sum(len(x.ids) for x in buys)),
         "evolutions": (sum(1 for s in k("evolution") if s.status == "followed"), len(k("evolution"))),
+    }
+
+
+def _opt_json(o: Option | None) -> dict | None:
+    return None if o is None else {"label": o.label, "score": o.score, "reasons": o.reasons[:4],
+                                   "breakdown": {k: round(v, 1) for k, v in o.breakdown.items()}}
+
+
+def career_json(c: Career, version: str = "") -> dict:
+    """The career's decision log as JSON (runs/feedback, for testers to send back): every
+    screen with the advisor's pick, the player's pick and the gap, misses first by value lost."""
+    screens = []
+    for s in c.screens:
+        screens.append({"kind": s.kind, "turn": s.turn, "title": s.title, "status": s.status,
+                        "lost": s.lost, "advisor": _opt_json(s.top), "runner_up": _opt_json(s.runner),
+                        "player": s.player, "player_option": _opt_json(s.player_option),
+                        "drivers": dict(list(s.drivers.items())[:5]), "note": s.note})
+    order = {"miss": 0, "near_tie": 1}
+    return {
+        "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "career": c.index, "run_id": c.run_id, "chara": c.chara, "turns": list(c.turns),
+        "agreement": {k: agreement(c.of(k)) for k in KINDS if c.of(k)},
+        "differences": sorted([x for x in screens if x["status"] in order],
+                              key=lambda x: (order[x["status"]], -(x["lost"] or 0))),
+        "screens": screens,
     }
 
 

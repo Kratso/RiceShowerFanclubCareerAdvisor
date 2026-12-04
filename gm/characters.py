@@ -49,9 +49,20 @@ def table(cfg: dict) -> dict:
 
 
 def entry(state: RunState, cfg: dict) -> dict | None:
+    """The trainee's entry: the hand-made card entry (data/characters.json) plus every secret
+    event of the character from data/events.sqlite (GameTora, tools/build_secret_events.py).
+    A hand-made event wins over the database's one of the same name."""
     if not _cc(cfg)["enabled"] or not state.card_id:
         return None
-    return table(cfg).get(str(state.card_id))
+    hand = table(cfg).get(str(state.card_id))
+    from .events import default_table
+    found = [se for se in default_table().db.secret.get(state.card_id // 100, ()) if "unvalued" not in se]
+    if not found:
+        return hand
+    e = dict(hand or {})
+    names = {x["name"] for x in e.get("secret_events") or ()}
+    e["secret_events"] = list(e.get("secret_events") or ()) + [se for se in found if se["name"] not in names]
+    return e
 
 
 def reward_value(rewards: dict, state: RunState, cfg: dict, race_bonus: bool = True) -> float:
@@ -87,7 +98,11 @@ def _tags(sid):
 
 
 def _won(state: RunState, req: dict) -> bool | None:
-    """True = won, False = can't be won any more (raced and lost, or the turn passed), None = to come."""
+    """True = won, False = can't be won any more (raced and lost, or the turn passed), None = to come.
+    {"any": [...]}: one of the races is enough."""
+    if req.get("any"):
+        got = [_won(state, r) for r in req["any"]]
+        return True if True in got else (None if None in got else False)
     from .parse import default_master          # lazy: parse imports this module's peers
     base = default_master().program_base
     want = req.get("program")
@@ -100,6 +115,8 @@ def _won(state: RunState, req: dict) -> bool | None:
 def _on_offer(state: RunState, req: dict) -> bool:
     """The race is this turn. `race_condition_array` lists the optional races on offer (an
     objective race isn't in it), so only those are checked against it."""
+    if req.get("any"):
+        return any(_on_offer(state, r) for r in req["any"])
     if state.turn != req["turn"]:
         return False
     return bool(req.get("objective")) or not state.races_on_offer or req.get("program") in state.races_on_offer
@@ -180,19 +197,21 @@ def infirmary_secret_value(cmd: Command, state: RunState, cfg: dict) -> tuple[fl
     return total, why
 
 
-def choice_bonus(event_name: str, number: int, n_choices: int, state: RunState, cfg: dict) -> tuple[float, list[str]]:
+def choice_bonus(event_name: str, number: int, n_choices: int, state: RunState, cfg: dict,
+                 story: int = 0) -> tuple[float, list[str]]:
     """Extra value of event choice `number` for this trainee: unlocking a secret event, or
     steering a chain toward its best ending (half the gap at each step: the other step can
     still go either way)."""
     e = entry(state, cfg)
-    if not e or not event_name:
+    if not e or not (event_name or story):
         return 0.0, []
-    name = event_name.strip().lower()
+    name = (event_name or "").strip().lower()
     p = _cc(cfg)["win_prob"]
     total, why = 0.0, []
     for se in e.get("secret_events") or ():
         u = se.get("unlock")
-        if u and u["event"].lower() == name and u["choice"] == number:
+        hit = u and ((story and u.get("story") == story) or (u.get("event") or "").lower() == name)
+        if hit and u["choice"] == number:
             total += p * reward_value(se["rewards"], state, cfg)
             why.append(f"unlocks secret event “{se['name']}”" + (f" ({se['note']})" if se.get("note") else ""))
     for ch in e.get("chains") or ():

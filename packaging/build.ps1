@@ -8,7 +8,7 @@ $root = Split-Path $PSScriptRoot
 $py = Join-Path $root ".venv\Scripts\python.exe"
 $build = Join-Path $root "build"
 $dist = Join-Path $build "dist\GM Advisor"
-$version = Get-Date -Format "yyyy.M.d"
+$version = (& $py -c "import sys; sys.path.insert(0, r'$root'); from gm.version import VERSION; print(VERSION)").Trim()   # gm/version.py
 New-Item -ItemType Directory -Force $build | Out-Null
 
 function Invoke-PyInstaller($spec, $distpath) {

@@ -317,7 +317,9 @@ py tools\report.py captures --check          # also print the compare tools' hea
 GM Advisor installs as a Windows app that draws the panel as an overlay on top of the game,
 like the UmaLadder Companion's overlay. No terminal, no Python needed.
 
-**Install:** run `build\GM-Advisor-Setup.exe`. It installs for your user only (no admin), adds
+**Install:** download `GM-Advisor-Setup.exe` from the
+[releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/releases) (or build it,
+below) and run it. It installs for your user only (no admin), adds
 Start menu and desktop shortcuts and an entry in Settings > Apps (uninstall there). Running a
 newer setup updates in place. The app starts right after setup.
 
@@ -330,15 +332,17 @@ newer setup updates in place. The app starts right after setup.
 - Drag the toolbar to move it and the corner grip to resize it. Its place is kept relative to
   the game, so it follows the game window. It shows while the game or the overlay is the
   active window, and hides when the game is minimised or another program is in front.
-- Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = only the suggestion or event
-  pick, with the window sized to it), **Reports** (opens the run reports in your browser),
+- Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
+  mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Reports** (opens the run reports in your browser),
   **–** hide, **×** quit.
 - **Ctrl+Shift+G** hides and shows the overlay from anywhere (`hotkey` in overlay.json, e.g.
   `"Alt+F9"`). Starting the app again while it runs shows the running overlay.
 - Your files live in `%LOCALAPPDATA%\GM Advisor`: `config.yaml`, `data\events.sqlite`,
   `captures\`, `runs\` (targets, reports), `overlay.json` and `gm-advisor.log`. Updates and
   uninstalls keep them. The shipped `data\*.json` are refreshed there on every start, while
-  `config.yaml` and `events.sqlite` are copied only when missing.
+  `config.yaml` is copied only when missing. `events.sqlite` is copied when missing; after an
+  update, the shipped odds and secret events replace yours, new known events are added, and the
+  outcomes you have seen are kept (`gm.eventdb.merge_shipped`).
 - If a gm-advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
   terminal), the overlay shows that panel instead of starting its own. If another program
   holds UDP 17229 but no panel answers, the app says so instead of starting.
@@ -370,6 +374,37 @@ a browser beside a portrait game window:
   scroll on their own instead of the whole page (`gm/report.py`; the Reports tab adds the
   same rule to reports written before this).
 - Above 760 px nothing changes.
+
+## Milestone 11 / testers: end of career, feedback, secret events, releases
+
+**End-of-career screen.** When a career ends (the game's `single_mode_finish_common`
+response), the panel shows the trainee's grade, final stats against their caps, sparks, races
+and skills, which race-win secret events were earned or missed (and at which race), and the
+advisor's agreement with your picks plus the biggest gaps (`gm/finish.py`). Nothing about the
+player account is kept. The next career's first turn brings the live panel back; **Back to
+live** does it at once.
+
+**Feedback log.** As the career ends, the app rebuilds its report and writes a decision log,
+`runs\feedback\career-NN-<run>.json`: every screen with the advisor's pick, the runner-up,
+your pick, the value lost and the score drivers, misses first (`gm.report.career_json`,
+`tools\report.py --json DIR`). **Export feedback** on the end screen (or `/feedback.zip`)
+zips every decision log, the readable reports and `config.yaml` to send back. Captures are
+never included: they hold account data.
+
+**Secret events for every trainee.** `tools\build_secret_events.py` reads GameTora's
+training-event data once and stores every character's secret events (Japanese-server
+characters included, so upcoming trainees are covered) in the `secret_events` table of
+`data/events.sqlite`: 137 events for 109 characters, 91 with race or event-choice conditions
+the advisor can value. The rest are shown, not scored. Hand entries in `data/characters.json`
+win by name.
+
+```powershell
+py tools\build_secret_events.py                 # fetch once and rebuild the table
+```
+
+**Version and releases.** `gm/version.py` holds the version. The installer is published on
+the [releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/releases) as
+`GM-Advisor-Setup.exe`, tagged `v<version>`.
 
 ## Phase 0 checklist (done)
 
