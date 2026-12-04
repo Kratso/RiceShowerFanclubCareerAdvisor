@@ -44,6 +44,13 @@ class Skills(unittest.TestCase):
         self.s.conditions = frozenset({skills.FAST_LEARNER})
         self.assertEqual(skills.price(self.id["On the Attack"], self.s), 108)
 
+    def test_ramonu_counts_every_speed_skill(self):
+        vel = self.m.velocity_skills
+        for n in ("Festive Miracle", "High Speed", "Divine Speed", "Medium Straightaways ○"):   # target or current speed
+            self.assertIn(self.id[n], vel, n)
+        for n in ("Intimidate", "Corner Adept ×"):            # debuffs on rivals, × skills
+            self.assertNotIn(self.id[n], vel, n)
+
     def test_sp_spent_counts_toward_the_budget(self):
         from gm.targets import build_model
         self.s.skill_tips = {}

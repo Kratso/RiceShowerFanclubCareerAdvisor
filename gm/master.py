@@ -125,7 +125,7 @@ def skill_tags_of(condition: str) -> SkillTags:
                      frozenset(int(m) for m in re.findall(r"track_id==(\d+)", condition)))
 
 
-VELOCITY_ABILITY = 27                       # skill_data ability_type: target speed up
+VELOCITY_ABILITIES = (21, 22, 27)           # skill_data ability_type: current speed (21, 22), target speed (27)
 RAMONU_WIT = 30134                          # [Radiant] Mejiro Ramonu: Training Effectiveness per velocity skill
 RACE_BONUS_EFFECT = 15                      # support_card_effect_table.type: Race Bonus
 HINT_LEVEL_EFFECT = 17                      # support_card_effect_table.type: Hint Lv Up (extra levels per hint)
@@ -277,12 +277,16 @@ class Master:
 
     def _load_skill_tags(self, q) -> None:
         try:
-            for sid, c1, c2, a1, a2, a3, b1, b2, b3, grp, rar in q(
-                    "select id, condition_1, condition_2, ability_type_1_1, ability_type_1_2, ability_type_1_3, "
-                    "ability_type_2_1, ability_type_2_2, ability_type_2_3, group_id, rarity from skill_data"):
+            ab = ", ".join(f"ability_type_{i}_{j}, float_ability_value_{i}_{j}, target_type_{i}_{j}"
+                           for i in (1, 2) for j in (1, 2, 3))
+            for row in q(f"select id, condition_1, condition_2, group_id, rarity, {ab} from skill_data"):
+                sid, c1, c2, grp, rar = row[:5]
                 self.skill_tags[sid] = skill_tags_of(f"{c1 or ''} {c2 or ''}")
                 self.skill_group[sid] = (grp, rar)
-                if VELOCITY_ABILITY in (a1, a2, a3, b1, b2, b3):
+                # Ramonu counts any skill that raises the trainee's own speed: target or current
+                # speed, on herself (target_type 1), not a debuff on rivals or a × skill.
+                abilities = zip(row[5::3], row[6::3], row[7::3])
+                if any(a in VELOCITY_ABILITIES and (v or 0) > 0 and tt == 1 for a, v, tt in abilities):
                     self.velocity_skills.add(sid)
                 if rar <= 2 and re.search(r"corner_random|straight_random|corner==|is_straight|straight_front_type",
                                           f"{c1 or ''} {c2 or ''}"):
