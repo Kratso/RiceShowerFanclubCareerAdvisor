@@ -265,6 +265,17 @@ def hint_value(sup: SupportOnFacility, state: RunState, cfg: dict) -> tuple[floa
     return v / groups, rel
 
 
+def click_hint_value(supports: list[SupportOnFacility], state: RunState, cfg: dict) -> float:
+    """Expected hint value of one click: when several cards show a hint icon, only one of
+    them gives its hint, picked at random (in the captures a click with 2-3 icons never raised
+    two skill hints). NPC partners (Director, Journalist) and the goddesses never hint; the
+    parser already leaves them out of `supports`."""
+    hinting = [s for s in supports if s.has_hint]
+    if not hinting:
+        return 0.0
+    return sum(hint_value(s, state, cfg)[0] for s in hinting) / len(hinting)
+
+
 def nominal_mood(cmd: Command, cfg: dict) -> int:
     """Mood steps an action gives (outings); trainings and races give none."""
     if cmd.kind != "outing":
@@ -740,9 +751,8 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         reasons += chain_r
     hinting = [s for s in cmd.supports if s.has_hint]
     if hinting:
-        hv = [hint_value(s, state, cfg) for s in hinting]
-        rel = [r for _, r in hv]
-        bd["hints"] = ok * sum(v for v, _ in hv)
+        rel = [hint_value(s, state, cfg)[1] for s in hinting]
+        bd["hints"] = ok * click_hint_value(cmd.supports, state, cfg)
         if any(r < 0.5 for r in rel):
             reasons.append("hint mostly off-style / off-distance")
     else:
@@ -917,9 +927,10 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
             return 0.0, []
         heads = len(cmd.supports)
         sp = blue_sp(cmd.supports, state.sp_bonus_on_board)
-        fresh = [s for s in cmd.supports if not s.has_hint]
-        new_hints = len(fresh)
-        hints_v = sum(hint_value(s, state, cfg)[0] for s in fresh)
+        # Blue hints every card; the click alone would have given one of the icon cards' hints.
+        new_hints = heads - (1 if any(s.has_hint for s in cmd.supports) else 0)
+        hints_v = (sum(hint_value(s, state, cfg)[0] for s in cmd.supports)
+                   - click_hint_value(cmd.supports, state, cfg))
         v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5))
         return v, [f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"]
     if color == Color.YELLOW:

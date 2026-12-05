@@ -518,6 +518,27 @@ class CardHints(Base):
         v = ev.hint_value(self.card(pool=(), stats={"guts": 6}), self.state, self.cfg)[0]
         self.assertAlmostEqual(v, ev.gains_value({"guts": 6}, self.state, self.cfg))
 
+    def test_one_random_hint_per_click(self):
+        a = self.card(levels=1, pool=(1,))
+        b = self.card(levels=5, pool=(2,))
+        va, vb = (ev.hint_value(x, self.state, self.cfg)[0] for x in (a, b))
+        self.assertAlmostEqual(ev.click_hint_value([a, b], self.state, self.cfg), (va + vb) / 2)
+        quiet = S(card_id=1, has_hint=False, hint_pool=((3, self.any),), hint_levels=1)
+        self.assertAlmostEqual(ev.click_hint_value([a, quiet], self.state, self.cfg), va)
+        self.assertEqual(ev.click_hint_value([quiet], self.state, self.cfg), 0.0)
+
+    def test_blue_adds_the_hints_the_click_would_not_give(self):
+        from gm.state import Command
+        a = self.card(levels=1, pool=(1,))
+        b = self.card(levels=5, pool=(2,))
+        va, vb = (ev.hint_value(x, self.state, self.cfg)[0] for x in (a, b))
+        cmd = Command("speed", "train", supports=[a, b])
+        v, why = ev.active_value(ev.Color.BLUE, cmd, self.state, self.cfg)
+        sp = ev.blue_sp(cmd.supports, self.state.sp_bonus_on_board) * ev.sp_weight(self.state, self.cfg)
+        extra = va + vb - (va + vb) / 2
+        self.assertAlmostEqual(v, sp + extra * self.cfg["absorb"]["blue_hint_value"])
+        self.assertIn("1 new hint", why[0])
+
     def test_unknown_card_falls_back_to_flat_weight(self):
         v, share = ev.hint_value(S(card_id=1, has_hint=True), self.state, self.cfg)
         self.assertEqual(share, 1.0)
