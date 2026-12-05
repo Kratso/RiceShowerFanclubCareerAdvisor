@@ -319,7 +319,8 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
 
 def shard_value(color: Color, state: RunState, cfg: dict, ctx: dict) -> float:
     """One fragment of `color` on the next slot: the scorer's fragment value (type unknown, so
-    averaged over the six types). 0 with a full tree or a Wisdom waiting."""
+    averaged over the six types). 0 with a full tree, a Wisdom waiting, or a Wisdom absorbed this
+    turn (nothing drops until the next turn)."""
     from . import evaluate as ev
     vals = []
     for t in FragType:
@@ -360,7 +361,9 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
             if pick and pick[0] is not None:
                 reasons.append(f"Ancestors pick is {pick[0].value.upper()} ({pick[1]})"
                                if pick[0].value == e.target else f"not the Ancestors pick ({pick[0].value})")
-            if state.wisdom_ready or len(state.tree) >= 8:
+            if state.absorbed_this_turn:
+                reasons.append("Wisdom absorbed this turn: the shard is lost")
+            elif state.wisdom_ready or len(state.tree) >= 8:
                 reasons.append("tree full: the shard is lost")
         if e.kind == "energy" and e.amount > 0 and state.energy + e.amount > state.max_energy:
             reasons.append("energy would overflow")

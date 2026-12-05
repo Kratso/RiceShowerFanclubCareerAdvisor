@@ -350,13 +350,64 @@ class ValueTerms(Base):
         s = parse("t25_objective_race")
         race = next(c for c in s.commands if c.id == "race")
         bd, why = ev.race_value(race, s, self.cfg)
-        self.assertEqual(bd["race"], self.cfg["races"]["objective"])
+        from gm.targets import objective_grade
+        want = ev.race_reward_value(s, self.cfg, grade=objective_grade(s.objective_programs.get(s.turn)))[0]
+        self.assertAlmostEqual(bd["race"], want)
+        self.assertGreater(bd["race"], 0)
+        self.assertIn("SP with the events after it", why[0])
         free = Command("race", "race")
         s.turn, s.fans = 40, 1000
         bd, _ = ev.race_value(free, s, self.cfg)
         self.assertGreater(bd["fans"], 0)
         s.fans = 10 ** 7
         self.assertNotIn("fans", ev.race_value(free, s, self.cfg)[0])
+
+    def test_race_rewards_by_grade_and_race_bonus(self):
+        from gm import targets as tg
+        s = parse("t25_objective_race")
+        s.race_bonus = 25
+        g1 = tg.race_gains(s, self.cfg, grade=100)
+        self.assertEqual(g1, (16, 56))
+        self.assertGreater(ev.race_reward_value(s, self.cfg, grade=100)[0],
+                           ev.race_reward_value(s, self.cfg, grade=400)[0])
+        s.race_bonus = 50
+        st, sp = tg.race_gains(s, self.cfg, grade=100)
+        self.assertAlmostEqual(sp, 56 * 1.5 / 1.25)
+        self.assertEqual(tg.race_gains(s, self.cfg, turn=48)[1], 225 * 1.5 / 1.25)
+
+    def test_fixed_gains_still_to_come(self):
+        from gm import targets as tg
+        s = parse("t25_objective_race")
+        s.race_bonus, s.race_turns = 25, []
+        s.objective_turns, s.objective_programs = [], {}
+        s.turn = 73                            # only the GM final is left
+        self.assertAlmostEqual(tg.fixed_gains_left(s, self.cfg)[0], 125 / 5)
+        s.turn = 49                            # 72 and 78
+        self.assertAlmostEqual(tg.fixed_gains_left(s, self.cfg)[0], (205 + 125) / 5)
+        s.objective_turns, s.objective_programs = [60], {}
+        self.assertAlmostEqual(tg.fixed_gains_left(s, self.cfg)[0], (205 + 125 + 16) / 5)
+
+    def test_sure_gains_lower_a_stat_near_its_cap(self):
+        s = parse("t25_objective_race")
+        s.stat_model = None
+        cfg = copy.deepcopy(self.cfg)
+        stat = "speed"
+        s.stats[stat] = s.cap(stat) - 30
+        cfg.setdefault("targets", {})["fixed_gains"] = False
+        off = ev.stat_weight(stat, s, cfg)
+        s.stat_model = None
+        cfg["targets"]["fixed_gains"] = True
+        on = ev.stat_weight(stat, s, cfg)
+        self.assertLess(on, off)
+
+    def test_no_shard_value_after_an_absorb(self):
+        s = parse("t19_mid_tree")
+        speed = next(c for c in s.commands if c.id == "speed" and c.fragment)
+        self.assertGreater(ev.fragment_value(speed, s, self.cfg, None, 1.0)[0], 0)
+        s.absorbed_this_turn = True
+        self.assertEqual(ev.fragment_value(speed, s, self.cfg, None, 1.0)[0], 0)
+        from gm import events
+        self.assertEqual(events.shard_value(ev.Color.BLUE, s, self.cfg, {}), 0)
 
     def test_facility_progress(self):
         s = parse("t19_mid_tree")

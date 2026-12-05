@@ -589,6 +589,7 @@ class StatModel:
     cfg: dict = field(repr=False, default_factory=dict)
     sp_spent: int = 0                  # SP already spent on skills this run
     sp_target_left: int = 0            # the SP budget less what's spent: what the projection must reach
+    fixed: float = 0.0                 # each stat's sure gain from the run's forced races still to come
 
     def weight_at(self, stat: str, value: float) -> float:
         """Marginal weight of `stat` at `value` (weighted stat points per point)."""
@@ -615,13 +616,17 @@ class StatModel:
         return base * m * ln.boost
 
     def weight(self, stat: str) -> float:
-        return self.weight_at(stat, self.lines[stat].value)
+        """Marginal weight of one more point now. A point trained now lands on top of the sure
+        gains still to come (`fixed`: forced races and the events after them), so the taper and
+        the cap are read there."""
+        return self.weight_at(stat, self.lines[stat].value + self.fixed)
 
     def value(self, stat: str, delta: float) -> float:
-        """Value of +delta (or -delta) of `stat` from its current value: the integral of weight_at."""
+        """Value of +delta (or -delta) of `stat` from its current value (plus the sure gains
+        still to come): the integral of weight_at."""
         if not delta:
             return 0.0
-        v0 = self.lines[stat].value
+        v0 = self.lines[stat].value + self.fixed
         lo, hi = sorted((v0, v0 + delta))
         steps = max(1, min(int(math.ceil((hi - lo) / 5)), 60))
         h = (hi - lo) / steps
@@ -676,8 +681,75 @@ def build_model(state: RunState, cfg: dict, targets: Targets | None = None,
         spent = 0
     left = max(targets.sp - spent, 0)
     sp_mult = max(taper(sp_proj, max(left, 1), float("inf"), tc.get("taper") or {}), tc.get("sp_floor", 0.6))
+    fixed = fixed_gains_left(state, cfg)[0] if tc.get("fixed_gains", True) else 0.0
     return StatModel(targets, lines, state.skill_pts, sp_proj, round(sp_mult, 3), state.turn, curve.source, cfg,
-                     spent, left)
+                     spent, left, round(fixed, 1))
+
+
+# Stats (summed over the five) and SP from a race click to the next action: the race's rewards
+# plus the fixed events right after it. Medians of the recorded runs at Race Bonus 25%
+# (`races.rewards` / `races.year_end` in config.yaml override them).
+RACE_REWARDS = {100: (16, 56), 200: (21, 43), 300: (14, 43), 400: (6, 37), 700: (8, 37), 800: (14, 37), 900: (14, 37)}
+YEAR_END_GAINS = {24: (116, 178), 48: (212, 225), 72: (205, 266), 78: (125, 100)}
+REFERENCE_RACE_BONUS = 25
+
+
+def _pairs(table, default: dict) -> dict[int, tuple[float, float]]:
+    if not table:
+        return default
+    return {int(k): (float(v.get("stats", 0)), float(v.get("sp", 0))) for k, v in table.items()}
+
+
+def race_scale(state: RunState, cfg: dict) -> float:
+    """The deck's Race Bonus against the reference the reward tables were measured at."""
+    rb = getattr(state, "race_bonus", None)
+    ref = (cfg.get("races") or {}).get("reference_race_bonus", REFERENCE_RACE_BONUS)
+    return (1 + rb / 100) / (1 + ref / 100) if rb is not None else 1.0
+
+
+def race_gains(state: RunState, cfg: dict, grade: int | None = None, turn: int | None = None) -> tuple[float, float]:
+    """(stats summed over the five, SP) a won race brings with this deck: a year-end race
+    by `turn` (24 / 48 / 72 / 78), else a career race by `grade` (100 = G1 ... 900 = debut)."""
+    rc = cfg.get("races") or {}
+    if turn in YEAR_END_GAINS:
+        st, sp = _pairs(rc.get("year_end"), YEAR_END_GAINS).get(turn, YEAR_END_GAINS[turn])
+    else:
+        table = _pairs(rc.get("rewards"), RACE_REWARDS)
+        st, sp = table.get(grade or 100, table.get(100, RACE_REWARDS[100]))
+    k = race_scale(state, cfg)
+    return st * k, sp * k
+
+
+def objective_grade(program: int | None) -> int:
+    """Grade of an objective race's program (G1 when unknown)."""
+    if not program:
+        return 100
+    try:
+        from .parse import default_master
+        info = default_master().career_program(program)
+    except Exception:              # noqa: BLE001  (no master.mdb)
+        info = None
+    return info[3] if info and info[3] else 100
+
+
+def fixed_gains_left(state: RunState, cfg: dict) -> tuple[float, float]:
+    """(each stat's share, SP) the run still gets for sure from its forced races: the year-end
+    races (24 / 48 / 72 and the final on 78) and the objective races from this turn on, with the
+    fixed events after them. Wins assumed; stats split evenly over the five."""
+    from . import calendar as cal
+    st = sp = 0.0
+    turn = state.turn
+    raced = set(getattr(state, "race_turns", ()) or ())
+    for t in YEAR_END_GAINS:
+        if t >= turn and t not in raced:
+            a, b = race_gains(state, cfg, turn=t)
+            st, sp = st + a, sp + b
+    progs = getattr(state, "objective_programs", {}) or {}
+    for t in getattr(state, "objective_turns", ()) or ():
+        if t >= turn and t not in raced and t not in YEAR_END_GAINS and t <= cal.LAST_TURN:
+            a, b = race_gains(state, cfg, grade=objective_grade(progs.get(t)))
+            st, sp = st + a, sp + b
+    return st / len(STATS), sp
 
 
 def stat_model(state: RunState, cfg: dict) -> StatModel:

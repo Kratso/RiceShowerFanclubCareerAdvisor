@@ -4,7 +4,9 @@ Race entry. The race list opens on the client (home command 401) without a packe
 on offer come with the main turn (`race_condition_array`, `RunState.races_on_offer`). Each is
 scored like the main turn's race option, per race:
 
-* grade: `races.entry.grade_mult` x the flat race value (`weights.race_base`, x Race Bonus);
+* rewards: the stats and SP a won race of that grade brings, with the fixed events after it
+  (measured in the recorded runs, x Race Bonus; `races.rewards`). `races.rewards_by_grade:
+  false` goes back to `races.entry.grade_mult` x the flat `weights.race_base`;
 * fit: the trainee's distance and ground aptitude for the course (`races.entry.fit`): a
   B-or-worse course mostly loses, and so mostly misses the rewards;
 * fans for 1st (master.mdb `single_mode_fan_count`) while the run is behind its fan curve;
@@ -45,6 +47,7 @@ class RaceOption:
     fit: float
     value: float
     reasons: list[str] = field(default_factory=list)
+    grade_id: int = 0
 
 
 def _sec(cfg: dict, key: str, default: dict) -> dict:
@@ -91,7 +94,10 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
         fit, apt = course_fit(state, dist, ground, cfg)
         p = fit * e["win_prob"]
         bd, why = {}, []
-        bd["race"] = w.get("race_base", 30) * scale * e["grade_mult"].get(grade, 0.3) * fit
+        if rc.get("rewards_by_grade", True):
+            bd["race"] = ev.race_reward_value(state, cfg, grade=grade)[0] * fit
+        else:
+            bd["race"] = w.get("race_base", 30) * scale * e["grade_mult"].get(grade, 0.3) * fit
         if apt:
             why.append(apt + ("" if fit >= 1 else f": {fit:.0%} of the rewards expected"))
         fans = m.fan_counts.get(fset, {}).get(1, 0)
@@ -110,7 +116,7 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
             bd["objective"] = gv * (fit if fit < 1 else 1.0)
             why += gr
         out.append(RaceOption(pid, name, ev.GRADE_NAMES.get(grade, str(grade)), dist,
-                              GROUND.get(ground, "?"), fit, round(sum(bd.values()), 1), why))
+                              GROUND.get(ground, "?"), fit, round(sum(bd.values()), 1), why, grade))
     return sorted(out, key=lambda r: r.value, reverse=True)
 
 

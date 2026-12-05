@@ -211,7 +211,26 @@ goddess_outings:
   ramp_power: 3
 
 races:
-  objective: 30                # forced anyway; only matters next to an absorb choice
+  # A won race's stats (summed over the five) and SP, with the fixed events right after it:
+  # medians of the recorded runs from the race click to the next action, at Race Bonus 25%
+  # (scaled by the deck's Race Bonus). Optional and objective races of a grade matched.
+  rewards_by_grade: true       # false: the old flat weights.race_base x entry.grade_mult
+  rewards:
+    100: {stats: 16, sp: 56}   # G1
+    200: {stats: 21, sp: 43}   # G2
+    300: {stats: 14, sp: 43}   # G3
+    400: {stats: 6, sp: 37}    # OP
+    700: {stats: 8, sp: 37}    # Pre-OP
+    800: {stats: 14, sp: 37}   # Maiden
+    900: {stats: 14, sp: 37}   # Debut
+  # Year-end races with the year-end events after them (78: the GM final's own rewards only).
+  # The stat model counts these and the objective races still to come as sure gains: a stat
+  # trained now lands on top of them (targets.fixed_gains: false turns that off).
+  year_end:
+    24: {stats: 116, sp: 178}
+    48: {stats: 212, sp: 225}
+    72: {stats: 205, sp: 266}
+    78: {stats: 125, sp: 100}
   fans_per_race: 6000
   fan_value_per_1000: 2        # only while fans are behind the curve below
   fan_goal: {24: 15000, 48: 70000, 72: 150000}

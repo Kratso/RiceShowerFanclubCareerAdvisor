@@ -136,6 +136,7 @@ class RunState:
     race_result: Optional[object] = None                           # gm.racelist.RaceResult on a race's result screen
     continues_left: Optional[int] = None                          # home_info.available_continue_num (alarm clocks)
     objective_turns: list[int] = field(default_factory=list)      # turns of the route's objective races (master.mdb)
+    objective_programs: dict = field(default_factory=dict)        # objective turn -> program id (master.mdb)
     event: Optional[PendingEvent] = None   # Milestone 5: event on screen (first of unchecked_event_array)
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
 

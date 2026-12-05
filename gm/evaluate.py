@@ -445,8 +445,8 @@ def colour_values(state: RunState, cfg: dict, target: Color | None, p: pacing.Pa
 def fragment_value(cmd: Command, state: RunState, cfg: dict, target: Color | None,
                    press: float, wisdom_v: float | None = None,
                    colour_values: dict[Color, float] | None = None) -> tuple[float, list[str]]:
-    if not cmd.fragment or state.wisdom_ready:
-        return 0.0, []
+    if not cmd.fragment or state.wisdom_ready or state.absorbed_this_turn:
+        return 0.0, []          # a full tree takes nothing; after an absorb nothing drops until next turn
     fc = _sec(cfg, "fragments")
     wisdom_v = fc["wisdom_value"] if wisdom_v is None else wisdom_v
     count = 2 if cmd.objective else cmd.fragment.count
@@ -573,21 +573,53 @@ def heal_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
     return v, [f"heals {why}"]
 
 
+def race_reward_value(state: RunState, cfg: dict, grade: int | None = None,
+                      turn: int | None = None) -> tuple[float, float, float]:
+    """(value, stats, SP) of a won race's rewards plus the fixed events after it (measured in
+    the recorded runs, x the deck's Race Bonus): a year-end race by `turn`, else by `grade`.
+    The stats are spread evenly over the five."""
+    from .targets import race_gains
+    st, sp = race_gains(state, cfg, grade=grade, turn=turn)
+    v = gains_value({s: st / len(STAT_CAPS) for s in STAT_CAPS}, state, cfg) + sp * sp_weight(state, cfg)
+    return v, st, sp
+
+
 def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, float], list[str]]:
     w = _sec(cfg, "weights")
     rc = cfg.get("races") or {}
     bd, reasons = {}, []
-    # Race rewards scale with the deck's Race Bonus; race_base / objective were tuned on decks
-    # around `reference_race_bonus`.
-    mult = race_bonus_mult(state)
-    scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
-    if cmd.objective:
+    rb = f" (Race Bonus {state.race_bonus}%)" if state.race_bonus is not None else ""
+    by_grade = rc.get("rewards_by_grade", True)
+    if cmd.objective and not by_grade:
+        mult = race_bonus_mult(state)
+        scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
         bd["race"] = rc.get("objective", w["race_base"]) * scale
         reasons.append("objective race")
         return bd, reasons
-    bd["race"] = w["race_base"] * scale
-    if state.race_bonus is not None:
-        reasons.append(f"Race Bonus {state.race_bonus}%")
+    if cmd.objective:
+        from .targets import objective_grade
+        if state.turn in YEAR_END_TURNS or state.turn == cal.GM_TURN:
+            v, st, sp = race_reward_value(state, cfg, turn=state.turn)
+        else:
+            v, st, sp = race_reward_value(state, cfg, grade=objective_grade(state.objective_programs.get(state.turn)))
+        bd["race"] = v
+        reasons.append(f"objective race: ≈+{st:.0f} stats, +{sp:.0f} SP with the events after it{rb}")
+        return bd, reasons
+    from .racelist import rank_races
+    try:
+        best = next(iter(rank_races(state, cfg)), None) if by_grade else None
+    except Exception:          # noqa: BLE001  (no master.mdb)
+        best = None
+    if best is not None and best.grade_id:
+        v, st, sp = race_reward_value(state, cfg, grade=best.grade_id)
+        bd["race"] = v * best.fit
+        reasons.append(f"{best.grade} {best.name}: ≈+{st * best.fit:.0f} stats, +{sp * best.fit:.0f} SP{rb}")
+    else:
+        mult = race_bonus_mult(state)
+        scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
+        bd["race"] = w["race_base"] * scale
+        if state.race_bonus is not None:
+            reasons.append(f"Race Bonus {state.race_bonus}%")
     pen, why = consecutive_race_penalty(state, cfg)
     if pen:
         bd["race_streak"] = -pen
@@ -816,7 +848,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     reasons += fr
 
     anc = next((s for s in cmd.supports if s.is_ancestors), None)
-    if anc and cmd.kind == "train" and not state.wisdom_ready:
+    if anc and cmd.kind == "train" and not state.wisdom_ready and not state.absorbed_this_turn:
         awarded = fragments_awarded(len(state.tree), cmd.fragment.count if cmd.fragment else 0)
         slot = len(state.tree) + awarded
         if slot < TREE_SIZE:
