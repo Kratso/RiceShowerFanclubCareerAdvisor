@@ -587,8 +587,32 @@ class CardHints(Base):
         v, why = ev.active_value(ev.Color.BLUE, cmd, self.state, self.cfg)
         sp = ev.blue_sp(cmd.supports, self.state.sp_bonus_on_board) * ev.sp_weight(self.state, self.cfg)
         extra = va + vb - (va + vb) / 2
-        self.assertAlmostEqual(v, sp + extra * self.cfg["absorb"]["blue_hint_value"])
+        bond = ev.supports_bond_value(cmd.supports, self.state, self.cfg, blue=True) \
+            - ev.supports_bond_value(cmd.supports, self.state, self.cfg)
+        self.assertGreater(bond, 0)
+        self.assertAlmostEqual(v, sp + extra * self.cfg["absorb"]["blue_hint_value"] + bond)
         self.assertIn("1 new hint", why[0])
+
+    def test_bond_brings_the_rainbow_forward(self):
+        s = self.state
+        s.turn = 10
+        far = ev.bond_value(10, 7, s, self.cfg, "speed")
+        near = ev.bond_value(73, 7, s, self.cfg, "speed")
+        self.assertAlmostEqual(far, near)                        # same turns gained while the end is far
+        self.assertAlmostEqual(ev.bond_value(78, 7, s, self.cfg, "speed"), near * 2 / 7)   # only 2 points count
+        self.assertEqual(ev.bond_value(85, 7, s, self.cfg, "speed"), 0)
+        s.turn = 70                                              # 8 turns left: bond 10 can't reach 80 in time
+        self.assertEqual(ev.bond_value(10, 7, s, self.cfg, "speed"), 0)
+        self.assertGreater(ev.bond_value(75, 5, s, self.cfg, "speed"), 0)
+        s.turn = 50                                              # Progenitors keeps the flat value, faded out by 40
+        self.assertEqual(ev.bond_value(40, 7, s, self.cfg, "group", ancestors=True), 0)
+
+    def test_hint_bond_goes_to_one_card_unless_blue(self):
+        a, b, c = (S(card_id=i, has_hint=h, bond=20) for i, h in ((1, True), (2, True), (3, False)))
+        cards = [a, b, c]
+        self.assertEqual(ev.click_bond(a, cards, self.cfg), 7 + 5 / 2)
+        self.assertEqual(ev.click_bond(c, cards, self.cfg), 7)
+        self.assertEqual(ev.click_bond(c, cards, self.cfg, blue=True), 12)
 
     def test_unknown_card_falls_back_to_flat_weight(self):
         v, share = ev.hint_value(S(card_id=1, has_hint=True), self.state, self.cfg)

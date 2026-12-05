@@ -91,7 +91,7 @@ weights:
   stat: {speed: 1.0, stamina: 1.0, power: 1.0, guts: 0.8, wit: 0.9}
   skill_pts: 0.75        # per SP (0.5 -> 0.75: aim for more SP; skills picked by hand at the end)
   hint: 15               # per support hint on the facility
-  bond_per_card: 6       # per card below orange bond, decays to 0 by bond_decay_turn
+  bond_per_card: 6       # Progenitors / friend / group cards (no rainbow): per training below 80, fades to 0 by bond_decay_turn
   bond_decay_turn: 40
   energy: 0.35           # base value of 1 energy point
   energy_low_mult: 1.6   # applied when energy < energy_low
@@ -111,6 +111,18 @@ mood:
   train_share: 0.7       # share of those turns spent training
   fallback_turn_value: 30   # per-turn training value when the screen has no trainings
   nominal: {outing: 1, "outing:goddess": 1, summer_outing: 1}
+
+# Bond of cards that can rainbow: each point brings the card's rainbow (80) closer. It needs
+# (80 - bond) / per_training more trainings with it, about one every turns_per_training turns;
+# every turn of rainbow before the run ends is worth rainbow_turn_value. Points past 80, or that
+# can't bring the rainbow before the end, count nothing. Captures: a training gives each card +7,
+# a hint +5 more to the card whose hint fires (one per click), a Blue pop +5 to every card.
+bond:
+  per_training: 7
+  hint: 5
+  turns_per_training: 4
+  rainbow_turn_value: 1.5
+  rainbow_at: 80
 
 # Pure Passion: Progenitors and Guides (condition 102): the goddess card gives friendship training
 # for ~4 turns (3-5 in the captures), +8 to +14 stats when trained with it. It starts on the

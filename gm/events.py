@@ -278,6 +278,21 @@ def _bond_full(state: RunState, card_or_chara: int) -> bool:
     return False
 
 
+def _bond_target(state: RunState, tid: int) -> tuple[int | None, str, bool]:
+    """(bond, card type, Progenitors?) of the deck card an event's bond goes to (by support
+    card id or character id); bond None when it can't be told."""
+    from .parse import default_master
+    m = default_master()
+    card = tid if tid in (state.deck_cards or {}) else None
+    if card is None and tid < 10000 and m.cards:
+        card = next((cid for cid in state.deck_cards or {} if cid in m.cards and m.cards[cid].chara_id == tid), None)
+    if card is None:
+        return (None, "", tid in (30137, 9040))
+    info = m.card(card)
+    return (state.deck_cards.get(card, 0), "friend" if info and info.is_friend else (info.card_type if info else ""),
+            bool(info and info.is_ancestors))
+
+
 def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict) -> tuple[str, float]:
     """(breakdown key, value) of one effect, in the scorer's weighted-stat units."""
     from . import evaluate as ev
@@ -299,10 +314,13 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
         tid = int(e.target)
         if _bond_full(state, tid) or bond_useless(state, tid):
             return "bond", 0.0
-        w = ev._sec(cfg, "weights")
-        decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
-        mult = w["ancestors_bond_mult"] if tid in (30137, 9040) else 1.0
-        return "bond", e.amount * ec["bond_point"] * decay * mult
+        bond, ctype, anc = _bond_target(state, tid)
+        if bond is None:           # deck unknown: the old flat value
+            w = ev._sec(cfg, "weights")
+            decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
+            mult = w["ancestors_bond_mult"] if tid in (30137, 9040) else 1.0
+            return "bond", e.amount * ec["bond_point"] * decay * mult
+        return "bond", ev.bond_value(bond, e.amount, state, cfg, ctype, anc)
     if e.kind == "hint":
         rel = 1.0
         if e.target.isdigit():

@@ -136,6 +136,7 @@ DEFAULTS: dict[str, dict] = {
     "pure_passion": {"chance": {80: 0.46, 60: 0.12}, "value": 14, "turns": 4},
     "ramonu": {"max_skills": 5, "heads": 4, "rainbow_heads": 3, "min_hint": 4, "course_part_min_hint": 3},
     "hints": {"irrelevant_mult": 0.1, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
+    "bond": {"per_training": 7, "hint": 5, "turns_per_training": 4, "rainbow_turn_value": 1.5, "rainbow_at": 80},
     "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
              "nominal": {"outing": 1, "outing:goddess": 1, "summer_outing": 1}},
 }
@@ -263,6 +264,50 @@ def hint_value(sup: SupportOnFacility, state: RunState, cfg: dict) -> tuple[floa
     v += sum(skill_hint_value(sid, t, sup.hint_levels, state, cfg) for sid, t in pool)
     rel = (sum(skill_relevance(t, state, cfg) for _, t in pool) / len(pool)) if pool else 1.0
     return v / groups, rel
+
+
+def bond_value(bond: int, gain: float, state: RunState, cfg: dict, card_type: str = "",
+               ancestors: bool = False) -> float:
+    """Value of `gain` bond points for a card at `bond`.
+
+    A card that can rainbow is worth what the points bring its rainbow forward: it needs
+    (80 - bond) / `bond.per_training` more trainings with it, one every `turns_per_training`
+    turns, and every turn of rainbow before the run ends is worth `rainbow_turn_value`. So a
+    point counts the same far from or close to 80, as long as the rainbow still comes before
+    the end; points past 80 count nothing. Progenitors (outing chain at 60, Pure Passion at 80)
+    and other cards that never rainbow keep the flat per-point value fading by
+    `weights.bond_decay_turn`."""
+    b, w = _sec(cfg, "bond"), _sec(cfg, "weights")
+    top = b["rainbow_at"]
+    pts = max(0.0, min(bond + gain, top) - bond)
+    if pts <= 0:
+        return 0.0
+    if ancestors or card_type in NON_RAINBOW_TYPES:
+        decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
+        mult = w["ancestors_bond_mult"] if ancestors else 1.0
+        return pts / b["per_training"] * w["bond_per_card"] * mult * decay
+    left = max(cal.LAST_TURN - state.turn, 0)
+    per_point = b["turns_per_training"] / b["per_training"]
+
+    def rainbow_turns(x: float) -> float:
+        return max(0.0, left - (top - x) * per_point)
+    return b["rainbow_turn_value"] * (rainbow_turns(bond + pts) - rainbow_turns(bond))
+
+
+def click_bond(sup: SupportOnFacility, supports: list[SupportOnFacility], cfg: dict, blue: bool = False) -> float:
+    """Bond a card expects from one click: the training's own, plus its hint's: on a normal
+    click only one of the cards showing a hint icon hints (captures: +5 for the one that fires),
+    on a Blue pop every card does."""
+    b = _sec(cfg, "bond")
+    if blue:
+        return b["per_training"] + b["hint"]
+    icons = sum(1 for s in supports if s.has_hint)
+    return b["per_training"] + (b["hint"] / icons if sup.has_hint and icons else 0.0)
+
+
+def supports_bond_value(supports: list[SupportOnFacility], state: RunState, cfg: dict, blue: bool = False) -> float:
+    return sum(bond_value(s.bond, click_bond(s, supports, cfg, blue), state, cfg, s.card_type, s.is_ancestors)
+               for s in supports if not s.is_friendship)
 
 
 def click_hint_value(supports: list[SupportOnFacility], state: RunState, cfg: dict) -> float:
@@ -790,10 +835,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     else:
         bd["hints"] = 0.0
 
-    decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
-    bonding = [s for s in cmd.supports if s.bond < 80 and not s.is_friendship]
-    bd["bond"] = sum(w["bond_per_card"] * (w["ancestors_bond_mult"] if s.is_ancestors else 1.0)
-                     for s in bonding) * decay
+    bd["bond"] = supports_bond_value(cmd.supports, state, cfg) if cmd.kind == "train" else 0.0
     friends = sum(1 for s in cmd.supports if s.is_friendship)
     if friends:
         reasons.append(f"{friends} rainbow")
@@ -963,8 +1005,13 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
         new_hints = heads - (1 if any(s.has_hint for s in cmd.supports) else 0)
         hints_v = (sum(hint_value(s, state, cfg)[0] for s in cmd.supports)
                    - click_hint_value(cmd.supports, state, cfg))
-        v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5))
-        return v, [f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"]
+        bond_v = (supports_bond_value(cmd.supports, state, cfg, blue=True)
+                  - supports_bond_value(cmd.supports, state, cfg))
+        v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5)) + bond_v
+        why = f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"
+        if bond_v >= 1:
+            why += f", +{_sec(cfg, 'bond')['hint']} bond each"
+        return v, [why]
     if color == Color.YELLOW:
         if cmd.kind != "train":
             return 0.0, []
@@ -1056,6 +1103,7 @@ def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: 
     if color == Color.BLUE:
         heads = a["blue_min_cards"] - 0.5
         v = heads * 20 * sp_weight(state, cfg) + heads * w["hint"] * a.get("blue_hint_value", 0.5)
+        v += heads * bond_value(40, _sec(cfg, "bond")["hint"], state, cfg)     # Blue's hint bond on each head
         return v, [f"wait for {a['blue_min_cards']}+ heads"], 1
     # VF: 2 new rainbows = neutral, 3+ = good. Waiting is worth a (min - 1)-rainbow absorb on
     # this turn's best training, so a board with `yellow_min_new_rainbows` beats waiting.
