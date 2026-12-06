@@ -420,8 +420,11 @@ def wisdom_level_value(state: RunState, color: Color, cfg: dict, turn: int | Non
     for ye in YEAR_END_TURNS:
         y = ye // cal.TURNS_PER_YEAR
         if turn <= ye and new == y:
-            v += th.get("year_end_gate", 0)
-            reasons.append(f"{color.value} {new} for the year-end race on {ye}")
+            gate = th.get("year_end_gate", 0)
+            gate = gate.get(ye, gate.get(str(ye), 0)) if isinstance(gate, dict) else gate
+            if gate:
+                v += gate
+                reasons.append(f"{color.value} {new} for the year-end race on {ye}")
             break
     if turn <= LEVEL_EVENT_TURN and new in (4, 5) and \
             all(state.goddess_levels.get(c, 0) < new for c in Color if c != color):
@@ -1185,9 +1188,12 @@ def junior_check(state: RunState, cfg: dict) -> str | None:
     bursts, shards = state.total_bursts, len(state.tree)
     want = jc.get("bursts", 3) + jc.get("shards", 4) / TREE_SIZE
     have = bursts + shards / TREE_SIZE
-    head = f"End of Junior: {bursts} burst(s) + {shards} shard(s)"
+    lv = state.goddess_levels
+    head = (f"End of Junior: {bursts} burst(s) "
+            f"({lv.get(Color.BLUE, 0)}/{lv.get(Color.RED, 0)}/{lv.get(Color.YELLOW, 0)} B/R/Y) + {shards} shard(s)")
     if have >= want:
-        return f"{head}, on VF's pace ({jc.get('bursts', 3)} + {jc.get('shards', 4)}). Classic needs 4 bursts."
+        return (f"{head}, on VF's pace ({jc.get('bursts', 3)} + {jc.get('shards', 4)}). Classic needs 4 bursts. "
+                "1/1/1 doesn't matter: 2/1/0 with 6-8 shards is better.")
     return (f"{head}, behind VF's benchmark of {jc.get('bursts', 3)} + {jc.get('shards', 4)}: "
             "he restarts runs here. Otherwise push for 4 bursts in Classic.")
 

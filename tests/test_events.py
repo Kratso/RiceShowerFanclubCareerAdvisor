@@ -135,13 +135,13 @@ class Scoring(unittest.TestCase):
         self.assertGreater(ranked[0].breakdown["fragments"], ranked[-1].breakdown["fragments"])
         self.assertGreater(shard_value(colour[ranked[0].number], s, CFG, ctx),
                            shard_value(colour[ranked[-1].number], s, CFG, ctx))
-        self.assertEqual(ranked[0].number, 3)            # tree Y Y R R B, target Yellow
+        self.assertEqual(ranked[0].number, 2)            # 1/1/0 B/R/Y, tree Y Y R R B: Blue toward 2/1/0, not Yellow for 1/1/1
 
     def test_table_matches_preview_for_change_of_pace(self):
         s = parse("t20_event_change_of_pace")
         fill_choices(s.event, None, EventTable())
         self.assertEqual({c.source for c in s.event.choices}, {"table"})
-        self.assertEqual(advise(s, CFG).event.ranked[0].number, 3)
+        self.assertEqual(advise(s, CFG).event.ranked[0].number, 2)
 
     def test_full_tree_makes_shard_worthless(self):
         s = with_preview("t20_event_change_of_pace")

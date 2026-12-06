@@ -177,7 +177,10 @@ wisdom:
   # Blue hint rate, Red energy discount, Yellow support-event rate.
   effect_per_pct: {blue: 0.04, red: 0.07, yellow: 0.03}
   thresholds:
-    year_end_gate: 40          # goddess level >= year number before the 24/48/72 race
+    # goddess level >= year number before the 24/48/72 race. Junior's is small: the turn-24
+    # race only adds Red's 20 SP and Yellow's +10 stat, and 2/1/0 B/R/Y with 6-8 shards on
+    # the tree beats 1/1/1 at the end of Junior (recorded runs: the 1/1/1 ones mostly had 0-4).
+    year_end_gate: {24: 10, 48: 40, 72: 40}
     level4: 50                 # first goddess at 4 before the turn-77 event
     level5: 70                 # first goddess at 5 before the turn-77 event
     sum12: 80                  # levels summing to 12: final gold hint Lv3
@@ -287,7 +290,7 @@ facility:                      # facility level progress (mechanics.FACILITY_LEV
 goddess_plan:
   - {color: blue,   level: 1, by_turn: 24}
   - {color: red,    level: 1, by_turn: 24}      # VF: Junior is Red or Blue first; Yellow does nothing early
-  - {color: yellow, level: 1, by_turn: 24}
+  # No Yellow 1 by 24: 1/1/1 isn't worth chasing in Junior; Yellow 2 by 47 below brings it in Classic.
   - {color: blue,   level: 2, by_turn: 47}
   - {color: yellow, level: 2, by_turn: 47}
   - {color: red,    level: 3, by_turn: 48}
