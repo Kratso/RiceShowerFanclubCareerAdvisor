@@ -101,6 +101,7 @@ NOMINAL_ENERGY = {"rest": 50, "outing": 10, "outing:goddess": 40, "summer_outing
 ICON_KEY = {"outing": (3, 0), "race": (4, 401), "rest": (7, 701)}
 
 FRIENDSHIP_BOND = 80
+MAIDEN_GRADE = 800      # single_mode_program grade of maiden races (only for a trainee with no win)
 NPC_PARTNER_MIN = 100   # training_partner_id >= 101 are scenario NPCs (Tazuna, Akikawa, Etsuko, ...)
 
 # chara_info.max_<x> -> stat (the trainee's real caps; they rise a little during a GM run)
@@ -296,8 +297,12 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     state.race_results = sorted((r["turn"], r.get("program_id"), r.get("result_rank"))
                                 for r in data.get("race_history") or ()
                                 if isinstance(r, dict) and isinstance(r.get("turn"), int) and r["turn"] < turn)
-    state.races_on_offer = frozenset(r.get("program_id") for r in data.get("race_condition_array") or ()
-                                     if isinstance(r, dict))
+    offer = frozenset(r.get("program_id") for r in data.get("race_condition_array") or () if isinstance(r, dict))
+    # The list keeps maiden races after a win (debut included), but the game only lets a trainee
+    # without a win enter them: drop them once the trainee has won a race.
+    if any(isinstance(r, dict) and r.get("result_rank") == 1 for r in data.get("race_history") or ()):
+        offer = frozenset(pid for pid in offer if (master.career_program(pid) or (0, 0, 0, 0))[3] != MAIDEN_GRADE)
+    state.races_on_offer = offer
     state.conditions = frozenset(int(x) for x in chara.get("chara_effect_id_array") or () if isinstance(x, int))
     state.run_goals = master.run_goals(chara.get("route_race_id_array"))
     objectives = master.objective_turns(chara.get("route_race_id_array"))

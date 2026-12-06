@@ -112,5 +112,25 @@ class Entry(unittest.TestCase):
         self.assertEqual(racelist.rank_races(self.s, self.cfg), [])
 
 
+@unittest.skipUnless(_has_master(), "needs master.mdb (race grades)")
+class Maiden(unittest.TestCase):
+    """The race list keeps maiden races after the debut is won; only a trainee with no win can
+    enter them (captures: debut won on 12, six maiden races still listed on 20)."""
+
+    def offer(self, rank):
+        import json
+        from gm.parse import default_master, parse_response
+        raw = json.loads((ROOT / "tests" / "fixtures" / "t19_mid_tree.json").read_text(encoding="utf-8"))
+        raw["data"]["race_condition_array"] = [{"program_id": p} for p in (330, 331, 633, 649)]   # 2 maiden, G3, OP
+        raw["data"]["race_history"] = [{"turn": 12, "program_id": 846, "result_rank": rank}]      # the debut
+        return parse_response(raw, default_master()).races_on_offer
+
+    def test_no_maiden_races_after_a_win(self):
+        self.assertEqual(self.offer(1), {633, 649})
+
+    def test_maiden_races_after_a_lost_debut(self):
+        self.assertEqual(self.offer(3), {330, 331, 633, 649})
+
+
 if __name__ == "__main__":
     unittest.main()
