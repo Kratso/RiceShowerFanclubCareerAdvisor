@@ -127,6 +127,46 @@ class Pairing(unittest.TestCase):
         self.assertNotIn("viewer_id", json.dumps(d))
 
 
+class FinalUma(unittest.TestCase):
+    """The career's end screen (single_mode_finish_common) becomes the report's Final uma."""
+    def setUp(self):
+        from tests.test_finish import finish_packet
+        self.tmp = capture(Path(tempfile.mkdtemp()))
+        fin = finish_packet()
+        common = fin["data"]["single_mode_finish_common"]
+        for tc in common["trained_chara"]:
+            tc["single_mode_chara_id"] = 3944
+        common["chara_info"]["single_mode_chara_id"] = 3944
+        (self.tmp / "1009R.msgpack").write_bytes(msgpack.packb(fin))
+        self.packets = runlog.read_packets(self.tmp)[0]
+        self.cfg = load_config(ROOT / "config.yaml")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_final_attached_to_its_career(self):
+        cs = report.careers_in(self.packets)
+        self.assertEqual([c.run_id for c in cs], ["3944", "3949"])    # the end screen adds no career
+        self.assertEqual((cs[0].final["grade"], cs[0].final["rank_score"]), ("UG6", 22400))
+        self.assertIsNone(cs[1].final)
+
+    def test_rendered_in_report_index_and_json(self):
+        import json
+        b = report.build(self.packets, self.cfg, master=no_master())
+        md = report.render_career(b.careers[0])
+        self.assertIn("## Final uma", md)
+        self.assertIn("**UG6**, rating **22,400**", md)
+        self.assertIn("1395 / 1554", md)
+        self.assertLess(md.index("## Final uma"), md.index("## Summary"))
+        self.assertIn("Not captured", report.render_career(b.careers[1]))
+        idx = report.render_index(b)
+        self.assertIn("| UG6 22,400 |", idx)
+        d = report.career_json(b.careers[0])
+        self.assertEqual((d["final"]["grade"], d["final"]["stats"]["speed"]), ("UG6", 1395))
+        self.assertIsNone(report.career_json(b.careers[1])["final"])
+        self.assertNotIn("viewer_id", json.dumps(d))
+
+
 def _row(rank, ranked, run="1", turn=10, choices=None):
     st = RunState(turn=turn, stats={}, energy=50)
     st.run_id = run

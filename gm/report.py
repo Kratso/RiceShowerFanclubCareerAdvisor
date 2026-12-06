@@ -206,6 +206,7 @@ class Career:
     last_ns: int = 0
     turns: tuple[int, int] = (0, 0)
     screens: list[Screen] = field(default_factory=list)
+    final: dict | None = None       # gm.finish.parse_finish of the career's end screen, if captured
 
     @property
     def slug(self) -> str:
@@ -217,11 +218,21 @@ class Career:
 
 def careers_in(packets) -> list[Career]:
     """Every career in the capture (by run_id), first seen first: a cheap parse-only pass."""
+    from .finish import parse_finish
     from .parse import default_master, parse_response
     master = default_master()
     seen: dict[str, Career] = {}
+    finals: dict[str, dict] = {}
     for pk in packets:
         if pk.kind != "R":
+            continue
+        if isinstance(pk.data, dict) and "single_mode_finish_common" in (pk.data.get("data") or pk.data):
+            try:
+                fin = parse_finish(pk.data, master)
+            except Exception:   # noqa: BLE001
+                fin = None
+            if fin and fin["run_id"]:
+                finals[fin["run_id"]] = fin
             continue
         try:
             st = parse_response(pk.data, master)
@@ -235,6 +246,9 @@ def careers_in(packets) -> list[Career]:
         c.last_ns = pk.ns
         c.turns = (min(c.turns[0], st.turn), max(c.turns[1], st.turn))
         c.chara = c.chara or st.chara_name
+    for run_id, fin in finals.items():
+        if run_id in seen:
+            seen[run_id].final = fin
     return list(seen.values())
 
 
@@ -317,6 +331,37 @@ def _opt_json(o: Option | None) -> dict | None:
                                    "breakdown": {k: round(v, 1) for k, v in o.breakdown.items()}}
 
 
+def final_json(f: dict | None) -> dict | None:
+    """The final umamusume, without the per-race list (the turn log has the races)."""
+    if not f:
+        return None
+    keep = ("name", "card_id", "grade", "rank", "rank_score", "stats", "caps", "fans", "wins")
+    return {**{k: f.get(k) for k in keep}, "skills": [s["name"] for s in f.get("skills") or ()],
+            "sparks": [f"{s['name']} {s['stars']}★" for s in f.get("sparks") or ()]}
+
+
+def final_label(f: dict | None) -> str:
+    """`UG6 22,400` (grade and rating), or – when the end screen wasn't captured."""
+    return f"{f['grade']} {f['rank_score']:,}" if f else "–"
+
+
+def render_final(f: dict | None) -> list[str]:
+    L = ["## Final uma", ""]
+    if not f:
+        return L + ["Not captured: the career's end screen isn't in the capture "
+                    "(still running, or it ended before this report was written).", ""]
+    st, caps = f.get("stats") or {}, f.get("caps") or {}
+    L.append(f"**{f['name']}** — **{f['grade']}**, rating **{f['rank_score']:,}**; "
+             f"{f['fans']:,} fans, {f['wins']} wins, {len(f.get('skills') or ())} skills")
+    L += ["", "| " + " | ".join(st) + " | total |", "|" + "---:|" * (len(st) + 1),
+          "| " + " | ".join(f"{v}" + (f" / {caps[k]}" if caps.get(k) else "") for k, v in st.items())
+          + f" | {sum(st.values())} |", ""]
+    sparks = [s for s in f.get("sparks") or () if s["color"] != "white"]
+    if sparks:
+        L += ["Sparks: " + ", ".join(f"{s['name']} {s['stars']}★ ({s['color']})" for s in sparks), ""]
+    return L
+
+
 def career_json(c: Career, version: str = "") -> dict:
     """The career's decision log as JSON (runs/feedback, for testers to send back): every
     screen with the advisor's pick, the player's pick and the gap, misses first by value lost."""
@@ -330,6 +375,7 @@ def career_json(c: Career, version: str = "") -> dict:
     return {
         "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
         "career": c.index, "run_id": c.run_id, "chara": c.chara, "turns": list(c.turns),
+        "final": final_json(c.final),
         "agreement": {k: agreement(c.of(k)) for k in KINDS if c.of(k)},
         "differences": sorted([x for x in screens if x["status"] in order],
                               key=lambda x: (order[x["status"]], -(x["lost"] or 0))),
@@ -387,11 +433,14 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
     scored_lost = [s for s in sc if s.kind in SCORED and s.lost is not None and s.status != "followed"]
     total = round(sum(s.lost for s in scored_lost), 1)
     big = max(scored_lost, key=lambda s: s.lost, default=None)
-    L = [f"# Career {c.index}: {c.chara or 'trainee'} (run {c.run_id})", "",
+    name = c.chara or (c.final or {}).get("name") or "trainee"
+    L = [f"# Career {c.index}: {name} (run {c.run_id})", "",
          f"Turns {c.turns[0]}–{c.turns[1]} captured; {len(sc)} decision screens. "
          f"✓ followed the advice, ≈ near-tie (under {NEAR_TIE:g} points), ✗ real miss, "
          "? the player's option or the outcomes are unscored, · nothing to choose.", "",
-         "## Summary", ""]
+         ]
+    L += render_final(c.final)
+    L += ["## Summary", ""]
     L += summary_table(sc)
     L.append("")
     L.append(f"- Value lost (main turns + events + races, scorer units): **{total:g}**"
@@ -524,15 +573,15 @@ def render_index(b: Build, links: bool = True) -> str:
     L = ["# gm-advisor run reports", "",
          f"{len(cs)} careers. Agreement counts only screens with a real choice; "
          f"≤{NEAR_TIE:g} pts = followed or a near-tie. Value lost = main turns + events + races, scorer units.", "",
-         "| # | trainee | run | turns | screens | main turns | ≤5 pts | events | races | final buy | value lost | largest | report |",
-         "|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
+         "| # | trainee | final | run | turns | screens | main turns | ≤5 pts | events | races | final buy | value lost | largest | report |",
+         "|---:|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     for c in cs:
         def a(kind):
             return agreement(c.of(kind))
         t, e, r, f = a("turn"), a("event"), a("race"), c.of("final_buy")
         lost = [s.lost for s in c.screens if s.kind in SCORED and s.lost is not None and s.status != "followed"]
         link = f"[{c.slug}]({c.slug}.md)" if links and c.screens else ("–" if not c.screens else c.slug)
-        L.append(f"| {c.index} | {_cell(c.chara or '?')} | {c.run_id} | {c.turns[0]}–{c.turns[1]} | {len(c.screens)} | "
+        L.append(f"| {c.index} | {_cell(c.chara or (c.final or {}).get('name') or '?')} | {final_label(c.final)} | {c.run_id} | {c.turns[0]}–{c.turns[1]} | {len(c.screens)} | "
                  f"{pct(t['followed'], t['judged'])} | {pct(t['followed'] + t['near_tie'], t['judged'])} | "
                  f"{pct(e['followed'], e['judged'])} | {pct(r['followed'], r['judged'])} | "
                  f"{f[0].note.split(';')[0] if f else '–'} | {round(sum(lost), 1):g} | {max(lost, default=0):g} | {link} |")
