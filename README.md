@@ -350,8 +350,12 @@ be closed. The Start menu's **GM Advisor - set up CarrotBlender** (`"GM Advisor.
   `"Alt+F9"`). Starting the app again while it runs shows the running overlay.
 - Your files live in `%LOCALAPPDATA%\GM Advisor`: `config.yaml`, `data\events.sqlite`,
   `captures\`, `runs\` (targets, reports), `overlay.json` and `gm-advisor.log`. Updates and
-  uninstalls keep them. The shipped `data\*.json` are refreshed there on every start, while
-  `config.yaml` is copied only when missing. `events.sqlite` is copied when missing; after an
+  uninstalls keep them. The shipped `data\*.json` are refreshed there on every start.
+  `config.yaml` follows the shipped one after an update: replaced if you never edited it,
+  otherwise merged, keeping the values you changed (previous file: `config.yaml.bak`).
+  `config.shipped.yaml` records the version it came from; installs from before 0.11.3 get
+  the new file, with the old one kept as `config.yaml.before-update` (`gm/configupdate.py`).
+  `events.sqlite` is copied when missing; after an
   update, the shipped odds and secret events replace yours, new known events are added, and the
   outcomes you have seen are kept (`gm.eventdb.merge_shipped`).
 - If a gm-advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
@@ -430,6 +434,25 @@ going, or on the end-of-career screen). Mid-career the button waits for the care
 From a checkout there is no button, only the link. `updates: {check: false}` in config.yaml
 turns the check off (existing installs keep their config.yaml, so the key may be missing
 there: missing = on).
+
+**Scoring updates (0.11.3)**, each checked against the recorded runs (`tools\compare.py`):
+
+- *Hints.* With several hint icons on a training only one hint fires, at random: a click is
+  worth the average of those cards' hints, not the sum. A Blue pop hints every card, so it adds
+  the hints the click wouldn't have given.
+- *Absorb turn.* After a Wisdom absorb nothing drops until the next turn: shards from the
+  training or a goddess event that turn are worth nothing.
+- *Race rewards.* A race is valued by the stats and SP a won race of its grade brings with the
+  event right after it (G1 ≈ 16 stats / 56 SP at Race Bonus 25%, scaled by the deck's;
+  `races.rewards`), and the race list ranks races the same way. Forced races still ahead
+  (objectives, year-end races with their year-end events: ≈ 115-210 stats and 180-265 SP)
+  count as sure gains, so a stat they will push to its target or cap counts for less now.
+- *Bond.* A card's bond point is worth how much sooner it brings the card's rainbow (80):
+  about one training with it every 4 turns at +7, each turn of rainbow before the end worth
+  `bond.rainbow_turn_value`. Hints add +5 to the card whose hint fires, a Blue pop +5 to every
+  card. Progenitors and other friend / group cards keep the flat value.
+- *Junior.* 1/1/1 isn't chased: no Yellow 1 by turn 24 in the plan, and the turn-24 year-end
+  gate is worth 10 instead of 40. 2/1/0 B/R/Y with 6-8 shards beats 1/1/1 at the end of Junior.
 
 ## Phase 0 checklist (done)
 

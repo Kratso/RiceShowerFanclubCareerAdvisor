@@ -12,7 +12,9 @@ Closing the window stops everything.
 Installed, the program folder is replaced on every update, so the files that change live in
 %LOCALAPPDATA%\\GM Advisor (GM_HOME): config.yaml, data\\events.sqlite, captures\\, runs\\
 (targets, reports), overlay.json and gm-advisor.log. The shipped data\\*.json are refreshed there
-from the program on every start; config.yaml and events.sqlite are copied only when missing.
+from the program on every start; events.sqlite is copied when missing and merged with the shipped
+one after an update, and config.yaml is brought up to date with the shipped one, keeping the
+user's own edits (gm/configupdate.py).
 
 Options: --home DIR, --captures DIR, --port N (default 8765), --browser (no window: open the
 panel in the default browser). If a panel already answers on the port, the window shows that one.
@@ -65,8 +67,15 @@ def seed(home: Path) -> None:
                     stamp.write_text(mtime)
                 except Exception as e:                 # noqa: BLE001 – the app still runs on the old tables
                     print(f"could not merge the shipped {src.name}: {e}")
-    if not (home / "config.yaml").exists():
-        shutil.copy2(APP / "config.yaml", home / "config.yaml")
+    from gm.configupdate import upgrade              # yaml only: safe before gm.paths
+    try:
+        line = upgrade(APP / "config.yaml", home)
+        if line:
+            print(line)
+    except Exception as e:                             # noqa: BLE001 – the app still runs on the old file
+        print(f"could not update config.yaml: {e}")
+        if not (home / "config.yaml").exists():
+            shutil.copy2(APP / "config.yaml", home / "config.yaml")
 
 
 def std_streams(home: Path | None) -> None:
@@ -264,8 +273,10 @@ def main(argv: list[str] | None = None) -> None:
     if home is not None:
         home = home.resolve()
         os.environ["GM_HOME"] = str(home)               # before any gm.* import (gm.paths)
+        home.mkdir(parents=True, exist_ok=True)
+    std_streams(home)                                   # first, so seed()'s lines reach gm-advisor.log
+    if home is not None:
         seed(home)
-    std_streams(home)
     root = home or APP
     if not a.browser and os.name == "nt":
         from gm.overlay import already_running
