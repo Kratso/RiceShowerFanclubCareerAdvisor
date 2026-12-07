@@ -166,6 +166,8 @@ class Master:
         self.card_hint_stats: dict[int, dict[str, int]] = {}    # hint_gain_type 1: the card's stat/SP hint
         self.skill_cost: dict[int, int] = {}                    # single_mode_skill_need_point
         self.skill_group: dict[int, tuple[int, int]] = {}       # skill id -> (group_id, rarity), as skill_tips_array keys
+        self.skill_grade: dict[int, int] = {}                   # skill_data.grade_value: the skill's share of the rating
+        self.rank_bands: list[tuple[int, int, int]] = []        # single_mode_rank: (rank, min rating, max rating)
         self.program_base: dict[int, int] = {}      # single_mode_program id -> base program (objective copies)
         self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
         self.program_course: dict[int, tuple[str, int, int, int]] = {}  # program -> (name, distance m, ground 1 turf / 2 dirt, fan_set_id)
@@ -244,6 +246,11 @@ class Master:
                 self.program_course, self.fan_counts = {}, {}
             self._load_skill_tags(q)
             self._load_skill_shop(q)
+            try:    # the rating (gm.rating): each skill's grade value, and the rating band of each grade
+                self.skill_grade = dict(q("select id, grade_value from skill_data"))
+                self.rank_bands = [tuple(r) for r in q("select id, min_value, max_value from single_mode_rank order by id")]
+            except sqlite3.Error:
+                self.skill_grade, self.rank_bands = {}, []
             try:    # objective race distances (condition_type 1: condition_id = single_mode_program id)
                 self.route_distances = dict(q(
                     "select rr.id, cs.distance from single_mode_route_race rr "

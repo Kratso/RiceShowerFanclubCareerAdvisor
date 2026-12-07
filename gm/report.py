@@ -207,6 +207,8 @@ class Career:
     turns: tuple[int, int] = (0, 0)
     screens: list[Screen] = field(default_factory=list)
     final: dict | None = None       # gm.finish.parse_finish of the career's end screen, if captured
+    last_chara: dict | None = None  # the last captured turn's chara_info (gm.rating estimates from it)
+    estimate: dict | None = None    # without an end screen: {"turn", "rank_score", "grade"} from last_chara
 
     @property
     def slug(self) -> str:
@@ -246,10 +248,29 @@ def careers_in(packets) -> list[Career]:
         c.last_ns = pk.ns
         c.turns = (min(c.turns[0], st.turn), max(c.turns[1], st.turn))
         c.chara = c.chara or st.chara_name
+        d = (pk.data.get("data") or pk.data) if isinstance(pk.data, dict) else None
+        ci = d.get("chara_info") if isinstance(d, dict) else None
+        if isinstance(ci, dict) and ci.get("skill_array") is not None and st.turn >= c.turns[1]:
+            c.last_chara = {**ci, "turn": st.turn}
     for run_id, fin in finals.items():
         if run_id in seen:
             seen[run_id].final = fin
+    for c in seen.values():
+        if c.final is None and c.last_chara is not None:
+            c.estimate = estimate_final(c.last_chara, master)
     return list(seen.values())
+
+
+def estimate_final(chara: dict, master) -> dict | None:
+    """The rating the trainee had on its last captured turn (gm.rating), or None without master.mdb."""
+    from .finish import grade
+    from .rating import estimate, rank_of
+    score = estimate(chara, master)
+    if score is None:
+        return None
+    return {"turn": chara.get("turn"), "rank_score": score, "grade": grade(rank_of(score, master)),
+            "stats": {name: int(chara.get(k) or 0) for k, name in
+                      (("speed", "speed"), ("stamina", "stamina"), ("power", "power"), ("guts", "guts"), ("wiz", "wit"))}}
 
 
 @dataclass
@@ -340,13 +361,27 @@ def final_json(f: dict | None) -> dict | None:
             "sparks": [f"{s['name']} {s['stars']}★" for s in f.get("sparks") or ()]}
 
 
-def final_label(f: dict | None) -> str:
-    """`UG6 22,400` (grade and rating), or – when the end screen wasn't captured."""
-    return f"{f['grade']} {f['rank_score']:,}" if f else "–"
+def final_label(f: dict | None, est: dict | None = None) -> str:
+    """`UG6 22,400` (grade and rating); `≈UG4 21,100 (t60)` estimated from the last captured turn;
+    – with neither."""
+    if f:
+        return f"{f['grade']} {f['rank_score']:,}"
+    if est:
+        return f"≈{est['grade']} {est['rank_score']:,} (t{est['turn']})"
+    return "–"
 
 
-def render_final(f: dict | None) -> list[str]:
+def render_final(f: dict | None, est: dict | None = None) -> list[str]:
     L = ["## Final uma", ""]
+    if not f and est:
+        st = est["stats"]
+        return L + [f"End screen not captured. **Estimated** from turn {est['turn']}: **≈{est['grade']}**, "
+                    f"rating **≈{est['rank_score']:,}** (stats and skills of that turn; gains after it, "
+                    "such as later races and skill buys, aren't counted"
+                    + ("; from turn 78 the final usually lands 130-290 higher, more after a large skill buy"
+                       if est["turn"] == 78 else "") + ").", "",
+                    "| " + " | ".join(st) + " | total |", "|" + "---:|" * (len(st) + 1),
+                    "| " + " | ".join(str(v) for v in st.values()) + f" | {sum(st.values())} |", ""]
     if not f:
         return L + ["Not captured: the career's end screen isn't in the capture "
                     "(still running, or it ended before this report was written).", ""]
@@ -376,6 +411,7 @@ def career_json(c: Career, version: str = "") -> dict:
         "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
         "career": c.index, "run_id": c.run_id, "chara": c.chara, "turns": list(c.turns),
         "final": final_json(c.final),
+        "estimate": c.estimate,
         "agreement": {k: agreement(c.of(k)) for k in KINDS if c.of(k)},
         "differences": sorted([x for x in screens if x["status"] in order],
                               key=lambda x: (order[x["status"]], -(x["lost"] or 0))),
@@ -439,7 +475,7 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
          f"✓ followed the advice, ≈ near-tie (under {NEAR_TIE:g} points), ✗ real miss, "
          "? the player's option or the outcomes are unscored, · nothing to choose.", "",
          ]
-    L += render_final(c.final)
+    L += render_final(c.final, c.estimate)
     L += ["## Summary", ""]
     L += summary_table(sc)
     L.append("")
@@ -581,7 +617,7 @@ def render_index(b: Build, links: bool = True) -> str:
         t, e, r, f = a("turn"), a("event"), a("race"), c.of("final_buy")
         lost = [s.lost for s in c.screens if s.kind in SCORED and s.lost is not None and s.status != "followed"]
         link = f"[{c.slug}]({c.slug}.md)" if links and c.screens else ("–" if not c.screens else c.slug)
-        L.append(f"| {c.index} | {_cell(c.chara or (c.final or {}).get('name') or '?')} | {final_label(c.final)} | {c.run_id} | {c.turns[0]}–{c.turns[1]} | {len(c.screens)} | "
+        L.append(f"| {c.index} | {_cell(c.chara or (c.final or {}).get('name') or '?')} | {final_label(c.final, c.estimate)} | {c.run_id} | {c.turns[0]}–{c.turns[1]} | {len(c.screens)} | "
                  f"{pct(t['followed'], t['judged'])} | {pct(t['followed'] + t['near_tie'], t['judged'])} | "
                  f"{pct(e['followed'], e['judged'])} | {pct(r['followed'], r['judged'])} | "
                  f"{f[0].note.split(';')[0] if f else '–'} | {round(sum(lost), 1):g} | {max(lost, default=0):g} | {link} |")

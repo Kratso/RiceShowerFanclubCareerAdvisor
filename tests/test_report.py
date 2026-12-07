@@ -158,13 +158,54 @@ class FinalUma(unittest.TestCase):
         self.assertIn("**UG6**, rating **22,400**", md)
         self.assertIn("1395 / 1554", md)
         self.assertLess(md.index("## Final uma"), md.index("## Summary"))
-        self.assertIn("Not captured", report.render_career(b.careers[1]))
+        self.assertIn("not captured", report.render_career(b.careers[1]).lower())   # estimated with master.mdb
         idx = report.render_index(b)
         self.assertIn("| UG6 22,400 |", idx)
         d = report.career_json(b.careers[0])
         self.assertEqual((d["final"]["grade"], d["final"]["stats"]["speed"]), ("UG6", 1395))
         self.assertIsNone(report.career_json(b.careers[1])["final"])
         self.assertNotIn("viewer_id", json.dumps(d))
+
+
+class Rating(unittest.TestCase):
+    """gm.rating: the rating from stats, skills and aptitudes, for careers without an end screen."""
+    def master(self):
+        from gm.master import SkillTags
+        m = no_master()
+        m.skill_grade = {110061: 0, 200582: 174, 201112: 129}
+        m.skill_group = {110061: (11006, 3), 200582: (20058, 2), 201112: (20111, 1)}
+        m.skill_tags = {201112: SkillTags(distances=frozenset({"mile", "long"}))}
+        m.rank_bands = [(1, 0, 299), (2, 300, 599), (3, 600, 899)]
+        return m
+
+    def test_stat_points(self):
+        from gm import rating
+        self.assertEqual(rating.stat_points(100), 0.5 * 50 + 0.8 * 50)
+        pts = [rating.stat_points(v) for v in range(0, 2001, 25)]
+        self.assertEqual(pts, sorted(pts))
+        self.assertAlmostEqual(rating.stat_points(1850) - rating.stat_points(1800), 50 * rating.SLOPES[-1])
+
+    def test_skills_unique_and_aptitude(self):
+        from gm import rating
+        chara = {"speed": 0, "stamina": 0, "power": 0, "guts": 0, "wiz": 0,
+                 "proper_distance_mile": 8, "proper_distance_long": 2,      # S mile, F long: the best counts
+                 "skill_array": [{"skill_id": 110061, "level": 4}, {"skill_id": 200582, "level": 1},
+                                 {"skill_id": 201112, "level": 1}]}
+        m = self.master()
+        self.assertEqual(rating.estimate(chara, m), round(170 * 4 + 174 + 129 * 1.1))
+        self.assertEqual(rating.rank_of(650, m), 3)
+        self.assertIsNone(rating.estimate(chara, no_master()))
+
+    def test_report_shows_the_estimate(self):
+        chara = {"turn": 60, "speed": 900, "stamina": 600, "power": 700, "guts": 500, "wiz": 600,
+                 "skill_array": [{"skill_id": 200582, "level": 1}]}
+        est = report.estimate_final(chara, self.master())
+        self.assertEqual((est["turn"], est["stats"]["wit"]), (60, 600))
+        md = "\n".join(report.render_final(None, est))
+        self.assertIn("**Estimated** from turn 60", md)
+        self.assertIn(f"≈{est['rank_score']:,}", md)
+        self.assertEqual(report.final_label(None, est), f"≈{est['grade']} {est['rank_score']:,} (t60)")
+        self.assertIsNone(report.estimate_final(chara, no_master()))
 
 
 def _row(rank, ranked, run="1", turn=10, choices=None):
