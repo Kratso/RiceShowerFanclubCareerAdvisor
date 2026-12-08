@@ -16,6 +16,7 @@ class RaceLog:
     def __init__(self) -> None:
         self.turns: set[int] = set()
         self.results: dict[tuple[int, int], int] = {}   # (turn, program id) -> finish, from race_history
+        self.won = False                                # any race won this run (maiden races closed)
         self.last_turn: int | None = None
 
     def feed(self, resp) -> None:
@@ -26,7 +27,7 @@ class RaceLog:
         turn = chara.get("turn") if isinstance(chara, dict) else None
         if isinstance(turn, int):
             if self.last_turn is not None and turn < self.last_turn - 2:
-                self.turns, self.results = set(), {}    # a new run
+                self.turns, self.results, self.won = set(), {}, False    # a new run
             self.last_turn = turn
             if data.get("race_start_info"):
                 self.turns.add(turn)
@@ -34,7 +35,12 @@ class RaceLog:
             if isinstance(r, dict) and isinstance(r.get("turn"), int):
                 self.turns.add(r["turn"])
                 self.results[(r["turn"], r.get("program_id"))] = r.get("result_rank")
+                self.won = self.won or r.get("result_rank") == 1
         venus = data.get("venus_data_set")
+        if isinstance(turn, int):                       # career packets only (they all carry chara_info)
+            for rr in (data.get("race_reward_info"), venus.get("race_reward_info") if isinstance(venus, dict) else None):
+                if isinstance(rr, dict) and rr.get("result_rank") == 1:
+                    self.won = True                     # the race-end screen, before race_history shows it
         if isinstance(venus, dict):
             for r in venus.get("venus_race_history_array") or ():
                 if isinstance(r, dict) and isinstance(r.get("turn"), int):
@@ -45,4 +51,11 @@ class RaceLog:
         known = {(t, p): r for t, p, r in state.race_results}
         known.update({k: r for k, r in self.results.items() if k[0] < state.turn})
         state.race_results = sorted((t, p, r) for (t, p), r in known.items())
+        if self.won and state.races_on_offer:
+            # race_condition_array keeps listing maiden races after a win, and most packets
+            # carry no race_history to tell: only a trainee without a win can enter them.
+            from .parse import MAIDEN_GRADE, default_master
+            m = default_master()
+            state.races_on_offer = frozenset(pid for pid in state.races_on_offer
+                                             if (m.career_program(pid) or (0, 0, 0, 0))[3] != MAIDEN_GRADE)
         return state

@@ -449,6 +449,17 @@ class ValueTerms(Base):
         cfg["fragments"]["ancestors_extra_prob"] = 0.25
         self.assertAlmostEqual(ev.score_command(cmd, s, cfg, B, 1.0).breakdown["ancestors"], a / 2, delta=0.11)
 
+    def test_pure_passion_makes_the_extra_shard_sure(self):
+        s = copy.deepcopy(self.state)
+        s.tree = [Fragment(B, FragType.SPD)] * 2
+        cmd = Command("speed", "train", supports=[S(9, card_type="group", is_ancestors=True)],
+                      fragment=FragmentIcon(B, FragType.SPD))
+        half = ev.score_command(cmd, s, self.cfg, B, 1.0)
+        s.conditions = frozenset({ev.PURE_PASSION})
+        sure = ev.score_command(cmd, s, self.cfg, B, 1.0)
+        self.assertAlmostEqual(sure.breakdown["ancestors"], half.breakdown["ancestors"] * 2, delta=0.11)
+        self.assertTrue(any("sure extra shard (Pure Passion)" in r for r in sure.reasons))
+
     def test_red_at_five_values_only_the_anchor_bonus(self):
         s = self.state
         s.turn, s.goddess_levels = 64, {B: 3, R: 5, Y: 2}

@@ -898,11 +898,15 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         slot = len(state.tree) + awarded
         if slot < TREE_SIZE:
             wv = _sec(cfg, "fragments")["wisdom_value"] if wisdom_v is None else wisdom_v
-            p_extra = _c(cfg, "fragments", "ancestors_extra_prob", 0.5)
+            # During Pure Passion the shard picker (Change of Pace) comes every time: in the
+            # captures it showed after every Pure Passion training with the card.
+            passion = PURE_PASSION in state.conditions
+            p_extra = 1.0 if passion else _c(cfg, "fragments", "ancestors_extra_prob", 0.5)
             bd["ancestors"] = ok * p_extra * (press * wv / TREE_SIZE
                                               + _sec(cfg, "fragments")["colour_premium"] * 0.15)
             c, _ = ancestors_pick(state, slot, target)
-            reasons.append(f"Progenitors {p_extra:.0%} extra shard: pick {c.value}")
+            reasons.append(f"Progenitors {'sure' if passion else f'{p_extra:.0%}'} extra shard"
+                           f"{' (Pure Passion)' if passion else ''}: pick {c.value}")
     if anc and cmd.kind == "train" and PURE_PASSION not in state.conditions:
         p, v = pure_passion_chance(anc.bond, cfg), pure_passion_value(state, cfg)
         if p * v:

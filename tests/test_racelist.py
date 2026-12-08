@@ -131,6 +131,25 @@ class Maiden(unittest.TestCase):
     def test_maiden_races_after_a_lost_debut(self):
         self.assertEqual(self.offer(3), {330, 331, 633, 649})
 
+    def test_race_log_remembers_the_win(self):
+        """Most turn packets carry no race_history: the live race log keeps the win."""
+        import json
+        from gm.parse import default_master, parse_response
+        from gm.races import RaceLog
+        raw = json.loads((ROOT / "tests" / "fixtures" / "t19_mid_tree.json").read_text(encoding="utf-8"))
+        raw["data"]["race_condition_array"] = [{"program_id": p} for p in (330, 331, 633, 649)]
+        raw["data"].pop("race_history", None)
+        log = RaceLog()
+        log.feed({"data": {"chara_info": {"turn": 12}, "race_reward_info": {"result_rank": 1}}})   # the debut's end
+        log.feed(raw)
+        state = log.apply(parse_response(raw, default_master()))
+        self.assertEqual(state.races_on_offer, {633, 649})
+        fresh = RaceLog()
+        fresh.feed({"data": {"chara_info": {"turn": 12}, "race_reward_info": {"result_rank": 4}}})  # lost
+        self.assertEqual(fresh.apply(parse_response(raw, default_master())).races_on_offer, {330, 331, 633, 649})
+        log.feed({"data": {"chara_info": {"turn": 1}}})                                           # a new run
+        self.assertFalse(log.won)
+
 
 if __name__ == "__main__":
     unittest.main()
