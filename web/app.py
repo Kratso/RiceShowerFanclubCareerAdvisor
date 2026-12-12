@@ -38,6 +38,8 @@ from gm.state import DISTANCES, STATS, STYLES, RunState
 from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
+RANK_ICONS = Path(__file__).resolve().parent / "img" / "rank"    # <grade>.png, "+" written "p" (SSp.png, UG3.png)
+RANK_ICON_FILE = re.compile(r"[A-Za-z0-9]{1,6}\.png")
 REPORTS_PAGE = Path(__file__).resolve().parent / "reports.html"
 CAREER_FILE = re.compile(r"career-(\d+)-(\d+)\.md")
 REPORTS = ROOT / "runs" / "report"
@@ -456,6 +458,19 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     @app.get("/")
     async def index():
         return FileResponse(INDEX, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/rank-icons")
+    async def rank_icons():
+        """The grades that have an icon in web/img/rank (the panel draws a badge for the rest)."""
+        icons = sorted(p.stem for p in RANK_ICONS.glob("*.png")) if RANK_ICONS.is_dir() else []
+        return JSONResponse({"icons": icons})
+
+    @app.get("/img/rank/{name}")
+    async def rank_icon(name: str):
+        p = RANK_ICONS / name
+        if not RANK_ICON_FILE.fullmatch(name) or not p.is_file():
+            return Response(status_code=404)
+        return FileResponse(p, headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/api/latest")
     async def latest():

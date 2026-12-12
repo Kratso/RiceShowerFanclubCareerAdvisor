@@ -29,7 +29,7 @@ body { padding: 12px 16px 24px; }
 .bg-blue { background: var(--blue); } .bg-red { background: var(--red); } .bg-yellow { background: var(--yellow); }
 
 /* top bar */
-#top { display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.2fr) auto auto minmax(300px, 2fr);
+#top { display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.2fr) auto auto auto minmax(300px, 2fr);
   gap: 18px; align-items: center; }
 #turn { font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
 #turnsub { color: var(--dim); font-size: 13px; }
@@ -147,8 +147,8 @@ body { padding: 12px 16px 24px; }
 #skillnow { margin-top: 6px; font-size: 13px; }
 #skillnow:empty { display: none; }
 #skills .evo { margin-top: 4px; } #skills .evo .ok { color: var(--good); } #skills .evo .no { color: var(--warn); }
-#skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px; gap: 8px; padding: 2px 4px; }
-#skills .sk .p, #skills .sk .v { text-align: right; font-family: var(--mono); color: var(--dim); }
+#skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px 50px; gap: 8px; padding: 2px 4px; }
+#skills .sk .p, #skills .sk .v, #skills .sk .rt { text-align: right; font-family: var(--mono); color: var(--dim); }
 #skills .sk .w { grid-column: 1 / -1; color: var(--dim); font-size: 12px; margin-top: -2px; }
 #skills summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
 
@@ -254,7 +254,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
 @media (max-width: 760px) {
   body { padding: 8px 8px 30px; font-size: 14px; }
   .card { padding: 10px 12px; }
-  #top { grid-template-columns: 1fr auto auto; gap: 8px 16px; }
+  #top { grid-template-columns: 1fr auto auto auto; gap: 8px 16px; }
   #top > :first-child { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; gap: 0 12px; align-items: baseline; }
   #top > :first-child .turnbar { grid-column: 1 / -1; }
   #turn { font-size: 21px; }
@@ -310,6 +310,58 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
 #update button.primary { border-color: var(--blue); }
 #update button:disabled { opacity: .5; cursor: default; }
 #update .uerr { color: var(--bad); flex-basis: 100%; }
+/* rating and rank (gm/rating.py): a badge per grade, the game's icon when web/img/rank has it */
+.rk { --s: 30px; display: inline-flex; align-items: center; justify-content: center; min-width: var(--s); height: var(--s); padding: 0 calc(var(--s) * .14);
+  border-radius: calc(var(--s) * .26); font: 800 calc(var(--s) * .5)/1 "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em;
+  color: #fff; text-shadow: 0 1px 2px #0008; background: var(--rk, #5b6476); box-shadow: inset 0 0 0 2px #fff3, 0 1px 3px #0006;
+  vertical-align: middle; white-space: nowrap; }
+.rk small { font-size: .62em; font-weight: 700; margin-left: 1px; }
+img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: auto; }
+.rk.t-G { --rk: linear-gradient(#8e96a3, #5f6672); } .rk.t-F { --rk: linear-gradient(#7fb0d8, #46769e); }
+.rk.t-E { --rk: linear-gradient(#c48ad8, #82509a); } .rk.t-D { --rk: linear-gradient(#e78aa6, #a64c68); }
+.rk.t-C { --rk: linear-gradient(#7ccf7c, #3f8f46); } .rk.t-B { --rk: linear-gradient(#f08a5a, #b4502a); }
+.rk.t-A { --rk: linear-gradient(#ff7070, #b92f3c); } .rk.t-S { --rk: linear-gradient(#ffd75a, #c08d14); }
+.rk.t-SS { --rk: linear-gradient(#ffe68a, #d39b1c 60%, #f7c948); }
+.rk.t-U { --rk: linear-gradient(135deg, #ff7ac8, #a07cff 35%, #5ac8ff 65%, #7cf0a0); }
+#ratingbox .rt { display: flex; align-items: center; gap: 8px; }
+#ratingbox .rbar, #final .rbar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 5px; overflow: hidden; min-width: 90px; }
+#ratingbox .rbar i, #final .rbar i { display: block; height: 100%; background: var(--gold); }
+#ratingbox .nx { font-size: 11px; color: var(--dim); margin-top: 2px; white-space: nowrap; }
+#skills .sk .rt { color: var(--gold); }
+
+/* the final phase (turn 78, the GM race run): the rating centre stage, two buy lists */
+#final { margin-top: 10px; display: grid; gap: 12px; border-color: #5a4f2a; }
+#final .fbig { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+#final .fbig .rk { --s: 76px; }
+#final .fscore { font-size: 36px; font-weight: 800; line-height: 1; }
+#final .fsub { color: var(--dim); font-size: 13px; }
+#final .fbtn { margin-left: auto; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
+  padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+#final .fbtn:hover { border-color: var(--blue); }
+#final .flists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#final .fl { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
+#final .fl.best { border-color: var(--gold); }
+#final .fl .h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+#final .fl .h .t { font-weight: 650; font-size: 14px; }
+#final .fl .h .r { margin-left: auto; text-align: right; }
+#final .fl .h .r b { font-size: 18px; }
+#final .row { display: grid; grid-template-columns: 1fr 52px 54px; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
+#final .row span:not(:first-child) { text-align: right; font-family: var(--mono); color: var(--dim); }
+#final .row .g { color: var(--gold) !important; }
+#final .row .w { color: var(--dim); font-size: 12px; }
+#final .note { margin-top: 6px; color: var(--dim); font-size: 12px; }
+#final .note b { color: var(--text); }
+#final .cmp { font-size: 13px; color: var(--dim); }
+#final .cmp b { color: var(--text); }
+#app.finalmode:not(.showall) :is(#pace, #targets, #main, #skills, #races, #skillnow, #setup, #absorb, #ancestors, #reminders) { display: none !important; }
+#app.finalmode.noevent:not(.showall) #pick { display: none !important; }
+@media (max-width: 760px) {
+  #ratingbox .nx { display: none; }
+  #final .flists { grid-template-columns: 1fr; }
+  #final .fbig .rk { --s: 58px; }
+  #final .fscore { font-size: 28px; }
+}
+
 /* end of career (gm/finish.py): replaces the live view until the next career starts */
 #finish { display: grid; gap: 10px; }
 #finish .fhead { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
@@ -363,9 +415,11 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
     </div>
     <div><div class="label">Mood</div><div id="mood" class="big"></div></div>
     <div><div class="label">SP</div><div id="sp" class="big num"></div></div>
+    <div id="ratingbox" hidden></div>
     <div id="goddess"></div>
   </div>
 
+  <div id="final" class="card" hidden></div>
   <div id="setup" class="card" hidden></div>
   <div id="pick" class="card"></div>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
@@ -596,6 +650,7 @@ function renderSkills(d) {
   if (old) skillsOpen = old.open;
   const row = o => `<div class="sk"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
     + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span><span class="v">${o.value.toFixed(1)}</span>`
+    + `<span class="rt" title="Rating it adds (lower tiers it needs included)">${o.rating ? "+" + o.rating : ""}</span>`
     + (o.why.length ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
   const evo = k.evolutions.map(e => {
     const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.current}/${c.total}</span>`).join(" or ")).join(" · ");
@@ -605,6 +660,76 @@ function renderSkills(d) {
   el.innerHTML = `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
     + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · end-of-run list ${k.plan.length} skills, ${k.plan_cost} SP</summary>`
     + evo + mergeTiers(k.plan).map(row).join("") + `</details>`;
+}
+
+// ---------------------------------------------------------------- rating and rank (gm/rating.py)
+let RANK_ICONS = new Set();      // grades with an icon in web/img/rank (GET /api/rank-icons)
+fetch("/api/rank-icons", {cache: "no-store"}).then(r => r.json()).then(r => { RANK_ICONS = new Set(r.icons || []);
+  if (lastAdvice) render(lastAdvice); }).catch(() => {});
+const rankKey = g => String(g || "").replace(/\+/g, "p");
+function rankBadge(grade, size) {
+  const g = String(grade || "?"), st = size ? ` style="--s:${size}px"` : "";
+  if (RANK_ICONS.has(rankKey(g))) return `<img class="rk" src="/img/rank/${encodeURIComponent(rankKey(g))}.png" alt="${esc(g)}" title="${esc(g)}"${st}>`;
+  const tier = g[0] === "U" ? "U" : g.startsWith("SS") ? "SS" : g[0];
+  const m = g.match(/^(U[A-Z]|SS|[A-Z])(.*)$/);
+  return `<span class="rk t-${esc(tier)}" title="${esc(g)}"${st}>${m ? esc(m[1]) + (m[2] ? `<small>${esc(m[2])}</small>` : "") : esc(g)}</span>`;
+}
+const fmt = n => Number(n || 0).toLocaleString();
+const bandPct = r => r.next_at ? Math.max(0, Math.min(100, 100 * (r.score - r.lo) / Math.max(1, r.next_at - r.lo))) : 100;
+
+function renderRating(d) {
+  const el = $("ratingbox"), r = d.rating;
+  if (!r) { el.hidden = true; return; }
+  const p = r.projected;
+  el.hidden = false;
+  el.title = `Rating ${fmt(r.score)}: stats ${fmt(r.parts.stats)} · skills ${fmt(r.parts.skills)} · unique ${fmt(r.parts.unique)}`
+    + (r.next_grade ? `\n${fmt(r.to_next)} to ${r.next_grade}` : "")
+    + (p ? `\nAt T${d.last_turn}: ≈${p.grade} ${fmt(p.score)} (projected stats + the end-of-run skill list)` : "");
+  el.innerHTML = `<div class="label">Rating</div><div class="rt">${rankBadge(r.grade, 30)}<span class="big num">${fmt(r.score)}</span></div>`
+    + `<div class="rbar"><i style="width:${bandPct(r).toFixed(0)}%"></i></div>`
+    + `<div class="nx">${r.next_grade ? `${fmt(r.to_next)} to ${esc(r.next_grade)}` : "top grade"}${p ? ` · ≈${esc(p.grade)} at T${d.last_turn}` : ""}</div>`;
+}
+
+let finalShowAll = false;
+function renderFinal(d) {
+  const el = $("final"), f = d.final, app = $("app");
+  app.classList.toggle("finalmode", !!f);
+  app.classList.toggle("noevent", !d.event);      // an ending event's choice still shows under the lists
+  if (!f) { el.hidden = true; finalShowAll = false; app.classList.remove("showall"); return; }
+  el.hidden = false;
+  app.classList.toggle("showall", finalShowAll);
+  const n = f.now;
+  const sp = f.sp_coming ? `${fmt(f.sp)} SP + ~${fmt(f.sp_coming)} from the ending events = <b>${fmt(f.sp_total)}</b> to spend`
+                         : `<b>${fmt(f.sp)}</b> SP to spend`;
+  const stc = f.stats_coming ? ` · the ending events add ~${f.stats_coming} to each stat (≈+${fmt(f.stats_rating_coming)} rating, in the lists below)` : "";
+  const list = (L, title, other) => {
+    const rows = mergeTiers(L.skills).map(o => `<div class="row"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+      + `<span>${o.cost}</span><span class="g">${o.rating ? "+" + o.rating : ""}</span></div>`).join("");
+    const d0 = L.score - n.score, ev = L.with_evolutions;
+    const evo = (L.evolutions || []).length ? `<div class="note">Then the evolution pick: ${L.evolutions.map(e => `${esc(e.name)} <span class="g">+${e.rating}</span>`).join(" · ")}`
+      + ` → <b>${esc(ev.grade)} ${fmt(ev.score)}</b></div>` : "";
+    const b = L.boundary;
+    const left = f.sp_total - L.cost;
+    const bnd = b ? `<div class="note"><b>${esc(b.name)}</b> (${b.cost} SP, +${b.rating}) would reach ${esc(b.grade)}`
+      + (b.fits ? ": it fits in the SP left" : `, but the list leaves only ${left} SP`) + `</div>` : "";
+    const best = L.score >= other.score;
+    return `<div class="fl${best ? " best" : ""}"><div class="h">${rankBadge(L.grade, 34)}<div><div class="t">${esc(title)}</div>`
+      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · value ${L.value.toFixed(1)}</div></div>`
+      + `<div class="r"><b class="num">${fmt(L.score)}</b><div class="fsub num">${d0 >= 0 ? "+" : ""}${fmt(d0)}${L.next_grade ? ` · ${fmt(L.to_next)} to ${esc(L.next_grade)}` : ""}</div></div></div>`
+      + (rows || `<div class="fsub">nothing to buy</div>`) + evo + bnd + `</div>`;
+  };
+  const A = f.activity, R = f.rating;
+  const dv = Math.max(0, A.value - R.value).toFixed(1), dr = R.score - A.score;
+  el.innerHTML = `<div class="fbig">${rankBadge(n.grade, 76)}<div><div class="label">Final rating · turn ${d.turn}</div>`
+    + `<div class="fscore num">${fmt(n.score)}</div>`
+    + `<div class="fsub">${n.next_grade ? `${fmt(n.to_next)} to ${esc(n.next_grade)}` : "top grade"} · stats ${fmt(n.parts.stats)} · skills ${fmt(n.parts.skills)} · unique ${fmt(n.parts.unique)}</div>`
+    + `<div class="rbar"><i style="width:${bandPct(n).toFixed(0)}%"></i></div><div class="fsub" style="margin-top:4px">${sp}${stc}</div></div>`
+    + `<button class="fbtn" id="fall">${finalShowAll ? "Hide the rest" : "Show everything"}</button></div>`
+    + `<div class="flists">${list(A, "For " + (f.goal || "the run"), R)}${list(R, "For rating", A)}</div>`
+    + (dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`
+              : `<div class="cmp">The activity list already gives the best rating for this SP.</div>`)
+    + `<div class="cmp">The shop sends nothing until you confirm: this updates after each confirm.</div>`;
+  $("fall").onclick = () => { finalShowAll = !finalShowAll; renderFinal(d); };
 }
 
 function renderPick(d) {
@@ -950,7 +1075,7 @@ let lastAdvice = null;
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
-  renderTop(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }

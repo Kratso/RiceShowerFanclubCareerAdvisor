@@ -276,6 +276,8 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     deck = {s.get("position"): (int(s.get("exp") or 0), int(s.get("limit_break_count") or 0))
             for s in chara.get("support_card_array") or ()}
     state.learned_skills = frozenset(k.get("skill_id") for k in chara.get("skill_array") or () if isinstance(k, dict))
+    state.skill_levels = {k["skill_id"]: int(k.get("level") or 1) for k in chara.get("skill_array") or ()
+                          if isinstance(k, dict) and k.get("skill_id")}
     state.skill_tips = {(t.get("group_id"), t.get("rarity")): t.get("level", 0)
                         for t in chara.get("skill_tips_array") or () if isinstance(t, dict)}
     state.talent_level = int(chara.get("talent_level") or 0)

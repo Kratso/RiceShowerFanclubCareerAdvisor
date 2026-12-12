@@ -9,7 +9,17 @@ process, fed every packet in order; a turn that jumps back starts a new run.
 """
 from __future__ import annotations
 
+from .calendar import GM_TURN
 from .state import RunState
+
+# The final phase (after the GM race on turn 78): SP the ending events still give, by the event
+# waiting for its choice. Measured on 15 captured careers (2026-12): 196-247 SP in all, the same
+# per event in every one. The ending chain is 205025, 10 or 2, 205026, 24, (7,) 6.
+ENDING_SP_LEFT = {205025: 232, 10: 101, 2: 104, 205026: 91, 24: 31, 7: 20, 6: 20}
+ENDING_SP_ALL = ENDING_SP_LEFT[205025]
+# ...and each stat they still raise (below 1200; half past it, up to the cap): 61-71 in all.
+ENDING_STATS_LEFT = {205025: 69, 10: 36, 2: 39, 205026: 36, 24: 16, 7: 5, 6: 5}
+ENDING_STATS_ALL = ENDING_STATS_LEFT[205025]
 
 
 class RaceLog:
@@ -18,6 +28,9 @@ class RaceLog:
         self.results: dict[tuple[int, int], int] = {}   # (turn, program id) -> finish, from race_history
         self.won = False                                # any race won this run (maiden races closed)
         self.last_turn: int | None = None
+        self.final = False                              # the GM race's result was seen (gm.state.final_phase)
+        self.ending_seen = False                        # an ending event has come up since
+        self.pending: int = 0                           # the event waiting for a choice on the last packet
 
     def feed(self, resp) -> None:
         data = resp.get("data", resp) if isinstance(resp, dict) else None
@@ -28,7 +41,12 @@ class RaceLog:
         if isinstance(turn, int):
             if self.last_turn is not None and turn < self.last_turn - 2:
                 self.turns, self.results, self.won = set(), {}, False    # a new run
+                self.final, self.ending_seen = False, False
             self.last_turn = turn
+            ue = data.get("unchecked_event_array") or ()
+            self.pending = int(ue[0].get("event_id") or 0) if ue and isinstance(ue[0], dict) else 0
+            if self.final and self.pending in ENDING_SP_LEFT:
+                self.ending_seen = True
             if data.get("race_start_info"):
                 self.turns.add(turn)
         for r in data.get("race_history") or ():
@@ -41,12 +59,18 @@ class RaceLog:
             for rr in (data.get("race_reward_info"), venus.get("race_reward_info") if isinstance(venus, dict) else None):
                 if isinstance(rr, dict) and rr.get("result_rank") == 1:
                     self.won = True                     # the race-end screen, before race_history shows it
+                if rr and turn >= GM_TURN:
+                    self.final = True                   # the GM race is run: the final phase starts
         if isinstance(venus, dict):
             for r in venus.get("venus_race_history_array") or ():
                 if isinstance(r, dict) and isinstance(r.get("turn"), int):
                     self.turns.add(r["turn"])
 
     def apply(self, state: RunState) -> RunState:
+        state.final_phase = self.final and state.turn >= GM_TURN
+        if state.final_phase:
+            state.ending_sp_left = ENDING_SP_LEFT.get(self.pending, 0) if self.ending_seen else ENDING_SP_ALL
+            state.ending_stats_left = ENDING_STATS_LEFT.get(self.pending, 0) if self.ending_seen else ENDING_STATS_ALL
         state.race_turns = sorted(t for t in self.turns if t < state.turn) or state.race_turns
         known = {(t, p): r for t, p, r in state.race_results}
         known.update({k: r for k, r in self.results.items() if k[0] < state.turn})

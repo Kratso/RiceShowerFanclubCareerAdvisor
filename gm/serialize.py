@@ -210,6 +210,8 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
             "retry": None if advice.race_result[1] is None else advice.race_result[1][0],
             "why": None if advice.race_result[1] is None else advice.race_result[1][1]},
         "skills": skills_dict(advice.skills),
+        "rating": rating_dict(state, advice),
+        "final": final_dict(state, advice),
         "event": event_dict(advice.event) if advice.event is not None else None,
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],
@@ -220,7 +222,92 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
 def _skill(o) -> dict:
     return {"id": o.id, "name": o.name, "price": o.price, "total": o.total or o.price, "hint": o.hint,
             "value": round(o.value, 2), "needs": list(o.needs), "need_names": list(o.need_names),
-            "why": [w for w in o.why if w]}
+            "why": [w for w in o.why if w], "rating": round(getattr(o, "rating", 0.0))}
+
+
+def _master():
+    from .parse import default_master
+    return default_master()
+
+
+def rating_dict(state: RunState, advice: Advice) -> dict | None:
+    """The trainee's rating now (gm.rating), its grade band, and where it ends at T78: the
+    projected stats plus the end-of-run skill list. None without master.mdb's skill values."""
+    from . import rating
+    m = _master()
+    now = rating.breakdown(rating.chara_of(state), m)
+    if now is None:
+        return None
+    proj = None
+    sm, k = advice.stats, advice.skills
+    if sm is not None and state.turn < cal.GM_TURN:
+        stats = {s: min(sm.lines[s].projected, state.cap(s)) if s in sm.lines else state.stats.get(s, 0)
+                 for s in STATS}
+        held = rating.with_purchase(rating.held_skills(state), [o.id for o in k.end_plan] if k else (), m)
+        b = rating.breakdown(rating.chara_of(state, stats, held), m)
+        proj = {"score": b["score"], "grade": b["grade"]}
+    return {**now, "projected": proj}
+
+
+def final_dict(state: RunState, advice: Advice) -> dict | None:
+    """The final phase (the GM race is run): the rating now, and two buy lists for the SP the
+    trainee will have once the ending events are done: the run's activity and the rating."""
+    k = advice.skills
+    if not state.final_phase or k is None:
+        return None
+    from . import rating
+    m = _master()
+    now = rating.breakdown(rating.chara_of(state), m)
+    if now is None:
+        return None
+    held = rating.held_skills(state)
+
+    chara = rating.chara_of(state)
+
+    def evolutions(owned) -> list[dict]:
+        """The evolutions the pick after the buys can take, with `owned` held: their rating step."""
+        out = []
+        for e in k.evolutions:
+            if e.unlocked and e.conditions_met and (e.base is None or e.base in owned):
+                base = rating.skill_points(e.base, owned.get(e.base, 1), chara, m) if e.base in owned else 0.0
+                out.append({"name": e.name, "base": e.base_name,
+                            "rating": round(rating.skill_points(e.skill, 1, chara, m) - base)})
+        return out
+
+    end_stats = rating.ending_stats(state)       # what the ending events still add
+
+    def after(picks) -> dict:
+        owned = rating.with_purchase(held, [o.id for o in picks], m)
+        b = rating.breakdown(rating.chara_of(state, end_stats, owned), m)
+        cost = sum(o.price for o in picks)
+        evos = evolutions(owned)
+        out = {"skills": [_skill(o) for o in picks], "cost": cost, "value": round(sum(o.value for o in picks), 1),
+               **{x: b[x] for x in ("score", "grade", "next_grade", "to_next")}}
+        if evos:
+            e = rating.band(b["score"] + sum(x["rating"] for x in evos), m)
+            out["evolutions"] = evos
+            out["with_evolutions"] = {"score": e["score"], "grade": e["grade"]}
+        # the cheapest skill left out of the list that would cross the next grade on its own
+        taken = {o.id for o in picks} | {n for o in picks for n in o.needs}
+        if b["to_next"]:
+            hit = [o for o in k.options if o.id not in taken and o.rating >= b["to_next"]]
+            if hit:
+                o = min(hit, key=lambda o: ((o.total or o.price), -o.rating))
+                c = o.total or o.price
+                out["boundary"] = {"name": o.name, "cost": c, "rating": round(o.rating), "grade": b["next_grade"],
+                                   "fits": c <= k.sp_end - cost, "short": max(0, c - (k.sp_end - cost))}
+        return out
+
+    goal = None
+    t = advice.stats.targets if advice.stats is not None else None
+    if t is not None and t.goal is not None:
+        g = t.goal
+        goal = (g.event.upper() + (f" {g.variant}" if g.variant else "")) if g.event else g.kind.upper()
+        goal += f" · {g.distance} · {g.style}"
+    stats_gain = rating.breakdown(rating.chara_of(state, end_stats), m)["score"] - now["score"]
+    return {"sp": state.skill_pts, "sp_coming": state.ending_sp_left, "sp_total": k.sp_end,
+            "stats_coming": state.ending_stats_left, "stats_rating_coming": stats_gain,
+            "now": now, "goal": goal, "activity": after(k.end_plan), "rating": after(k.rating_plan)}
 
 
 def skills_dict(a) -> dict | None:

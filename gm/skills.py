@@ -348,6 +348,7 @@ class SkillOption:
     why: list[str] = field(default_factory=list)
     total: int = 0                                   # price + the lower tiers it needs (what it really costs)
     need_names: list[str] = field(default_factory=list)
+    rating: float = 0.0                              # rating it adds, lower tiers it needs included (gm.rating)
 
 
 def offered(state: RunState, m=None) -> set[int]:
@@ -391,12 +392,19 @@ def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
                                hint_level(sid, state, m), round(v, 3), needs, why,
                                p + sum(price(n, state, m) for n in needs),
                                [m.skill_names.get(n, str(n)) for n in needs]))
+    if m.skill_grade:
+        from . import rating
+        steps = rating.option_values(out, state, m)
+        for o in out:
+            o.rating = round(steps[o.id] + sum(steps.get(n, 0.0) for n in o.needs), 1)
     return sorted(out, key=lambda o: (-o.value, o.price))
 
 
-def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None) -> list[SkillOption]:
+def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
+         values: dict[int, float] | None = None) -> list[SkillOption]:
     """The best set of skills for `sp` SP (default: SP now): per group, buy tiers in order
-    (a tier's lower tiers come with it), maximising the total value."""
+    (a tier's lower tiers come with it), maximising the total value: each option's `value`,
+    or `values[id]` when given (gm.rating.option_values: the rating list)."""
     m = m or _m()
     sp = state.skill_pts if sp is None else sp
     opts = opts if opts is not None else options(state, cfg, m)
@@ -414,7 +422,7 @@ def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None) -
                 break                                # a lower tier the shop doesn't offer
             for x in extra + [o]:
                 cost += x.price
-                val += x.value
+                val += values.get(x.id, 0.0) if values is not None else x.value
                 picked.append(x)
             alts.append((cost, val, list(picked)))
         if alts:
@@ -429,6 +437,8 @@ def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None) -
                     nxt[cc] = (v0 + v, p0 + p)
         best = _prune(nxt)
     _v, picks = max(best.values(), key=lambda t: t[0])
+    if values is not None:
+        return sorted(picks, key=lambda o: (-values.get(o.id, 0.0), o.price))
     return sorted(picks, key=lambda o: (-o.value, o.price))
 
 
@@ -449,6 +459,8 @@ class SkillAdvice:
     buy_now: list[SkillOption]
     now_why: str
     evolutions: list[Evolution]
+    rating_plan: list[SkillOption] = field(default_factory=list)   # the final phase: the best rating for sp_end
+    options: list[SkillOption] = field(default_factory=list)       # everything the shop offers now
 
 
 def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
@@ -462,7 +474,7 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     except Exception:              # noqa: BLE001
         sp_end = state.skill_pts
     if state.turn >= cal.GM_TURN:
-        sp_end = state.skill_pts
+        sp_end = state.skill_pts + (state.ending_sp_left if state.final_phase else 0)
     opts = options(state, cfg, m)
     end = plan(state, cfg, sp_end, opts, m)
     now, why = [], ""
@@ -471,7 +483,7 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     near_race = next_race is not None and next_race - state.turn <= bn["race_window"]
     ramonu = state.velocity_skills is not None and state.velocity_skills < 5
     if state.turn >= cal.GM_TURN:
-        now, why = plan(state, cfg, state.skill_pts, opts, m), "last chance: spend it all"
+        now, why = end, "last chance: spend it all"
     elif near_race or ramonu:
         budget, by = state.skill_pts, {o.id: o for o in opts}
         for o in end:
@@ -489,4 +501,8 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
                 budget -= cost
         if now:
             why = (f"before the scenario race on turn {next_race}" if near_race else "Ramonu: velocity skills raise her TE")
-    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m))
+    rplan = []
+    if state.final_phase and m.skill_grade:
+        from . import rating
+        rplan = plan(state, cfg, sp_end, opts, m, values=rating.option_values(opts, state, m))
+    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts)

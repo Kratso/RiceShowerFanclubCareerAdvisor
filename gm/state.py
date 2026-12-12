@@ -100,6 +100,7 @@ class RunState:
     speed_skill_hints: dict = field(default_factory=dict)   # unlearned target-speed skill id -> hint level (Ramonu decks)
     skill_hints: dict = field(default_factory=dict)   # skill id -> hint level now (0..5), for the deck's hint skills
     learned_skills: frozenset = frozenset()            # skill ids already learned
+    skill_levels: dict = field(default_factory=dict)   # learned skill id -> level (the unique skill's level counts for the rating)
     skill_tips: dict = field(default_factory=dict)     # (group_id, rarity) -> hint level, every hint (skill_tips_array)
     talent_level: int = 0                              # trainee's talent rank (evolutions, card skill set)
     skill_upgrades: tuple = ()                         # (condition id, current, total) per evolution condition
@@ -137,6 +138,9 @@ class RunState:
     continues_left: Optional[int] = None                          # home_info.available_continue_num (alarm clocks)
     objective_turns: list[int] = field(default_factory=list)      # turns of the route's objective races (master.mdb)
     objective_programs: dict = field(default_factory=dict)        # objective turn -> program id (master.mdb)
+    final_phase: bool = False           # the GM race (turn 78) is run: ending events, last skill buys, then the finish
+    ending_sp_left: int = 0             # SP the ending events still give (gm.races.ENDING_SP_LEFT), in the final phase
+    ending_stats_left: int = 0          # what they still add to each stat (gm.races.ENDING_STATS_LEFT; half past 1200)
     event: Optional[PendingEvent] = None   # Milestone 5: event on screen (first of unchecked_event_array)
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
 

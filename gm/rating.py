@@ -67,3 +67,134 @@ def rank_of(score: int, master: Master) -> int:
         if score >= lo:
             rank = r
     return rank
+
+
+# ---------------------------------------------------------------- live rating (panel, T78 screen)
+
+# chara dict stat names (game) <- RunState stat names
+_STATE_STAT = {"speed": "speed", "stamina": "stamina", "power": "power", "guts": "guts", "wiz": "wit"}
+
+
+def chara_of(state, stats: dict | None = None, skills: dict | None = None) -> dict:
+    """The `chara` dict `estimate` takes, from a RunState. `stats` (RunState names) and `skills`
+    (id -> level) replace the state's own, for projections and what-ifs."""
+    st = stats if stats is not None else state.stats
+    out = {k: int(st.get(s) or 0) for k, s in _STATE_STAT.items()}
+    for key, val in (state.aptitudes or {}).items():
+        grp = "distance" if key in ("short", "mile", "middle", "long") else \
+              "running_style" if key in ("nige", "senko", "sashi", "oikomi") else "ground"
+        out[f"proper_{grp}_{key}"] = val
+    lv = skills if skills is not None else held_skills(state)
+    out["skill_array"] = [{"skill_id": s, "level": n} for s, n in lv.items()]
+    return out
+
+
+HALF_GAIN_AT = 1200       # stat gains past this count half
+
+
+def gain_to(value: int, gain: int, cap: int) -> int:
+    """`value` after a gain of `gain`: full up to 1200, half past it, never past `cap`."""
+    full = max(0, min(gain, HALF_GAIN_AT - value))
+    return min(value + full + (gain - full) // 2, max(cap, value))
+
+
+def ending_stats(state) -> dict[str, int]:
+    """The stats once the final phase's ending events are done (gm.races.ENDING_STATS_LEFT)."""
+    g = getattr(state, "ending_stats_left", 0) or 0
+    return {s: gain_to(int(v or 0), g, state.cap(s)) if g else int(v or 0) for s, v in state.stats.items()}
+
+
+def held_skills(state) -> dict[int, int]:
+    """skill id -> level of what the trainee holds now."""
+    levels = getattr(state, "skill_levels", None) or {}
+    return {int(s): int(levels.get(s, 1)) for s in state.learned_skills if s}
+
+
+def replaced_by(sid: int, held, master: Master) -> list[int]:
+    """The held skills a purchase of `sid` replaces: a ◎ replaces its ○, a gold its white
+    (and a gold after ◎ the ◎). Lower tiers of the same group."""
+    meta = master.skill_meta.get(sid)
+    if meta is None or meta.group_rate <= 0:
+        return []
+    return [s for s in held if s != sid and (m := master.skill_meta.get(s)) is not None
+            and m.group == meta.group and 0 < m.group_rate < meta.group_rate]
+
+
+def with_purchase(held: dict[int, int], bought, master: Master) -> dict[int, int]:
+    """The skills held after buying `bought` (ids), tier replacement applied."""
+    out = dict(held)
+    for sid in sorted(bought, key=lambda s: getattr(master.skill_meta.get(s), "group_rate", 0)):
+        for r in replaced_by(sid, out, master):
+            out.pop(r, None)
+        out[sid] = 1
+    return out
+
+
+def skills_total(held: dict[int, int], chara: dict, master: Master) -> float:
+    return sum(skill_points(s, n, chara, master) for s, n in held.items())
+
+
+def purchase_gain(bought, state, master: Master) -> float:
+    """The rating `bought` (skill ids, lower tiers included) adds to the trainee's now."""
+    held = held_skills(state)
+    chara = chara_of(state)
+    return skills_total(with_purchase(held, bought, master), chara, master) - skills_total(held, chara, master)
+
+
+def option_values(opts, state, master: Master) -> dict[int, float]:
+    """Per shop option, its rating step: its points minus the tier just below it in its group,
+    whether held or bought with it. Summed along a group's tier chain they telescope to
+    (top tier) - (held lower tier), which is what the purchase adds (gm.skills.plan)."""
+    chara = chara_of(state)
+    held = held_skills(state)
+    offered = {o.id for o in opts}
+    out = {}
+    for o in opts:
+        meta = master.skill_meta.get(o.id)
+        below = 0.0
+        if meta is not None:
+            lower = [s for s in master.skill_groups.get(meta.group, ())
+                     if (s in held or s in offered) and 0 < master.skill_meta[s].group_rate < meta.group_rate]
+            if lower:
+                top = max(lower, key=lambda s: master.skill_meta[s].group_rate)
+                below = skill_points(top, held.get(top, 1), chara, master)
+        out[o.id] = skill_points(o.id, 1, chara, master) - below
+    return out
+
+
+def band(score: int, master: Master) -> dict:
+    """Grade, its band and the distance to the next grade."""
+    from .finish import grade
+    r = rank_of(score, master)
+    bands = {rk: (lo, hi) for rk, lo, hi in master.rank_bands}
+    lo = bands.get(r, (0, 0))[0]
+    nxt = next(((rk, b[0]) for rk, b in sorted(bands.items()) if b[0] > score), None)
+    return {"score": int(score), "rank": r, "grade": grade(r) if r else "?", "lo": lo,
+            "next_grade": grade(nxt[0]) if nxt else None, "next_at": nxt[1] if nxt else None,
+            "to_next": nxt[1] - int(score) if nxt else None}
+
+
+def breakdown(chara: dict, master: Master) -> dict | None:
+    """`estimate`'s parts, plus the grade band; None without master.mdb's skill values."""
+    if not master.skill_grade:
+        return None
+    stats = {s: round(stat_points(chara.get(s) or 0)) for s in STATS}
+    skills, unique = 0.0, 0.0
+    for sk in chara.get("skill_array") or ():
+        if isinstance(sk, dict) and sk.get("skill_id"):
+            sid = int(sk["skill_id"])
+            pts = skill_points(sid, int(sk.get("level") or 1), chara, master)
+            _, rarity = master.skill_group.get(sid, (0, 1))
+            if rarity >= 3 and sid < 200000:
+                unique += pts
+            else:
+                skills += pts
+    total = round(sum(stats.values()) + skills + unique)
+    return {**band(total, master), "parts": {"stats": sum(stats.values()), "skills": round(skills),
+                                             "unique": round(unique)}, "stats": stats}
+
+
+def stat_slope(value: int) -> float:
+    """Rating per stat point at `value` (the slope of its 50-point block)."""
+    b = max(int(value), 0) // BLOCK
+    return SLOPES[min(b, len(SLOPES) - 1)]

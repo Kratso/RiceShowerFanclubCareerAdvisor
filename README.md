@@ -34,6 +34,7 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `tools/compare_skills.py` – skill buys and evolutions vs the player | Milestone 7 |
 | `gm/lookahead.py` – a few turns of energy lookahead over the calendar (forced races, summer camp, end of run, a held Red's anchor energy) | **Milestone 8**: `lookahead:` in `config.yaml`, on/off switch; top-1 unchanged at 845/1059, end-of-run and held-Red energy fixed, the Red-push rest not ([report](docs/lookahead_report.md)) |
 | `gm/runlog.py` + `gm/report.py` + `tools/report.py` – run log and post-run report: every decision screen per career, advisor vs player, value lost, cross-career tuning rollup | **Milestone 9**: one report per recorded career under `runs/report/` (panel: "last run" → `/report/last.html`); its numbers equal the four compare tools', which now share its capture walkers |
+| `gm/rating.py` + final screen – live rating and grade, the T78 final screen (rating centre stage, activity vs rating buy lists, ending-event SP and stats, evolution pick) | **built**: rating badge in the top bar, `+rating` per skill; final screen off by 18 points on average over 19 careers ([plan](docs/rating_plan.md), `tools/compare_rating.py`) |
 | Overlay (M10) | later milestone: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
 
 ## Setup (Windows)
