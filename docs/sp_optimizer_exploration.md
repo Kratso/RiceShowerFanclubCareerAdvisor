@@ -141,6 +141,48 @@ The final screen gets a third column (or a toggle) for TT when the goal is TT.
 4. Mixed objective in TT points per session (rating converted at the rate `tools/tt_stats.py`
    measures), with a slider to override it.
 
+## Status (2026-12-12)
+
+Built: phases 1, 2 and 4, and the live part of 3. Not built yet: hint-aware expected prices,
+and a slider for the rating rate (it can be set in `config.yaml`).
+
+- **Replay skill events, verified.** `gm.racelist.skill_events` decodes `race_scenario`'s event
+  list: type 3 = a skill (horse index, skill id). Per runner, gold / white events match the
+  score lines' 56 / 57 counts exactly.
+- **Activation model** (`gm/activation.py`). It differs from the design above in three ways:
+  - The course pool is the courses of the captured TT races (35 races: 7 per slot), because
+    master.mdb has no TT race list. A course the captures never had gets a small share.
+  - The calibration counts every runner of every captured race: ours, the opponent's and the
+    NPCs. That is 5,885 runner-skill observations for 430 skills, not just our 105. Each
+    observation is weighed by that runner's Wit roll.
+  - The rate is (share of the slot's courses where the fixed conditions hold) × (trigger rate:
+    a prior by condition key, pulled toward the observations with a weight of 4) × the Wit roll
+    when the skill has `activate_lot`.
+  - Rebuild it with `py tools\build_tt_activation.py captures` (`data/tt_activation.json`).
+- **Validation** (`tools/compare_tt.py`, leave one session out, 105 runner-races):
+
+  | | gold: bias, mean abs. error | white: bias, mean abs. error |
+  |---|---|---|
+  | condition prior only | −0.71, 0.87 | −1.39, 1.67 |
+  | with the captures | −0.21, 0.59 | −0.44, 1.03 |
+
+  Gold is under the gate of 1 activation per runner. White is at the gate. It undercounts a
+  little; most of the remaining error is races where a runner is boxed in or in front.
+- **TT objective** (`skills.tt_values`): an option's step is (TT points per session from its
+  activations × (1 + opponent bonus + support bonus)) + (its rating step × points per rating).
+  Only the top tier of a group counts, like the rating. The rates come from
+  `runs/tt/summary.json` (`tools/tt_stats.py --out`) when there is one, else the measured
+  defaults (+180%, +28%, 4.4 points per rating point). `skills: tt:` in config.yaml overrides
+  them.
+- **Lists.** When the goal is `tt`, the end-of-run list and buy-now use the TT objective.
+  The Skills card has a toggle between the goal's list and the rating list, live every turn,
+  with each list's rating gain (and TT points per session for a TT goal). The final screen
+  shows TT points per session per row and per list for a TT goal.
+- **What it says today.** In a replayed career with a mile / Pace Chaser TT goal, the TT list
+  gave ≈50,100 TT points per session against the rating list's ≈46,400. The rating list was
+  +319 rating ahead (UF vs UG9). On the measured rate, a rating point is worth less than the
+  activations it gives up. Rate maxxing still makes sense for Team Rank and matchmaking.
+
 ## Open questions
 
 - **Rating vs activations: measured, not guessed.** `tools/tt_stats.py captures` (`gm/ttlog.py`)

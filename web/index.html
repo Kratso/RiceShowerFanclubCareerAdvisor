@@ -328,6 +328,11 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
 #ratingbox .rbar i, #final .rbar i { display: block; height: 100%; background: var(--gold); }
 #ratingbox .nx { font-size: 11px; color: var(--dim); margin-top: 2px; white-space: nowrap; }
 #skills .sk .rt { color: var(--gold); }
+#skills .sktabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0; }
+#skills .sktabs button { background: var(--panel2); color: var(--dim); border: 1px solid var(--line); border-radius: 6px;
+  padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+#skills .sktabs button.on { color: var(--text); border-color: var(--gold); }
+#skills .w { color: var(--dim); font-size: 12px; }
 
 /* the final phase (turn 78, the GM race run): the rating centre stage, two buy lists */
 #final { margin-top: 10px; display: grid; gap: 12px; border-color: #5a4f2a; }
@@ -348,6 +353,7 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
 #final .row { display: grid; grid-template-columns: 1fr 52px 54px; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 #final .row span:not(:first-child) { text-align: right; font-family: var(--mono); color: var(--dim); }
 #final .row .g { color: var(--gold) !important; }
+#final .row.tt { grid-template-columns: 1fr 48px 50px 56px; }
 #final .row .w { color: var(--dim); font-size: 12px; }
 #final .note { margin-top: 6px; color: var(--dim); font-size: 12px; }
 #final .note b { color: var(--text); }
@@ -626,7 +632,7 @@ function renderRaces(d) {
       <span class="sc">${r.value.toFixed(0)}</span>${r.reasons.length ? `<span class="r">${esc(r.reasons.join(" · "))}</span>` : ""}</div>`).join("");
 }
 
-let skillsOpen = false;
+let skillsOpen = false, skillsView = "goal";
 // A gold / ◎ listed with its lower tiers: one line at the full cost ("incl. the white").
 function mergeTiers(list) {
   const ids = new Set(list.map(o => o.id)), under = new Set();
@@ -648,8 +654,11 @@ function renderSkills(d) {
   el.hidden = false;
   const old = el.querySelector("details");
   if (old) skillsOpen = old.open;
+  const tt = k.objective === "tt", rview = skillsView === "rating" && k.rating_plan.length;
+  const val = o => tt ? `<span class="v" title="TT points per session: ${o.tt} from activations + ${o.rating} rating at ${k.tt.points_per_rating} per point">${fmt(o.tt_score)}</span>`
+                      : `<span class="v">${o.value.toFixed(1)}</span>`;
   const row = o => `<div class="sk"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
-    + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span><span class="v">${o.value.toFixed(1)}</span>`
+    + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span>${val(o)}`
     + `<span class="rt" title="Rating it adds (lower tiers it needs included)">${o.rating ? "+" + o.rating : ""}</span>`
     + (o.why.length ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
   const evo = k.evolutions.map(e => {
@@ -657,9 +666,19 @@ function renderSkills(d) {
     const base = e.base ? (e.base_owned ? `${esc(e.base)} ✓` : `<span class="no">buy ${esc(e.base)}</span>`) : "";
     return `<div class="evo"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}: ${base}${base && conds ? " · " : ""}${conds}</div>`;
   }).join("");
+  const list = rview ? k.rating_plan : k.plan, cost = rview ? k.rating_plan_cost : k.plan_cost;
+  const goal = tt ? `TT · ${esc(k.tt.slot)}` : "goal";
+  const tabs = k.rating_plan.length ? `<div class="sktabs"><button data-v="goal" class="${rview ? "" : "on"}">${goal} list</button>`
+    + `<button data-v="rating" class="${rview ? "on" : ""}">rating list</button>`
+    + `<span class="w">${rview ? `+${fmt(k.rating_plan_gain)} rating` : `+${fmt(k.plan_rating_gain)} rating`}`
+    + (tt ? ` · ≈${fmt(rview ? k.tt.rating_plan_points : k.tt.plan_points)} TT pts/session` : "")
+    + (rview && k.plan_rating_gain != null ? ` (goal list +${fmt(k.plan_rating_gain)})` : "") + `</span></div>` : "";
+  const ttnote = tt ? `<div class="w">TT points per session (${esc(k.tt.slot)}, ${esc(k.tt.style)}, Wit ${k.tt.wit}): activations × ${k.tt.per_base_point}`
+    + ` with bonuses, + rating × ${k.tt.points_per_rating} (${esc(k.tt.source)})</div>` : "";
   el.innerHTML = `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
-    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · end-of-run list ${k.plan.length} skills, ${k.plan_cost} SP</summary>`
-    + evo + mergeTiers(k.plan).map(row).join("") + `</details>`;
+    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${rview ? "rating" : "end-of-run"} list ${list.length} skills, ${cost} SP</summary>`
+    + tabs + ttnote + evo + mergeTiers(list).map(row).join("") + `</details>`;
+  el.querySelectorAll(".sktabs button").forEach(b => b.onclick = e => { e.preventDefault(); skillsView = b.dataset.v; renderSkills(d); });
 }
 
 // ---------------------------------------------------------------- rating and rank (gm/rating.py)
@@ -703,8 +722,10 @@ function renderFinal(d) {
                          : `<b>${fmt(f.sp)}</b> SP to spend`;
   const stc = f.stats_coming ? ` · the ending events add ~${f.stats_coming} to each stat (≈+${fmt(f.stats_rating_coming)} rating, in the lists below)` : "";
   const list = (L, title, other) => {
-    const rows = mergeTiers(L.skills).map(o => `<div class="row"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
-      + `<span>${o.cost}</span><span class="g">${o.rating ? "+" + o.rating : ""}</span></div>`).join("");
+    const tt = L.tt != null;
+    const rows = mergeTiers(L.skills).map(o => `<div class="row${tt ? " tt" : ""}"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+      + `<span>${o.cost}</span><span class="g">${o.rating ? "+" + o.rating : ""}</span>`
+      + (tt ? `<span title="TT points per session, rating included">${fmt(o.tt_score)}</span>` : "") + `</div>`).join("");
     const d0 = L.score - n.score, ev = L.with_evolutions;
     const evo = (L.evolutions || []).length ? `<div class="note">Then the evolution pick: ${L.evolutions.map(e => `${esc(e.name)} <span class="g">+${e.rating}</span>`).join(" · ")}`
       + ` → <b>${esc(ev.grade)} ${fmt(ev.score)}</b></div>` : "";
@@ -714,7 +735,7 @@ function renderFinal(d) {
       + (b.fits ? ": it fits in the SP left" : `, but the list leaves only ${left} SP`) + `</div>` : "";
     const best = L.score >= other.score;
     return `<div class="fl${best ? " best" : ""}"><div class="h">${rankBadge(L.grade, 34)}<div><div class="t">${esc(title)}</div>`
-      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · value ${L.value.toFixed(1)}</div></div>`
+      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · ${L.tt != null ? `≈${fmt(L.tt)} TT pts/session` : `value ${L.value.toFixed(1)}`}</div></div>`
       + `<div class="r"><b class="num">${fmt(L.score)}</b><div class="fsub num">${d0 >= 0 ? "+" : ""}${fmt(d0)}${L.next_grade ? ` · ${fmt(L.to_next)} to ${esc(L.next_grade)}` : ""}</div></div></div>`
       + (rows || `<div class="fsub">nothing to buy</div>`) + evo + bnd + `</div>`;
   };
@@ -726,7 +747,9 @@ function renderFinal(d) {
     + `<div class="rbar"><i style="width:${bandPct(n).toFixed(0)}%"></i></div><div class="fsub" style="margin-top:4px">${sp}${stc}</div></div>`
     + `<button class="fbtn" id="fall">${finalShowAll ? "Hide the rest" : "Show everything"}</button></div>`
     + `<div class="flists">${list(A, "For " + (f.goal || "the run"), R)}${list(R, "For rating", A)}</div>`
-    + (dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`
+    + (A.tt != null ? `<div class="cmp">TT points per session, rating included: TT list <b>≈${fmt(A.tt)}</b>, rating list ≈${fmt(R.tt)}`
+                      + ` (${dr > 0 ? `+${fmt(dr)} rating` : "same rating"}).</div>`
+       : dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`
               : `<div class="cmp">The activity list already gives the best rating for this SP.</div>`)
     + `<div class="cmp">The shop sends nothing until you confirm: this updates after each confirm.</div>`;
   $("fall").onclick = () => { finalShowAll = !finalShowAll; renderFinal(d); };

@@ -183,6 +183,11 @@ class Master:
         self.card_skill_set: dict[int, list[tuple[int, int]]] = {}
         self.upgrades: dict[int, list[tuple[int, int, list[tuple[int, int, int]]]]] = {}
         self.upgrade_text: dict[int, str] = {}       # text_data 290: evolution condition texts
+        # Team Trials activations (gm.activation): skill id -> (precondition_1, condition_1, Wit roll
+        # (activate_lot)); course set -> (track id, distance, ground, turn), race instance -> course set.
+        self.skill_trigger: dict[int, tuple[str, str, bool]] = {}
+        self.course_sets: dict[int, tuple[int, int, int, int]] = {}
+        self.instance_course: dict[int, int] = {}
         if self.path and self.path.is_file():
             try:
                 self._load()
@@ -332,6 +337,11 @@ class Master:
             for did, card, rank, sid in q("select id, card_id, rank, skill_id from skill_upgrade_description"):
                 self.upgrades.setdefault(card, []).append((sid, rank, sorted(conds.get(did, []))))
             self.upgrade_text = dict(q('select "index", text from text_data where category = 290'))
+            for sid, pre, c1, lot in q("select id, precondition_1, condition_1, activate_lot from skill_data"):
+                self.skill_trigger[sid] = (pre or "", c1 or "", bool(lot))
+            for cid, track, dist, ground, turn in q("select id, race_track_id, distance, ground, turn from race_course_set"):
+                self.course_sets[cid] = (track, dist, ground, turn)
+            self.instance_course = dict(q("select i.id, r.course_set from race_instance i join race r on r.id = i.race_id"))
         except sqlite3.Error:
             self.skill_meta, self.skill_groups, self.card_skill_set, self.upgrades = {}, {}, {}, {}
 

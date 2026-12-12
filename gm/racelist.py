@@ -141,6 +141,34 @@ def finish_orders(scenario_b64: str) -> list[int]:
     return out
 
 
+def skill_events(scenario_b64: str) -> set[tuple[int, int]]:
+    """(horse index, skill id) of every skill activation in a race replay: the event list after
+    the horse results (each event: int16 size, float time, int8 type, int8 param count, int32
+    params; type 3 = a skill, params[0] = horse index, params[1] = skill id). Checked against
+    Team Trials score lines: the white / gold counts match per runner."""
+    raw = gzip.decompress(base64.b64decode(scenario_b64))
+    o = 0
+    (hdr,) = struct.unpack_from("<i", raw, o)
+    o += 4 + hdr
+    _dmax, horses, _hf, hr_size, pad1, frames, frame_size = struct.unpack_from("<fiiiiii", raw, o)
+    o += 28 + pad1 + frames * frame_size
+    (pad2,) = struct.unpack_from("<i", raw, o)
+    o += 4 + pad2 + horses * hr_size
+    (pad3,) = struct.unpack_from("<i", raw, o)
+    o += 4 + pad3
+    (count,) = struct.unpack_from("<i", raw, o)
+    o += 4
+    out = set()
+    for _ in range(count):
+        (size,) = struct.unpack_from("<h", raw, o)
+        _t, typ, n = struct.unpack_from("<fbb", raw, o + 2)
+        if typ == 3 and n >= 2:
+            horse, skill = struct.unpack_from("<2i", raw, o + 8)
+            out.add((horse, skill))
+        o += 2 + size
+    return out
+
+
 @dataclass
 class RaceResult:
     program: int

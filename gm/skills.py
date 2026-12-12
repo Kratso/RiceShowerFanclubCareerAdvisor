@@ -349,6 +349,8 @@ class SkillOption:
     total: int = 0                                   # price + the lower tiers it needs (what it really costs)
     need_names: list[str] = field(default_factory=list)
     rating: float = 0.0                              # rating it adds, lower tiers it needs included (gm.rating)
+    tt: float = 0.0                                  # TT points per session from its activations (gm.activation)
+    tt_score: float = 0.0                            # tt + its rating at the measured rate: the TT objective
 
 
 def offered(state: RunState, m=None) -> set[int]:
@@ -397,7 +399,48 @@ def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
         steps = rating.option_values(out, state, m)
         for o in out:
             o.rating = round(steps[o.id] + sum(steps.get(n, 0.0) for n in o.needs), 1)
+    tt = tt_values(out, state, cfg, m)
+    if tt:
+        for o in out:
+            o.tt = round(tt["act"][o.id] + sum(tt["act"].get(n, 0.0) for n in o.needs))
+            o.tt_score = round(tt["score"][o.id] + sum(tt["score"].get(n, 0.0) for n in o.needs))
     return sorted(out, key=lambda o: (-o.value, o.price))
+
+
+def tt_context(state: RunState, cfg: dict) -> tuple[str, str, str, float]:
+    """(TT slot, style, distance, Wit at the end of the run) for the TT objective."""
+    from . import activation
+    g = _goal(state, cfg)
+    distance, style, ground = getattr(g, "distance", "middle"), getattr(g, "style", "senko"), getattr(g, "ground", None)
+    wit = float(state.stats.get("wit", 0) or 0)
+    try:
+        if state.final_phase:
+            from .rating import ending_stats
+            wit = float(ending_stats(state).get("wit", wit))
+        elif state.turn < cal.GM_TURN:
+            from . import evaluate as ev
+            line = ev.stat_model(state, cfg).lines.get("wit")
+            wit = float(line.projected) if line else wit
+    except Exception:              # noqa: BLE001
+        pass
+    return activation.slot_of(distance, ground or "turf"), style, distance, wit
+
+
+def tt_values(opts, state: RunState, cfg: dict, m=None) -> dict | None:
+    """Per option, its TT step (top tier only, like the rating): `act` = points per session from
+    activations (x the bonuses), `score` = act + rating x points per rating (gm.activation.rates).
+    None without master.mdb's skill triggers."""
+    m = m or _m()
+    if not m.skill_trigger:
+        return None
+    from . import activation, rating
+    mod = activation.model(m)
+    slot, style, distance, wit = tt_context(state, cfg)
+    r = activation.rates(cfg)
+    act = rating.option_steps(opts, state, m, lambda s, _lv: r["per_base_point"] * mod.expected_points(s, slot, style, wit, distance))
+    rat = rating.option_values(opts, state, m) if m.skill_grade else {}
+    return {"act": act, "score": {k: v + r["points_per_rating"] * rat.get(k, 0.0) for k, v in act.items()},
+            "slot": slot, "style": style, "wit": wit, "rates": r}
 
 
 def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
@@ -459,8 +502,10 @@ class SkillAdvice:
     buy_now: list[SkillOption]
     now_why: str
     evolutions: list[Evolution]
-    rating_plan: list[SkillOption] = field(default_factory=list)   # the final phase: the best rating for sp_end
+    rating_plan: list[SkillOption] = field(default_factory=list)   # the best rating for sp_end
     options: list[SkillOption] = field(default_factory=list)       # everything the shop offers now
+    objective: str = "activity"                                    # what end_plan maximises: activity | tt
+    tt: dict | None = None                                         # TT slot, style, Wit and rates (objective tt)
 
 
 def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
@@ -476,7 +521,13 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     if state.turn >= cal.GM_TURN:
         sp_end = state.skill_pts + (state.ending_sp_left if state.final_phase else 0)
     opts = options(state, cfg, m)
-    end = plan(state, cfg, sp_end, opts, m)
+    objective, values, tt = "activity", None, None
+    if getattr(_goal(state, cfg), "kind", "") == "tt":
+        tt = tt_values(opts, state, cfg, m)
+        if tt:                       # Team Trials: TT points per session, rating included at its measured rate
+            objective, values = "tt", tt["score"]
+    worth = (lambda o: o.tt_score) if objective == "tt" else (lambda o: o.value)
+    end = plan(state, cfg, sp_end, opts, m, values=values)
     now, why = [], ""
     bn = c["buy_now"]
     next_race = next((t for t in SCENARIO_RACE_TURNS if t >= state.turn), None)
@@ -490,7 +541,7 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
             if len(now) >= bn["max"] or o in now:
                 continue
             speedy = ramonu and o.id in m.velocity_skills
-            if o.value < bn["min_value"] and not speedy:
+            if (worth(o) <= 0 if objective == "tt" else o.value < bn["min_value"]) and not speedy:
                 continue
             if o.hint < bn["min_hint"] and not speedy:
                 continue
@@ -502,7 +553,8 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
         if now:
             why = (f"before the scenario race on turn {next_race}" if near_race else "Ramonu: velocity skills raise her TE")
     rplan = []
-    if state.final_phase and m.skill_grade:
+    if m.skill_grade:                # the rating list, live: what rate maxxing would buy with the SP at T78
         from . import rating
         rplan = plan(state, cfg, sp_end, opts, m, values=rating.option_values(opts, state, m))
-    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts)
+    tt_info = None if tt is None else {k: tt[k] for k in ("slot", "style", "wit", "rates")}
+    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts, objective, tt_info)

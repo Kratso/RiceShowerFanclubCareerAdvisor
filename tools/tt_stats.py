@@ -35,7 +35,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("dir", type=Path)
     ap.add_argument("--runners", action="store_true")
-    ap.add_argument("--out", type=Path, default=ROOT / "runs" / "tt")
+    from gm.paths import ROOT as HOME
+    ap.add_argument("--out", type=Path, default=HOME / "runs" / "tt")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")

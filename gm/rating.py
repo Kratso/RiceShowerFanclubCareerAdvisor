@@ -146,6 +146,12 @@ def option_values(opts, state, master: Master) -> dict[int, float]:
     whether held or bought with it. Summed along a group's tier chain they telescope to
     (top tier) - (held lower tier), which is what the purchase adds (gm.skills.plan)."""
     chara = chara_of(state)
+    return option_steps(opts, state, master, lambda s, lv: skill_points(s, lv, chara, master))
+
+
+def option_steps(opts, state, master: Master, value) -> dict[int, float]:
+    """`option_values` for any per-skill value(skill id, level): only the top tier of a group
+    counts (gm.activation: Team Trials activations too)."""
     held = held_skills(state)
     offered = {o.id for o in opts}
     out = {}
@@ -157,8 +163,8 @@ def option_values(opts, state, master: Master) -> dict[int, float]:
                      if (s in held or s in offered) and 0 < master.skill_meta[s].group_rate < meta.group_rate]
             if lower:
                 top = max(lower, key=lambda s: master.skill_meta[s].group_rate)
-                below = skill_points(top, held.get(top, 1), chara, master)
-        out[o.id] = skill_points(o.id, 1, chara, master) - below
+                below = value(top, held.get(top, 1))
+        out[o.id] = value(o.id, 1) - below
     return out
 
 

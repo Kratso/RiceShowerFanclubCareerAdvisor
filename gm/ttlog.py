@@ -168,6 +168,9 @@ def summary(ss: list[Session]) -> dict:
         "offered_gap": {k: {"mean": round(statistics.mean(v)), "min": min(v), "max": max(v), "n": len(v)}
                         for k, v in sorted(gaps.items())},
         "score_per_1000_self_eval": None if score is None else round(score[1] * 1000),
+        "opp_bonus_median": None if not with_bonus else round(statistics.median(s.opp_bonus for s in with_bonus), 4),
+        "support_bonus_median": None if not [s for s in ss if s.support_bonus is not None] else
+            round(statistics.median(s.support_bonus for s in ss if s.support_bonus is not None), 4),
         "activations_per_runner": None if not runners else {
             "gold": round(statistics.mean(r.gold for r in runners), 2),
             "white": round(statistics.mean(r.white for r in runners), 2),
