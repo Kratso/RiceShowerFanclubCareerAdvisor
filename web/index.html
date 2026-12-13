@@ -12,7 +12,7 @@ if (q.get("compact") === "1") document.documentElement.classList.add("compact");
 [hidden] { display: none !important; }   /* `hidden` wins over any display rule (#finish is a grid) */
 :root {
   --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
-  --text: #e6e9ef; --dim: #8b94a7; --faint: #5b6476;
+  --text: #e6e9ef; --dim: #aab6cb; --faint: #8997ae;
   --blue: #4d8dff; --red: #ff5c5c; --yellow: #f4c430;
   --good: #3ecf8e; --warn: #f5a524; --bad: #ff5c5c;
   --gold: #f4c430; --silver: #b8c2d6; --bronze: #d08a4e;
@@ -34,14 +34,17 @@ body { padding: 12px 16px 24px; }
 #turn { font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
 #turnsub { color: var(--dim); font-size: 13px; }
 .turnbar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 6px; overflow: hidden; }
-.turnbar > div { height: 100%; background: var(--dim); }
+.turnbar > div { height: 100%; background: var(--blue); }
 .energy { height: 18px; background: var(--panel2); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; position: relative; }
 .energy > div { height: 100%; border-radius: 9px; transition: width .3s; }
-.energy span { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 17px; font-weight: 600; }
+.energy span { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 17px; color: white; text-shadow: 0 1px 3px #000, 0 0 2px #000; font-weight: 600; }
 .big { font-size: 22px; font-weight: 650; }
+#mood { font-size: 15px; text-transform: capitalize; }
+#mood img { display: block; width: 88px; height: auto; margin: -3px -6px; }
 #goddess { display: flex; gap: 8px; justify-content: flex-end; }
 .god { background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid; border-radius: 8px; padding: 6px 10px; min-width: 104px; }
-.god .lv { font-size: 20px; font-weight: 700; }
+.god .portrait { width: 34px; height: 36px; object-fit: contain; }
+.god .lv { display: flex; align-items: center; gap: 5px; font-size: 20px; font-weight: 700; }
 .god .lv small { font-size: 12px; color: var(--dim); font-weight: 500; }
 .pips { display: flex; gap: 3px; margin: 3px 0; }
 .pips i { width: 12px; height: 5px; border-radius: 2px; background: var(--line); }
@@ -73,7 +76,7 @@ body { padding: 12px 16px 24px; }
 .thead .btn { margin-left: auto; }
 .tgrid { display: grid; grid-template-columns: repeat(6, minmax(130px, 1fr)); gap: 10px 16px; margin-top: 10px; }
 @media (max-width: 900px) { .tgrid { grid-template-columns: repeat(3, 1fr); } }
-.tcell .top { display: flex; align-items: baseline; gap: 8px; }
+.tcell .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
 .tcell .name { font-size: 12px; font-weight: 700; color: var(--dim); letter-spacing: .06em; }
 .tcell .cur { font-size: 22px; font-weight: 650; }
 .tcell .pm { margin-left: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
@@ -105,14 +108,24 @@ body { padding: 12px 16px 24px; }
 #setup label { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; }
 #setup select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-family: inherit; }
 #setup .hint { color: var(--dim); font-size: 13px; }
-.goalchip { cursor: pointer; }
+.goalchip { color: var(--text); cursor: pointer; }
 #pick { margin-top: 10px; padding: 14px 18px; border-left: 6px solid var(--good); display: grid;
   grid-template-columns: auto 1fr auto; gap: 6px 18px; align-items: center; }
 #pick .tag { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
 #pick .what { font-size: 28px; font-weight: 700; }
 #pick .what .pill { font-size: 14px; vertical-align: middle; }
-#pick .gains { display: flex; flex-wrap: wrap; gap: 4px; }
-#pick .why { grid-column: 1 / -1; color: var(--dim); font-size: 14px; }
+#pick .gains { gap: 6px; max-width: none; }
+#pick .chip { font-size: 13px; font-weight: 600; padding: 3px 8px; }
+#pick .risk { background: #48232e; color: #ffafaf; border-color: #9e4859; }
+#pick:not(.event,.race) { background: linear-gradient(105deg, #15332e, var(--panel) 65%); }
+#pick:not(.event,.race) .tag { color: #70ebba; font-weight: 650; }
+#pick .what::first-letter { text-transform: uppercase; }
+#pick .ch.best { background: #16352f; }
+#setup label { min-width: 0; max-width: 100%; }
+#setup select { width: 100%; min-width: 0; }
+#setup .fields { display: flex; flex-wrap: wrap; gap: 0 14px; align-items: end; }
+#setup .row { min-width: 0; }
+#pick .why { max-width: none; grid-column: 1 / -1; color: var(--dim); font-size: 14px; }
 #pick .alt { font-size: 13px; color: var(--dim); text-align: right; white-space: nowrap; }
 #pick.event { border-left-color: var(--warn); }
 #pick .evname { font-size: 15px; color: var(--text); font-weight: 600; }
@@ -170,7 +183,19 @@ body { padding: 12px 16px 24px; }
 .node.anchor .slotno { color: var(--text); }
 .node.anchor::after { content: ""; position: absolute; bottom: -5px; width: 14px; height: 3px; border-radius: 2px; background: var(--dim); }
 .c2 { grid-column: span 2; } .c4 { grid-column: span 4; } .c8 { grid-column: span 8; }
-.node.wisdom { min-height: 46px; font-size: 13px; }
+.node.crystal, .node.wisdom { flex-direction: row; gap: 5px; }
+.node.crystal { min-height: 52px; }
+.crystal img { width: 36px; clip-path: polygon(50% 2%, 82% 17%, 98% 50%, 82% 82%, 50% 98%, 17% 82%, 2% 50%, 17% 17%); }
+.crystal .sub { display: block; font-size: 13px; opacity: 1; color: var(--text); }
+.wisdom img { width: 38px; height: 43px; clip-path: polygon(50% 2%, 69% 20%, 98% 25%, 88% 50%, 98% 74%, 68% 80%, 50% 98%, 31% 80%, 2% 74%, 12% 50%, 2% 25%, 31% 20%); }
+.node.wisdom { min-height: 54px; font-size: 13px; color: var(--text); }
+.node.wisdom.ready { background: var(--panel2); border: 1px solid var(--good); }
+.node.wisdom.empty img { width: 26px; height: 30px; opacity: .7; }
+@media (max-width: 440px) {
+  .node.crystal.c2 { flex-direction: column; gap: 1px; }
+  .c2.crystal .sub { display: inline; margin-left: 3px; font-size: 11px; }
+  .crystal img { width: 32px; }
+}
 .rowlabel { grid-column: span 8; font-size: 10px; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin-top: 2px; }
 .probbar { display: flex; height: 22px; border-radius: 6px; overflow: hidden; margin-top: 10px; background: var(--panel2); }
 .probbar div { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #10131a; min-width: 0; overflow: hidden; white-space: nowrap; }
@@ -202,8 +227,16 @@ tr.r1 .score { color: var(--gold); }
 .chip { font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
 .chip.neg { color: var(--bad); } .chip.pos { color: var(--good); }
 .icon { display: inline-flex; align-items: center; gap: 4px; }
-.gem { width: 26px; height: 26px; transform: rotate(45deg); border-radius: 5px; display: flex; align-items: center; justify-content: center; }
-.gem span { transform: rotate(-45deg); font-size: 9px; font-weight: 800; color: #10131a; }
+.fragment { width: 30px; height: 32px; object-fit: contain; }
+.node.piece { background: var(--panel2); padding: 3px 0; }
+.node.piece:not(.crystal) { gap: 1px; }
+.node.piece.c-red { color: var(--red); }
+.node.piece.c-yellow { color: var(--yellow); }
+.node.piece.c-blue { color: #81b4ff; }
+.node.piece .fragment { width: min(100%, 38px); height: auto; aspect-ratio: 1; }
+#pick .chip.icon { padding-block: 0; }
+#pick .fragment { width: 23px; height: 24px; }
+.shard .icon { vertical-align: middle; }
 .x2 { font-size: 12px; font-weight: 800; color: var(--text); background: #3a2140; border: 1px solid #b04ad0; padding: 0 5px; border-radius: 4px; }
 .fail { text-align: right; width: 56px; }
 .fail.f0 { color: var(--faint); } .fail.f1 { color: var(--warn); } .fail.f2 { color: var(--bad); font-weight: 700; }
@@ -219,7 +252,7 @@ tr.r1 .score { color: var(--gold); }
 #status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status.err .msg { color: var(--bad); } #status.warn .msg { color: var(--warn); }
 /* page tabs (also on /reports) */
-#tabs { display: flex; gap: 4px; margin: -4px 0 10px; }
+#tabs { display: flex; align-items: center; gap: 4px; margin: -4px 0 10px; }
 #tabs a { color: var(--dim); text-decoration: none; font-size: 13px; font-weight: 600; padding: 4px 12px;
   border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 #tabs a:hover { color: var(--text); border-color: var(--blue); }
@@ -247,7 +280,7 @@ html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; wid
 html.overlay #status { display: none; }
 /* folded: the top bar (turn, energy, mood, SP, goddess cards) and the suggestion; the window's height follows the content */
 html.overlay.compact body { padding-bottom: 6px; }
-html.overlay.compact :is(#pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders) { display: none !important; }
+html.overlay.compact :is(#setup, #pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders) { display: none !important; }
 html.overlay.compact #ovgrip { cursor: ew-resize; }
 
 /* narrow portrait window, side by side with the game (Milestone 10, ~630 x 920) */
@@ -310,19 +343,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
 #update button.primary { border-color: var(--blue); }
 #update button:disabled { opacity: .5; cursor: default; }
 #update .uerr { color: var(--bad); flex-basis: 100%; }
-/* rating and rank (gm/rating.py): a badge per grade, the game's icon when web/img/rank has it */
-.rk { --s: 30px; display: inline-flex; align-items: center; justify-content: center; min-width: var(--s); height: var(--s); padding: 0 calc(var(--s) * .14);
-  border-radius: calc(var(--s) * .26); font: 800 calc(var(--s) * .5)/1 "Segoe UI", system-ui, sans-serif; letter-spacing: -.03em;
-  color: #fff; text-shadow: 0 1px 2px #0008; background: var(--rk, #5b6476); box-shadow: inset 0 0 0 2px #fff3, 0 1px 3px #0006;
-  vertical-align: middle; white-space: nowrap; }
-.rk small { font-size: .62em; font-weight: 700; margin-left: 1px; }
-img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: auto; }
-.rk.t-G { --rk: linear-gradient(#8e96a3, #5f6672); } .rk.t-F { --rk: linear-gradient(#7fb0d8, #46769e); }
-.rk.t-E { --rk: linear-gradient(#c48ad8, #82509a); } .rk.t-D { --rk: linear-gradient(#e78aa6, #a64c68); }
-.rk.t-C { --rk: linear-gradient(#7ccf7c, #3f8f46); } .rk.t-B { --rk: linear-gradient(#f08a5a, #b4502a); }
-.rk.t-A { --rk: linear-gradient(#ff7070, #b92f3c); } .rk.t-S { --rk: linear-gradient(#ffd75a, #c08d14); }
-.rk.t-SS { --rk: linear-gradient(#ffe68a, #d39b1c 60%, #f7c948); }
-.rk.t-U { --rk: linear-gradient(135deg, #ff7ac8, #a07cff 35%, #5ac8ff 65%, #7cf0a0); }
+.rk { height: var(--s, 36px); width: auto; vertical-align: middle; }
 #ratingbox .rt { display: flex; align-items: center; gap: 8px; }
 #ratingbox .rbar, #final .rbar { height: 4px; background: var(--line); border-radius: 2px; margin-top: 5px; overflow: hidden; min-width: 90px; }
 #ratingbox .rbar i, #final .rbar i { display: block; height: 100%; background: var(--gold); }
@@ -395,16 +416,66 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
 #finish table { border-collapse: collapse; font-size: 13px; width: 100%; }
 #finish td { padding: 2px 8px 2px 0; border-bottom: 1px solid var(--line); }
 @media (max-width: 760px) { #finish .fstats { grid-template-columns: repeat(3, 1fr); } #finish .grade { font-size: 32px; } }
+#tabs strong { margin-right: 12px; letter-spacing: -.02em; }
+#tabs a.sel { background: #203659; }
+#waiting { overflow-wrap: anywhere; }
+#status.err .conn { background: var(--bad); }
+:focus-visible { outline: 2px solid #96c3ff; outline-offset: 3px; }
+@media (min-width:761px) and (max-width:1100px) {
+  #top { grid-template-columns: 1fr 1fr auto auto auto; gap: 12px; }
+  #goddess { grid-column: 1 / -1; }
+  .god { flex: 1; }
+}
+@media (max-width:760px) {
+  #top { gap: 8px; }
+  .tcell .pm { flex-basis: 100%; }
+  .tcell .cur { font-size: 19px; }
+  #main { grid-template-columns: minmax(0, 1fr); }
+  #main td.act { white-space: normal; overflow-wrap: anywhere; }
+  #goddess { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  #pick .alt { max-width: 42vw; }
+  #ratingbox .rt { gap: 4px; }
+  #ratingbox .rbar { min-width: 0; }
+  #ratingbox .rk { height: 30px; }
+  #mood img { width: 76px; }
+}
+@media (max-width:420px) {
+  html.overlay #ovbar { gap: 4px; padding-inline: 5px; }
+  #ovbar input[type=range] { width: 52px; min-width: 0; }
+  #ovbar button { padding: 3px 5px; }
+  #ovbar .ovtitle { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #top { grid-template-columns: 1fr auto auto; }
+  .tgrid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  #main tr { grid-template-columns: 18px minmax(0,1fr) auto 34px 46px; gap: 5px; }
+  .tree { gap: 6px 3px; }
+  .node { font-size: 10px; }
+  #top > :nth-child(2) { grid-column: 1 / -1; }
+  #ratingbox .nx { display: block; }
+  .god { padding: 4px; }
+  .god .portrait { width: 28px; height: 30px; }
+  .god .lv { gap: 3px; }
+}
+@media (max-width:365px) { #ovbar .ovtitle span { display: none; } }
+@media (prefers-reduced-motion:reduce) { .flash, .energy > div { animation: none; transition: none; } }
 </style>
 </head>
 <body>
-<div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">GM Advisor</span>
+<!-- Preserve white stat glyphs when adapting screenshot sprites to another palette. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs color-interpolation-filters="sRGB">
+    <filter id="swap-rb"><feColorMatrix values="0 0 1 0 0  0 1 0 0 0  1 0 0 0 0  0 0 0 1 0"/></filter>
+    <filter id="gold-blue"><feColorMatrix values="0 0.3 0.7 0 0  0 0.5 0.5 0 0  1 0 0 0 0  0 0 0 1 0"/></filter>
+    <filter id="gold-red"><feColorMatrix values="1 0 0 0 0  0 0.3 0.7 0 0  0 0.45 0.55 0 0  0 0 0 1 0"/></filter>
+    <filter id="red-gold"><feColorMatrix values="1 0 0 0 0  0.78 0.22 0 0 0  -0.5 1.5 0 0 0  0 0 0 1 0"/></filter>
+  </defs>
+</svg>
+<div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">GM<span> Advisor</span></span>
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit GM Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
-<nav id="tabs"><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>GM Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="update" class="card" hidden></div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
@@ -426,7 +497,6 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
   </div>
 
   <div id="final" class="card" hidden></div>
-  <div id="setup" class="card" hidden></div>
   <div id="pick" class="card"></div>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
   <div id="ancestors"></div>
@@ -434,6 +504,7 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
   <div id="races" class="card" hidden></div>
   <div id="skillnow"></div>
 
+  <div id="setup" class="card" hidden></div>
   <div id="pace" class="card"></div>
   <div id="targets" class="card">
     <div id="thead" class="thead"></div>
@@ -470,7 +541,7 @@ img.rk { padding: 0; background: none; box-shadow: none; min-width: 0; width: au
   </div>
   <div id="skills" class="card" hidden></div>
 </div>
-<div id="status"><span class="conn"></span><span class="msg">connecting…</span></div>
+<div id="status" role="status"><span class="conn"></span><span class="msg">connecting…</span></div>
 
 <script>
 "use strict";
@@ -482,7 +553,7 @@ const BD = {   // breakdown term -> colour (order = stacking order)
   stats:"#5aa9e6", skill_pts:"#9b7bea", hints:"#e58fd6", bond:"#3ecf8e", fragments:"#f4c430",
   ancestors:"#ff9f43", race:"#7fd1c7", fans:"#5fb3a8", facility:"#b0b8c8", energy:"#8bd450", red_energy:"#8bd450", lookahead:"#4fc3d9", fail_risk:"#ff5c5c",
   outings:"#e0a060", wisdom:"#c9a227", active:"#f07ad0", wait:"#7a8cff", hold_cost:"#c0504d"};
-const MOODS = {1:"😫",2:"🙁",3:"😐",4:"🙂",5:"😄"};
+
 const sign = v => (v > 0 ? "+" : "") + v;
 
 function renderTop(d) {
@@ -494,16 +565,21 @@ function renderTop(d) {
   ef.style.width = Math.max(0, Math.min(100, 100 * e)) + "%";
   ef.style.background = e < .3 ? "var(--bad)" : e < .5 ? "var(--warn)" : "var(--good)";
   $("energytxt").textContent = `${d.energy} / ${d.max_energy}`;
-  $("mood").innerHTML = `${MOODS[d.mood] || ""} <span style="font-size:15px">${esc(d.mood_label)}</span>`;
+  const mood = d.mood_label || String(d.mood);
+  $("mood").innerHTML = /^[a-z]+$/.test(mood)
+    ? `<img src="/img/mood/${mood}.png" alt="${mood}" title="${mood}">`
+    : esc(mood);
   $("sp").textContent = d.skill_pts;
   $("goddess").innerHTML = d.goddess.map(g => {
-    const max = Math.max(5, g.plan_final || 0);
     const pips = Array.from({length: 5}, (_, i) =>
       `<i style="background:${i < g.level ? COLOR[g.color] : (i < (g.plan_final||0) ? "color-mix(in srgb," + COLOR[g.color] + " 25%, transparent)" : "")}"></i>`).join("");
     const nx = g.next ? `Lv${g.next.level} by T${g.next.by_turn} · ${g.next.turns_left < 0 ? "OVERDUE" : g.next.turns_left + "t"}`
                       : (g.plan_final != null ? "plan met" : "");
     return `<div class="god" style="border-left-color:${COLOR[g.color]}" title="${esc(g.name)}">
-      <div class="lv c-${g.color}">${g.level}<small> / ${g.plan_final ?? "?"}</small></div>
+      <div class="lv c-${g.color}">
+        <img class="portrait" src="/img/grandmasters/goddess-${g.color}.webp" alt="${esc(g.name)}">
+        <span>${g.level}<small> / ${g.plan_final ?? "?"}</small></span>
+      </div>
       <div class="pips">${pips}</div>
       <div class="nx st-${g.status || ""}">${esc(nx)}</div></div>`;
   }).join("");
@@ -549,34 +625,57 @@ function renderAbsorb(d) {
   $("reminders").innerHTML = (d.reminders || []).map(r => `<div>▸ ${esc(r)}</div>`).join("");
 }
 
-function node(cls, color, main, sub, extra = "") {
-  const filled = !!main;
-  const style = filled && color ? `background:${COLOR[color]}` : "";
-  const tint = !filled && color ? ` tint-${color}` : "";
-  return `<div class="node ${cls}${filled ? "" : " empty"}${tint}" style="${style}" ${extra}>${main || sub || ""}${filled && sub ? `<span class="sub">${sub}</span>` : ""}</div>`;
+// Use a matching stat sprite with a palette shift where the guides lack a color.
+const crystalVariants = {
+  "blue-speed": ["red", "swap-rb"], "blue-power": ["red", "swap-rb"], "blue-skill_pts": ["red", "swap-rb"],
+  "blue-stamina": ["yellow", "gold-blue"], "red-stamina": ["yellow", "gold-red"], "red-guts": ["blue", "swap-rb"],
+  "yellow-power": ["red", "red-gold"], "yellow-wit": ["red", "red-gold"]
+};
+function crystalNode(c, cls) {
+  if (!c.formed) {
+    const tint = c.color ? " tint-" + c.color : "";
+    return `<div class="node crystal ${cls} empty${tint}">${cls === "c4" ? esc(c.color) : ""}</div>`;
+  }
+  const [source, palette] = crystalVariants[`${c.color}-${c.type}`] || [c.color];
+  const filter = palette ? ` style="filter:url(#${palette})"` : "";
+  const stat = TYPE[c.type] || "?";
+  const guess = c.type_guess ? " (estimated from the left child)" : "";
+  return `<div class="node piece crystal ${cls} c-${c.color}" title="${esc(c.color)} ${stat} crystal${guess}">
+    <img src="/img/grandmasters/crystal-${esc(source)}-${esc(c.type)}.png" alt="${esc(c.color)}"${filter}>
+    <span>${stat}${c.type_guess ? "?" : ""}<span class="sub">+${c.bonus}</span></span></div>`;
+}
+
+function fragmentIcon(f) {
+  const stat = TYPE[f.type] || "?";
+  const label = esc(`${f.color} ${stat} fragment`);
+  return `<img class="fragment" src="/img/grandmasters/fragment-${esc(f.color)}-${esc(f.type)}.webp" alt="${label}" title="${label}">`;
 }
 
 function renderTree(d) {
   const t = d.tree, h = [];
+  h.push(`<div class="rowlabel">Divine Wisdom</div>`);
+  const probs = Object.entries(t.wisdom.probs).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
+  const stars = probs.map(([color, p]) => {
+    const name = d.goddess.find(g => g.color === color)?.name || color;
+    return `<img src="/img/grandmasters/wisdom-${esc(color)}.png" alt="${esc(name)}" title="${esc(name)} · ${(p * 100).toFixed(1)}%">`;
+  }).join("");
+  const left = t.size - t.filled;
+  const outcome = probs.length === 1 ? esc(probs[0][0].toUpperCase())
+    : probs.length === 2 && probs[0][1] === 0.5 ? "coin flip" : "";
+  const status = t.wisdom.ready ? "WISDOM READY" + (outcome ? " · " + outcome : "")
+    : `${left} more shard${left === 1 ? "" : "s"}`;
+  h.push(`<div class="node wisdom c8 ${t.wisdom.ready ? "ready" : "empty"}">${stars}<span>${status}</span></div>`);
+
+  h.push(`<div class="rowlabel">Merged</div>`);
+  for (const m of t.merged) h.push(crystalNode(m, "c4"));
+  h.push(`<div class="rowlabel">Crystals</div>`);
+  for (const c of t.crystals) h.push(crystalNode(c, "c2"));
   h.push(`<div class="rowlabel">Fragments · ${t.filled}/${t.size}</div>`);
   for (const f of t.fragments) {
     const cls = `${f.anchor ? "anchor" : ""} ${f.next ? "next" : ""}`;
-    const inner = `<span class="slotno">${f.slot}</span>` + (f.filled ? TYPE[f.type] : "");
-    const style = f.filled ? `background:${COLOR[f.color]}` : "";
-    h.push(`<div class="node ${cls}${f.filled ? "" : " empty"}" style="${style}" title="slot ${f.slot}${f.anchor ? " (colour anchor)" : ""}">${inner}</div>`);
+    const inner = `<span class="slotno">${f.slot}</span>` + (f.filled ? fragmentIcon(f) + TYPE[f.type] : "");
+    h.push(`<div class="node ${cls}${f.filled ? " piece c-" + f.color : " empty"}" title="slot ${f.slot}${f.anchor ? " (colour anchor)" : ""}">${inner}</div>`);
   }
-  h.push(`<div class="rowlabel">Crystals</div>`);
-  for (const c of t.crystals)
-    h.push(node("c2", c.color, c.formed ? `${TYPE[c.type]}${c.type_guess ? "?" : ""}` : "", c.formed ? `+${c.bonus}` : "", c.formed && c.type_guess ? 'title="type guessed from left fragment (~80%)"' : ""));
-  h.push(`<div class="rowlabel">Merged</div>`);
-  for (const m of t.merged)
-    h.push(node("c4", m.color, m.formed ? `${TYPE[m.type]}?` : "", m.formed ? `+${m.bonus}` : (m.color ? m.color : "")));
-  h.push(`<div class="rowlabel">Divine Wisdom</div>`);
-  const probs = Object.entries(t.wisdom.probs).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
-  const wc = probs.length && probs[0][1] >= 0.999 ? probs[0][0] : null;
-  h.push(t.wisdom.ready
-    ? `<div class="node wisdom c8" style="background:${wc ? COLOR[wc] : "linear-gradient(90deg," + probs.map(([c]) => COLOR[c]).join(",") + ")"}">WISDOM READY${wc ? " · " + wc.toUpperCase() : " · coin flip"}</div>`
-    : `<div class="node wisdom c8 empty">${8 - t.filled} more shard${8 - t.filled === 1 ? "" : "s"}</div>`);
   $("tree").innerHTML = h.join("");
 
   $("probs").innerHTML = ["blue", "red", "yellow"].map(c => {
@@ -682,17 +781,16 @@ function renderSkills(d) {
 }
 
 // ---------------------------------------------------------------- rating and rank (gm/rating.py)
-let RANK_ICONS = new Set();      // grades with an icon in web/img/rank (GET /api/rank-icons)
-fetch("/api/rank-icons", {cache: "no-store"}).then(r => r.json()).then(r => { RANK_ICONS = new Set(r.icons || []);
-  if (lastAdvice) render(lastAdvice); }).catch(() => {});
-const rankKey = g => String(g || "").replace(/\+/g, "p");
 function rankBadge(grade, size) {
-  const g = String(grade || "?"), st = size ? ` style="--s:${size}px"` : "";
-  if (RANK_ICONS.has(rankKey(g))) return `<img class="rk" src="/img/rank/${encodeURIComponent(rankKey(g))}.png" alt="${esc(g)}" title="${esc(g)}"${st}>`;
-  const tier = g[0] === "U" ? "U" : g.startsWith("SS") ? "SS" : g[0];
-  const m = g.match(/^(U[A-Z]|SS|[A-Z])(.*)$/);
-  return `<span class="rk t-${esc(tier)}" title="${esc(g)}"${st}>${m ? esc(m[1]) + (m[2] ? `<small>${esc(m[2])}</small>` : "") : esc(g)}</span>`;
+  const g = String(grade || "?");
+  if (!/^(?:SS?|[A-G])\+?$|^U[A-G]\d?$/.test(g)) return esc(g);
+  return `<img class="rk" src="/img/rank/${g.replace("+", "p")}.png" alt="${g}" title="${g}" style="--s:${size}px">`;
 }
+document.addEventListener("error", e => {
+  if (e.target.matches?.(".portrait, .piece .fragment, #pick .fragment, .crystal img, .wisdom img")) e.target.remove();
+  else if (e.target.matches?.(".shard .fragment")) e.target.replaceWith(e.target.alt.replace(" fragment", ""));
+  else if (e.target.matches?.("img.rk, #mood img")) e.target.replaceWith(e.target.alt);
+}, true);
 const fmt = n => Number(n || 0).toLocaleString();
 const bandPct = r => r.next_at ? Math.max(0, Math.min(100, 100 * (r.score - r.lo) / Math.max(1, r.next_at - r.lo))) : 100;
 
@@ -704,7 +802,7 @@ function renderRating(d) {
   el.title = `Rating ${fmt(r.score)}: stats ${fmt(r.parts.stats)} · skills ${fmt(r.parts.skills)} · unique ${fmt(r.parts.unique)}`
     + (r.next_grade ? `\n${fmt(r.to_next)} to ${r.next_grade}` : "")
     + (p ? `\nAt T${d.last_turn}: ≈${p.grade} ${fmt(p.score)} (projected stats + the end-of-run skill list)` : "");
-  el.innerHTML = `<div class="label">Rating</div><div class="rt">${rankBadge(r.grade, 30)}<span class="big num">${fmt(r.score)}</span></div>`
+  el.innerHTML = `<div class="label">Rating</div><div class="rt">${rankBadge(r.grade, 36)}<span class="big num">${fmt(r.score)}</span></div>`
     + `<div class="rbar"><i style="width:${bandPct(r).toFixed(0)}%"></i></div>`
     + `<div class="nx">${r.next_grade ? `${fmt(r.to_next)} to ${esc(r.next_grade)}` : "top grade"}${p ? ` · ≈${esc(p.grade)} at T${d.last_turn}` : ""}</div>`;
 }
@@ -765,9 +863,9 @@ function renderPick(d) {
   const chips = Object.entries(a.gains).map(([s, v]) => `<span class="chip">${TYPE[s] || s} ${sign(v)}</span>`);
   if (a.sp) chips.push(`<span class="chip">SP ${sign(a.sp)}</span>`);
   if (a.energy) chips.push(`<span class="chip ${a.energy < 0 ? "neg" : "pos"}">⚡${sign(a.energy)}</span>`);
-  if (a.fragment) chips.push(`<span class="chip">${a.fragment.color} shard${a.fragment.x2 ? " x2" : ""}</span>`);
-  if (a.fail_rate >= .05) chips.push(`<span class="chip neg">${Math.round(a.fail_rate * 100)}% fail</span>`);
-  const alt = b ? `next: ${b.label || b.id} (−${(a.score - b.score).toFixed(0)})` : "";
+  if (a.fragment) chips.push(`<span class="chip icon">${fragmentIcon(a.fragment)}${TYPE[a.fragment.type]}${a.fragment.x2 ? " ×2" : ""}</span>`);
+  if (a.fail_rate >= .05) chips.push(`<span class="chip risk">${Math.round(a.fail_rate * 100)}% fail</span>`);
+  const alt = b ? `Runner-up · ${b.label || b.id} (−${(a.score - b.score).toFixed(1)})` : "";
   el.innerHTML = `<div class="tag">Suggested</div>
     <div class="what">${actLabel(a)}</div>
     <div class="alt">${esc(alt)}</div>
@@ -802,7 +900,7 @@ function renderActions(d) {
     const hints = a.supports.filter(s => s.hint).length, rb = a.supports.filter(s => s.friendship).length;
     if (a.supports.length) gains.push(`<span class="chip" title="supports on facility">👥${a.supports.length}${rb ? ` 🌈${rb}` : ""}${hints ? ` 💡${hints}` : ""}</span>`);
     const f = a.fragment;
-    const icon = f ? `<span class="icon"><span class="gem" style="background:${COLOR[f.color]}" title="${f.color} ${f.type}"><span>${TYPE[f.type]}</span></span>${f.x2 ? '<span class="x2">x2</span>' : ""}</span>` : "";
+    const icon = f ? `<span class="icon">${fragmentIcon(f)}${f.x2 ? '<span class="x2">x2</span>' : ""}</span>` : "";
     const fr = a.fail_rate, fcls = fr >= .2 ? "f2" : fr >= .1 ? "f1" : "f0";
     const r = a.rank, cls = r <= 3 ? `top r${r}` : "";
     return `<tr class="${cls}">
@@ -836,7 +934,7 @@ function renderTargets(d) {
     ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}${goalChip(T)}<span class="apt">${apt}</span>
     <button class="btn" id="tedit">${$("editor").classList.contains("show") ? "Close editor" : "Edit targets"}</button>`;
   $("tedit").onclick = toggleEditor;
-  if ($("gchip")) $("gchip").onclick = () => { setupOpen = true; renderSetup(d); };
+  if ($("gchip")) $("gchip").onclick = () => { setupOpen = true; renderSetup(d); $("setup").scrollIntoView({block:"nearest"}); $("g-event").focus(); };
   const cells = d.stats.map(st => {
     const max = Math.max(st.cap, st.target || 0, st.projected || 0, 1);
     const pct = v => Math.max(0, Math.min(100, 100 * v / max)) + "%";
@@ -950,15 +1048,13 @@ function renderSetup(d) {
   const evOpts = `<option value="">No event (generic)</option>` + evs.map(e =>
     `<option value="${esc(e.key)}"${e.key === g.event ? " selected" : ""}>${esc(e.name)} · ${esc(e.length || "")}m</option>`).join("");
   el.innerHTML = `<div class="label">Run setup${T.chara_name ? " · " + esc(T.chara_name) : ""}</div>
-    <div class="hint">What is this run for? The event's stat line (umacaratcalculator.com guides) sets the Stamina
-      requirement and the Power / Wit / Guts thresholds; style and distance decide which hints count; the type sets
-      the SP budget. Pre-filled from ${g.picked ? "this run's pick" : "the aptitudes / config"}.</div>
-    <div class="row"><label>event<select id="g-event">${evOpts}</select></label>
+    <div class="hint">Event sets stat targets. Distance and style guide hint choices. Type sets the SP budget.</div>
+    <div class="fields"><div class="row"><label>event<select id="g-event">${evOpts}</select></label>
       <label>variant<select id="g-variant"></select></label></div>
-    <div class="hint" id="g-rank"></div>
     <div class="row">${sel("type", g.type)}${sel("distance", g.distance)}${sel("style", g.style)}
       <button class="btn primary" id="gsave">Start run</button>
-      ${g.picked ? '<button class="btn" id="gcancel">Cancel</button>' : ""}<span id="gmsg" class="hint"></span></div>`;
+      ${g.picked ? '<button class="btn" id="gcancel">Cancel</button>' : ""}</div></div>
+    <div class="hint" id="g-rank"></div><div id="gmsg" class="hint" role="status"></div>`;
   const syncEvent = () => {
     const e = evs.find(x => x.key === $("g-event").value);
     $("g-type").disabled = $("g-distance").disabled = !!e;
@@ -989,7 +1085,7 @@ function goalChip(T) {
   if (!g) return "";
   const lab = (k, v) => (GOAL_OPTS[k].find(o => o[0] === v) || [v, v])[1];
   const ev = g.event ? g.event.toUpperCase() + (g.variant ? " " + g.variant : "") : g.type.toUpperCase();
-  return `<span class="pill goalchip" id="gchip" title="${esc(g.reason)} · click to change">${esc(ev)} · ${lab("distance", g.distance)} · ${lab("style", g.style)}${g.picked ? "" : " ?"}</span>`;
+  return `<button type="button" class="pill goalchip" id="gchip" title="${esc(g.reason)} · click to change">${esc(ev)} · ${lab("distance", g.distance)} · ${lab("style", g.style)}${g.picked ? "" : " ?"} · Edit</button>`;
 }
 
 
@@ -1022,7 +1118,7 @@ function renderFinish(f, adv, building) {
   const report = adv ? "/report/" + adv.file.replace(/\.json$/, ".html") : null;
   $("finish").innerHTML = `
     <div class="card fhead">
-      <div class="grade">${esc(f.grade)}</div>
+      <div class="grade">${rankBadge(f.grade, 68)}</div>
       <div><div class="label">Career complete</div><div class="fname">${esc(f.name)}</div>
         <div class="fsub num">${f.rank_score.toLocaleString()} pts · ${f.fans.toLocaleString()} fans · ${f.wins} wins in ${f.races.length} races · ${f.skills.length} skills</div></div>
       <div class="fbtns">${report ? `<a class="btn" id="frep" href="${report}" target="_blank">Open report</a>` : ""}
@@ -1106,12 +1202,14 @@ function render(msg) {
 function setStatus(meta, connected) {
   const s = $("status");
   $("ovbar").classList.toggle("on", connected);
-  $("ovbar").title = s.querySelector(".msg").textContent;
   s.classList.toggle("on", connected);
   s.classList.toggle("err", meta && meta.level === "error");
   s.classList.toggle("warn", meta && (meta.level === "warn" || meta.level === "skip"));
   const when = meta && meta.at ? new Date(meta.at * 1000).toLocaleTimeString() : "";
-  s.querySelector(".msg").textContent = meta ? `${meta.source} · ${when} · ${meta.message}` : (connected ? "connected" : "disconnected – retrying…");
+  const message = meta ? [meta.source, when, meta.message].filter(Boolean).join(" · ")
+    : connected ? "Connected" : "Disconnected · retrying…";
+  s.title = $("ovbar").title = s.querySelector(".msg").textContent = message;
+  $("waiting").textContent = !connected || meta?.level === "error" ? message : "Waiting for the next turn…";
 }
 
 let delay = 500, lastMeta = null;
@@ -1133,7 +1231,21 @@ connect();
 // ---------------------------------------------------------------- overlay (desktop app, Milestone 10)
 // Python side: gm/desktop.py Api. Window geometry is in physical pixels there: sizes go with devicePixelRatio.
 if (document.documentElement.classList.contains("overlay")) {
-  const root = document.documentElement, api = () => window.pywebview && window.pywebview.api;
+  const root = document.documentElement;
+  const preview = q.get("preview") === "1" && window.frameElement && parent.previewApi;
+  const api = () => preview || window.pywebview?.api;
+  if (preview) {
+    const bar = $("ovbar");
+    preview.set_opacity($("ovop").value / 100);
+    $("ovclose").title = "Close preview";
+    bar.onpointerdown = e => {
+      if (e.target.closest("button,input") || e.button !== 0) return;
+      const x = window.frameElement.offsetLeft - e.screenX, y = window.frameElement.offsetTop - e.screenY;
+      bar.setPointerCapture(e.pointerId);
+      bar.onpointermove = m => preview.move(x + m.screenX, y + m.screenY);
+      bar.onlostpointercapture = () => { bar.onpointermove = null; };
+    };
+  }
   const compact = () => root.classList.contains("compact");
   const fit = () => { if (compact() && api()) api().fit(Math.ceil(document.body.getBoundingClientRect().height * devicePixelRatio)); };
   new ResizeObserver(fit).observe(document.body);

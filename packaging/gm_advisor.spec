@@ -4,7 +4,8 @@ from PyInstaller.utils.hooks import collect_submodules
 
 ROOT = Path(SPECPATH).parent
 datas = [(str(p), "web") for p in (ROOT / "web").glob("*.html")]
-datas += [(str(p), "web/img/rank") for p in (ROOT / "web" / "img" / "rank").glob("*.png")]   # rank icons (gm/rating.py)
+for group, pattern in (("rank", "*.png"), ("mood", "*.png"), ("grandmasters", "*.webp"), ("grandmasters", "*.png")):
+    datas += [(str(p), f"web/img/{group}") for p in (ROOT / "web" / "img" / group).glob(pattern)]
 datas += [(str(p), "data") for p in (ROOT / "data").iterdir() if p.is_file()]
 datas += [(str(p), "tools") for p in (ROOT / "tools").glob("*.py")]
 datas += [(str(ROOT / "config.yaml"), ".")]

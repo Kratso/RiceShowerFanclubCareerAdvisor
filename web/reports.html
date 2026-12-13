@@ -7,21 +7,21 @@
 <style>
 :root {
   --bg: #0e1117; --panel: #161b24; --panel2: #1c2230; --line: #2a3242;
-  --text: #e6e9ef; --dim: #8b94a7; --faint: #5b6476;
+  --text: #e6e9ef; --dim: #aab6cb; --faint: #8997ae;
   --blue: #4d8dff; --good: #3ecf8e; --warn: #f5a524; --bad: #ff5c5c;
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
-body { display: grid; grid-template-rows: auto 1fr; }
-header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+body { display: grid; grid-template-rows: auto minmax(0,1fr); grid-template-columns: minmax(0,1fr); }
+header { min-width: 0; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 header h1 { font-size: 18px; font-weight: 650; margin: 0; }
 header a { color: var(--blue); text-decoration: none; font-size: 13px; }
 #tabs { display: flex; gap: 4px; }
 #tabs a { color: var(--dim); font-weight: 600; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 #tabs a:hover { color: var(--text); border-color: var(--blue); }
-#tabs a.sel { color: var(--text); background: var(--panel2); border-color: var(--blue); }
+#tabs a.sel { color: var(--text); background: #203659; border-color: var(--blue); }
 header .spacer { flex: 1; }
 #buildmsg { color: var(--dim); font-size: 13px; }
 #buildmsg.bad { color: var(--bad); }
@@ -30,7 +30,7 @@ button { background: var(--panel2); color: var(--text); border: 1px solid var(--
 button:hover:not(:disabled) { border-color: var(--blue); }
 button:disabled { color: var(--faint); cursor: default; }
 main { display: grid; grid-template-columns: 280px 1fr; min-height: 0; }
-nav { border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
+#list { border-right: 1px solid var(--line); overflow-y: auto; padding: 8px; }
 nav .item { display: block; width: 100%; text-align: left; background: none; border: 1px solid transparent;
   border-radius: 8px; padding: 7px 10px; margin-bottom: 2px; color: var(--text); cursor: pointer; }
 nav .item:hover { background: var(--panel); }
@@ -38,7 +38,7 @@ nav .item.sel { background: var(--panel2); border-color: var(--line); }
 nav .item .t { font-size: 14px; font-weight: 600; }
 nav .item .s { font-size: 12px; color: var(--dim); font-family: var(--mono); }
 nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding: 10px 10px 4px; }
-#view { width: 100%; height: 100%; border: 0; background: #fff; }
+#view { width: 100%; height: 100%; border: 0; background: var(--panel); }
 #empty { padding: 40px; color: var(--dim); }
 #empty code { font-family: var(--mono); color: var(--text); }
 #pickSel { display: none; }
@@ -46,13 +46,25 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
 @media (max-width: 760px) {
   header { flex-wrap: wrap; gap: 6px 10px; padding: 8px; }
   header h1 { display: none; }
-  #pickSel { display: block; order: 10; flex: 1 1 100%; min-width: 0; background: var(--panel2); color: var(--text);
+  #pickSel { max-width: 100%; display: block; order: 10; flex: 1 1 100%; min-width: 0; background: var(--panel2); color: var(--text);
     border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; font: inherit; font-size: 14px; }
   #buildmsg { order: 11; flex: 1 1 100%; }
   #buildmsg:empty { display: none; }
-  main { grid-template-columns: 1fr; }
+  main { grid-template-columns: minmax(0,1fr); }
   main > nav { display: none; }
 }
+[hidden] { display: none !important; }
+#right { display: grid; grid-template-rows: auto minmax(0,1fr); min-width: 0; min-height: 0; }
+#view { grid-row: 2; }
+#sections { min-width: 0; display: flex; gap: 6px; overflow-x: auto; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+#sections:empty { display: none; }
+#sections button { white-space: nowrap; }
+#search { position: sticky; top: 0; width: 100%; padding: 9px; margin-bottom: 6px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 7px; color: var(--text); font: inherit; }
+#search::placeholder, #count { color: var(--dim); }
+#count { font-size: 13px; padding: 5px 10px; }
+#list .item.sel { border-color: #426194; background: #1c304e; }
+:focus-visible { outline: 2px solid #96c3ff; outline-offset: 2px; }
 </style>
 </head>
 <body>
@@ -66,15 +78,33 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
   <select id="pickSel" aria-label="Report to show"></select>
 </header>
 <main>
-  <nav id="list"></nav>
-  <div id="right"><iframe id="view" title="Run report"></iframe><div id="empty" hidden></div></div>
+  <nav id="list" aria-label="Career reports">
+    <input type="search" id="search" placeholder="Find trainee or run number" aria-label="Find trainee or run number">
+    <div id="count" role="status"></div>
+    <div id="items"></div>
+  </nav>
+  <div id="right"><nav id="sections" aria-label="Jump to section"></nav><iframe id="view" title="Run report"></iframe><div id="empty" hidden></div></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
 let data = null, building = false;
 
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function filterCareers() {
+  const query = $("search").value.trim().toLowerCase();
+  const buttons = $("items").querySelectorAll(".item");
+  let count = 0;
+  for (const b of buttons) {
+    b.hidden = !b.querySelector(".t").textContent.toLowerCase().includes(query);
+    if (!b.hidden) count++;
+  }
+  $("count").textContent = count ? `${count} report${count === 1 ? "" : "s"}` : "No matching reports";
+}
+$("search").oninput = filterCareers;
+
 function pick(file) {
-  if (!file) return;
+  if (!file || !Array.from($("pickSel").options).some(o => o.value === file)) return;
   $("view").hidden = false; $("empty").hidden = true;
   if ($("view").getAttribute("src") !== "/report/" + file) $("view").src = "/report/" + file;
   $("open").href = "/report/" + file;
@@ -91,13 +121,13 @@ function ago(t) {
 function render() {
   const items = [];
   if (data.has_index) items.push(`<button class="item" data-file="index.html"><div class="t">All careers</div><div class="s">summary of every run</div></button>`);
-  if (data.careers.length) items.push(`<div class="sep">Careers, newest first</div>`);
   for (const c of data.careers)
-    items.push(`<button class="item" data-file="${c.file}"><div class="t">#${c.career} ${c.title.replace(/^Career \d+:\s*/, "")}</div>`
-      + `<div class="s">${c.turns || ""} · ${ago(c.mtime)}</div></button>`);
-  $("list").innerHTML = items.join("");
+    items.push(`<button class="item" data-file="${esc(c.file)}"><div class="t">#${c.career} ${esc(c.title.replace(/^Career \d+:\s*/, ""))}</div>`
+      + `<div class="s">${esc(c.turns || "")} · ${ago(c.mtime)}</div></button>`);
+  $("items").innerHTML = items.join("");
+  filterCareers();
+  $("open").hidden = $("pickSel").hidden = !items.length;
   document.querySelectorAll("nav .item").forEach(b => b.onclick = () => pick(b.dataset.file));
-  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
   $("pickSel").innerHTML = (data.has_index ? `<option value="index.html">All careers: summary of every run</option>` : "")
     + data.careers.map(c => `<option value="${esc(c.file)}">#${c.career} ${esc(c.title.replace(/^Career \d+:\s*/, ""))}`
       + ` · ${esc(c.turns || "")} · ${ago(c.mtime)}</option>`).join("");
@@ -106,7 +136,7 @@ function render() {
     $("empty").innerHTML = data.can_build ? "No reports yet. Press <b>Rebuild reports</b>."
       : "No reports yet. Write them with <code>py tools/report.py captures</code>.";
   }
-  const want = decodeURIComponent(location.hash.slice(1));
+  const want = location.hash.slice(1);
   const files = new Set([...(data.has_index ? ["index.html"] : []), ...data.careers.map(c => c.file)]);
   pick(files.has(want) ? want : (data.careers[0] || {}).file || (data.has_index ? "index.html" : null));
   building = data.building;
@@ -136,16 +166,37 @@ $("build").onclick = async () => {
   if (r.ok) setTimeout(poll, 5000); else load();
 };
 
-// Reports written before Milestone 10 lack the narrow-window rule in gm/report.py: add it to the frame.
+// Style existing reports in the viewer without rewriting the standalone files.
 $("view").onload = () => {
   const d = $("view").contentDocument;
-  if (!d || !d.head || d.getElementById("narrow")) return;
-  const st = d.createElement("style"); st.id = "narrow";
-  st.textContent = "@media (max-width:760px){body{margin:8px;font-size:13px}table{display:block;overflow-x:auto;max-width:100%}td,th{padding:2px 4px}}";
+  const nav = $("sections");
+  nav.replaceChildren();
+  if (!d?.head) return;
+  const st = d.createElement("style");
+  st.textContent = `
+    html { color-scheme: dark; }
+    body { margin: 16px 22px; background: #161b24; color: #e6e9ef; font: 14px/1.5 "Segoe UI", system-ui, sans-serif; }
+    h1 { font-size: 23px; margin: 0; }
+    h2 { font-size: 18px; margin: 24px 0 8px; scroll-margin-top: 12px; }
+    th, code { background: #243049; }
+    th { color: #bcdaff; }
+    a { color: #86bcff; }
+    td, th { border-color: #354158; padding: 5px 8px; }
+    tr:nth-child(even) { background: #1b2331; }
+    tr:hover { background: #253652; }
+    table { display: block; overflow-x: auto; max-width: 100%; }
+    @media (max-width:760px) { body { margin: 8px; font-size: 13px; } td,th { padding: 3px 4px; } }
+  `;
   d.head.appendChild(st);
+  for (const heading of d.querySelectorAll("h1, h2")) {
+    const button = document.createElement("button");
+    button.textContent = heading.tagName === "H1" ? "Top" : heading.textContent;
+    button.onclick = () => heading.scrollIntoView({block:"start"});
+    nav.appendChild(button);
+  }
 };
 $("pickSel").onchange = () => pick($("pickSel").value);
-window.addEventListener("hashchange", () => { const f = decodeURIComponent(location.hash.slice(1)); if (f) pick(f); });
+window.addEventListener("hashchange", () => { const f = location.hash.slice(1); if (f) pick(f); });
 load();
 </script>
 </body>

@@ -33,13 +33,20 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
-from gm.serialize import advice_to_dict
+from gm.mechanics import Color, FragType
+from gm.serialize import MOOD_LABELS, advice_to_dict
 from gm.state import DISTANCES, STATS, STYLES, RunState
 from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
 RANK_ICONS = Path(__file__).resolve().parent / "img" / "rank"    # <grade>.png, "+" written "p" (SSp.png, UG3.png)
 RANK_ICON_FILE = re.compile(r"[A-Za-z0-9]{1,6}\.png")
+GM_ICONS = INDEX.parent / "img" / "grandmasters"
+GM_ICON_FILES = {f"{kind}-{c.value}.{ext}" for c in Color
+                 for kind, ext in (("goddess", "webp"), ("wisdom", "png"))} | {
+    f"{kind}-{c.value}-{t.value}.{ext}" for c in Color for t in FragType
+    for kind, ext in (("fragment", "webp"), ("crystal", "png"))
+}
 REPORTS_PAGE = Path(__file__).resolve().parent / "reports.html"
 CAREER_FILE = re.compile(r"career-(\d+)-(\d+)\.md")
 REPORTS = ROOT / "runs" / "report"
@@ -459,11 +466,31 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     async def index():
         return FileResponse(INDEX, headers={"Cache-Control": "no-store"})
 
+    @app.get("/overlay-preview")
+    async def overlay_preview():
+        return FileResponse(INDEX.with_name("overlay-preview.html"), headers={"Cache-Control": "no-store"})
+
     @app.get("/api/rank-icons")
     async def rank_icons():
-        """The grades that have an icon in web/img/rank (the panel draws a badge for the rest)."""
+        """The grades that have an icon in web/img/rank, with '+' encoded as 'p'."""
         icons = sorted(p.stem for p in RANK_ICONS.glob("*.png")) if RANK_ICONS.is_dir() else []
         return JSONResponse({"icons": icons})
+
+    @app.get("/img/grandmasters/{name}")
+    async def grandmasters_icon(name: str):
+        icon = GM_ICONS / name
+        if name not in GM_ICON_FILES or not icon.is_file():
+            return Response(status_code=404)
+        return FileResponse(icon, media_type="image/" + icon.suffix[1:], headers={"Cache-Control": "max-age=86400"})
+
+    @app.get("/img/mood/{label}.png")
+    async def mood_icon(label: str):
+        if label not in MOOD_LABELS.values():
+            return Response(status_code=404)
+        icon = INDEX.parent / "img" / "mood" / f"{label}.png"
+        if not icon.is_file():
+            return Response(status_code=404)
+        return FileResponse(icon, headers={"Cache-Control": "max-age=86400"})
 
     @app.get("/img/rank/{name}")
     async def rank_icon(name: str):

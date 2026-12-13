@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overlay preview · GM Advisor</title>
+<style>
+* { box-sizing:border-box }
+body { margin:0; background:#0e1117; color:#e6e9ef; font:14px/1.4 "Segoe UI",sans-serif }
+header { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px }
+strong { margin-right:12px }
+button,a { color:inherit; font:inherit; background:#1c2739; padding:5px 10px; border:1px solid #435877; border-radius:7px; cursor:pointer; text-decoration:none }
+button:hover,a:hover { border-color:#8bbcff }
+main { position:relative; height:calc(100dvh - 68px); min-height:300px; overflow:hidden;
+  background:radial-gradient(#41536a 1px,transparent 1px) 0 0/20px 20px,#202d40 }
+iframe { display:block; position:absolute; border:none; box-shadow:0 12px 48px #0008; border-radius:9px; background:#0e1117 }
+[hidden] { display:none !important }
+output { color:#bcd0ec; font-variant-numeric:tabular-nums }
+</style>
+</head>
+<body>
+<header>
+  <strong>GM Advisor · Overlay preview</strong>
+  <button data-width="320">Narrow</button><button data-width="460">Standard</button>
+  <button data-width="820">Wide</button>
+  <button id="restore" hidden>Show overlay</button>
+  <a href="/">Live panel</a>
+  <output></output>
+</header>
+<main><iframe title="Overlay controls"></iframe></main>
+<script>
+const frame = document.querySelector("iframe"), stage = document.querySelector("main");
+const restore = document.getElementById("restore");
+let width = 460, height = 720, foldedHeight = null, x = null, y = 8;
+function layout() {
+  const w = Math.min(width, stage.clientWidth), h = Math.min(foldedHeight ?? height, stage.clientHeight - 8);
+  const left = Math.max(0, Math.min(x ?? (stage.clientWidth - w)/2, stage.clientWidth - w));
+  const top = Math.max(0, Math.min(y, stage.clientHeight - h));
+  Object.assign(frame.style, {width:w+"px", height:h+"px", left:left+"px", top:top+"px"});
+  document.querySelector("output").value = Math.round(w)+" × "+Math.round(h);
+}
+function hide(closed) {
+  frame.hidden = true;
+  restore.hidden = false;
+  restore.textContent = closed ? "Reopen overlay" : "Show overlay";
+  if (closed) frame.removeAttribute("src");
+  restore.focus();
+}
+function show() {
+  restore.hidden = true;
+  frame.hidden = false;
+  if (!frame.hasAttribute("src")) {
+    foldedHeight = null;
+    frame.style.opacity = "";
+    frame.src = "/?overlay=1&preview=1";
+  }
+  layout();
+}
+window.previewApi = {
+  set_opacity(value) { frame.style.opacity = value; },
+  async set_compact(on) { if (!on) { foldedHeight = null; layout(); } },
+  fit(h) { foldedHeight = h / devicePixelRatio; layout(); },
+  async resize(w,h) {
+    x = frame.offsetLeft;
+    width = Math.min(w/devicePixelRatio, stage.clientWidth - x);
+    if (h) height = Math.min(h/devicePixelRatio, stage.clientHeight - frame.offsetTop);
+    layout();
+  },
+  move(left,top) { x = left; y = top; layout(); },
+  hide() { hide(false); },
+  quit() { hide(true); },
+  open_external(path) { window.open(path, "_blank", "noopener"); }
+};
+restore.onclick = show;
+for (const b of document.querySelectorAll("[data-width]")) b.onclick = () => {
+  width = Number(b.dataset.width); x = null; y = 8; show();
+};
+new ResizeObserver(layout).observe(stage);
+show();
+</script>
+</body>
+</html>

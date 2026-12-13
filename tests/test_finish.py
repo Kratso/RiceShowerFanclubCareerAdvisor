@@ -68,6 +68,16 @@ except ImportError:
 
 
 class Page(unittest.TestCase):
+    def test_rank_icons_cover_all_grades(self):
+        icons = ROOT / "web" / "img" / "rank"
+        images = set()
+        for rank in range(1, 89):  # G through UA9
+            path = icons / (grade(rank).replace("+", "p") + ".png")
+            image = path.read_bytes()
+            self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"), path)
+            self.assertNotIn(image, images, path)
+            images.add(image)
+
     def test_hidden_end_screen_is_not_drawn(self):
         # `#finish { display: grid }` beat the hidden attribute: the end screen stayed above the
         # next career's live view. A global [hidden] rule must win over every display rule.
@@ -91,6 +101,61 @@ class Routes(unittest.TestCase):
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_grandmasters_icons(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from gm.mechanics import Color, FragType
+        from web.app import create_app
+
+        client = TestClient(create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json")))
+        images = set()
+        for color in Color:
+            names = [f"goddess-{color.value}"] + [f"fragment-{color.value}-{t.value}" for t in FragType]
+            for name in names:
+                with self.subTest(name=name):
+                    response = client.get(f"/img/grandmasters/{name}.webp")
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/webp")
+                    self.assertEqual(response.content[8:12], b"WEBP")
+                    self.assertNotIn(response.content, images)
+                    images.add(response.content)
+        self.assertEqual(client.get("/img/grandmasters/goddess-unknown.webp").status_code, 404)
+
+    def test_tree_sprites(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from web.app import create_app
+
+        client = TestClient(create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json")))
+        sources = {"red": ("speed", "power", "wit", "skill_pts"),
+                   "blue": ("guts", "wit"),
+                   "yellow": ("speed", "stamina", "guts", "skill_pts")}
+        for color, stats in sources.items():
+            for name in [f"wisdom-{color}", *(f"crystal-{color}-{stat}" for stat in stats)]:
+                with self.subTest(name=name):
+                    response = client.get(f"/img/grandmasters/{name}.png")
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(response.headers["content-type"], "image/png")
+                    self.assertTrue(response.content.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(client.get("/img/grandmasters/wisdom-purple.png").status_code, 404)
+
+    def test_mood_icons(self):
+        from fastapi.testclient import TestClient
+
+        from capture.source import JsonReplay
+        from gm.serialize import MOOD_LABELS
+        from web.app import create_app
+
+        client = TestClient(create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json")))
+        for mood in range(1, 6):
+            response = client.get(f"/img/mood/{MOOD_LABELS[mood]}.png")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.headers["content-type"], "image/png")
+            self.assertTrue(response.content.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertEqual(client.get("/img/mood/unknown.png").status_code, 404)
 
     def test_finish_and_feedback_zip(self):
         from fastapi.testclient import TestClient

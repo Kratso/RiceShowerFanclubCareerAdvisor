@@ -59,6 +59,12 @@ open page (put it on a second monitor). It takes hand-made state JSON or live pa
 py -m gm.serve --source json examples\turn_classic_june.json   # then open http://127.0.0.1:8765
 ```
 
+To try the overlay controls in a browser, double-click `Preview-Overlay.cmd` and open
+[Overlay preview](http://127.0.0.1:18766/overlay-preview). Keep the console open while previewing.
+The launcher uses the sample turn and separate target settings. Drag the toolbar to move the
+preview or the lower-right corner to resize it. Hide and Quit affect only the preview frame.
+On an already running advisor, visit `/overlay-preview` to see its current turn and settings.
+
 Edit and save the JSON and the page updates within about a second. Other sources:
 
 ```powershell
