@@ -8,6 +8,7 @@ for group, pattern in (("rank", "*.png"), ("mood", "*.png"), ("grandmasters", "*
     datas += [(str(p), f"web/img/{group}") for p in (ROOT / "web" / "img" / group).glob(pattern)]
 datas += [(str(p), "data") for p in (ROOT / "data").iterdir() if p.is_file()]
 datas += [(str(p), "tools") for p in (ROOT / "tools").glob("*.py")]
+datas += [(str(ROOT / "packaging/gm_advisor.ico"), "packaging")]
 datas += [(str(ROOT / "config.yaml"), ".")]
 datas += [(str(p), "thirdparty") for p in (ROOT / "build" / "thirdparty").iterdir()]   # CarrotBlender (build.ps1)
 hidden = collect_submodules("gm") + collect_submodules("capture") + collect_submodules("web")
@@ -17,6 +18,6 @@ hidden += ["win32com.client", "win32com.shell.shell", "win32com.shell.shellcon"]
 a = Analysis([str(ROOT / "packaging" / "gm_advisor.py")], pathex=[str(ROOT)], datas=datas,
              hiddenimports=hidden, excludes=["tkinter", "pytest", "unittest.mock"])
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="GM Advisor", console=False,
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="Rice Shower Advisor", console=False,
           icon=str(ROOT / "packaging" / "gm_advisor.ico"))
-coll = COLLECT(exe, a.binaries, a.datas, name="GM Advisor")
+coll = COLLECT(exe, a.binaries, a.datas, name="Rice Shower Advisor")

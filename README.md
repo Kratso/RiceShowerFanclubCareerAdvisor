@@ -1,4 +1,4 @@
-# gm-advisor
+# Rice Shower Advisor
 
 Read-only helper for the Umamusume Global **Grand Masters** scenario: reads the run
 state each turn and ranks what to click, with reasons. It never clicks for you.
@@ -321,7 +321,7 @@ py tools\report.py captures --check          # also print the compare tools' hea
 
 ## Milestone 10 / desktop app: overlay on the game
 
-GM Advisor installs as a Windows app that draws the panel as an overlay on top of the game,
+Rice Shower Advisor installs as a Windows app that draws the panel as an overlay on top of the game,
 like the UmaLadder Companion's overlay. No terminal, no Python needed.
 
 **Install:** download `GM-Advisor-Setup.exe` from the
@@ -338,7 +338,7 @@ CarrotBlender: it copies the bundled `CarrotBlender.dll` (pinned version and SHA
 and checked by `build.ps1`) unless one is already there, and adds it to `load_libraries` in
 `hachimi\config.json`, keeping every other plugin, after a backup
 (`config.json.gm-advisor.bak`). It never installs Hachimi itself, and asks first. The game must
-be closed. The Start menu's **GM Advisor - set up CarrotBlender** (`"GM Advisor.exe"
+be closed. The Start menu's **Rice Shower Advisor - set up CarrotBlender** (`"Rice Shower Advisor.exe"
 --setup-game`) runs the same step later.
 
 **Using it:**
@@ -365,10 +365,10 @@ be closed. The Start menu's **GM Advisor - set up CarrotBlender** (`"GM Advisor.
   `events.sqlite` is copied when missing; after an
   update, the shipped odds and secret events replace yours, new known events are added, and the
   outcomes you have seen are kept (`gm.eventdb.merge_shipped`).
-- If a gm-advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
+- If a Rice Shower Advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
   terminal), the overlay shows that panel instead of starting its own. If another program
   holds UDP 17229 but no panel answers, the app says so instead of starting.
-- Uninstall: Settings > Apps > GM Advisor (runs `"GM Advisor.exe" --uninstall`).
+- Uninstall: Settings > Apps > Rice Shower Advisor (runs `"Rice Shower Advisor.exe" --uninstall`).
 
 **Build** (from a checkout, writes `build\`, which is git-ignored):
 
@@ -382,7 +382,7 @@ folder) and the setup (`packaging\setup.spec`, one file that carries the app as 
 `packaging\setup_main.py` and `gm/install.py`). Build packages are listed in
 `packaging\requirements-app.txt`. Setup errors go to `%LOCALAPPDATA%\GM Advisor\setup-error.log`.
 Inside the app, Reports > Rebuild runs the tools through the exe itself
-(`"GM Advisor.exe" --tool report.py ...`). `gm/paths.py` splits the files into `APP`
+(`"Rice Shower Advisor.exe" --tool report.py ...`). `gm/paths.py` splits the files into `APP`
 (program files) and `ROOT` (working files, `GM_HOME`). `packaging\make_icon.py` draws the icon.
 
 The panel also reads well in narrow windows (below 760 px wide), whether in the overlay or in

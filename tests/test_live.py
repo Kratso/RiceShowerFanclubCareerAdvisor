@@ -181,7 +181,8 @@ class TestServer(unittest.TestCase):
 
         app = create_app(JsonReplay(self.file))
         with TestClient(app) as client:
-            self.assertIn("<title>GM Advisor</title>", client.get("/").text)
+            self.assertTrue(client.get("/favicon.ico").content.startswith(b"\x00\x00\x01\x00"))
+            self.assertIn("<title>Rice Shower Advisor</title>", client.get("/").text)
             with client.websocket_connect("/ws") as ws:
                 msg = ws.receive_json()
                 self.assertEqual(msg["type"], "advice")

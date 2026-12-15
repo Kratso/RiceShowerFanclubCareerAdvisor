@@ -1,7 +1,7 @@
-"""Set up CarrotBlender, the Hachimi Edge plugin that sends the game's responses to GM Advisor
+"""Set up CarrotBlender, the Hachimi Edge plugin that sends the game's responses to Rice Shower Advisor
 (UDP 127.0.0.1:17229).
 
-    "GM Advisor.exe" --setup-game          # Start menu: "GM Advisor - set up CarrotBlender"
+    "Rice Shower Advisor.exe" --setup-game          # Start menu: "Rice Shower Advisor - set up CarrotBlender"
     GM-Advisor-Setup.exe                   # offers it right after installing the app
 
 What it does, only after the user says yes:
@@ -16,7 +16,7 @@ What it does, only after the user says yes:
 
 The game must be closed: Windows locks a loaded DLL, and Hachimi reads its config at start.
 CarrotBlender's own config (`<game>\\CarrotBlender\\config.properties`, made on its first run)
-defaults to 127.0.0.1:17229, which is what GM Advisor listens on.
+defaults to 127.0.0.1:17229, which is what Rice Shower Advisor listens on.
 """
 from __future__ import annotations
 
@@ -181,7 +181,7 @@ def apply(game: Path, src: Path | None = None) -> list[str]:
 # ---------------------------------------------------------------- the dialogs (setup and --setup-game)
 
 RISK = ("CarrotBlender is a Hachimi plugin: it loads into the game. Mods like this are against the "
-        "game's terms of service and carry a small risk to your account. GM Advisor itself only reads.")
+        "game's terms of service and carry a small risk to your account. Rice Shower Advisor itself only reads.")
 HACHIMI = "https://hachimi.noccu.art/docs/hachimi/installing-windows"
 
 
@@ -190,14 +190,14 @@ def interactive(message, src: Path | None = None, quiet_if_ready: bool = True) -
     Returns one line for the setup's final message."""
     game = find_game()
     if game is None:
-        message("GM Advisor could not find the game through Steam.\n\nSet up CarrotBlender by hand: "
+        message("Rice Shower Advisor could not find the game through Steam.\n\nSet up CarrotBlender by hand: "
                 "see the install steps on the release page.", 0x30)
         return "CarrotBlender: game not found, set it up by hand (release page)."
     st = status(game)
     if not st.hachimi:
-        message(f"Hachimi Edge is not installed in\n{game}\n\nGM Advisor reads the game through CarrotBlender, "
+        message(f"Hachimi Edge is not installed in\n{game}\n\nRice Shower Advisor reads the game through CarrotBlender, "
                 f"a Hachimi plugin. Install Hachimi Edge first ({HACHIMI}; no translations on Global), then "
-                "run \"GM Advisor - set up CarrotBlender\" from the Start menu.", 0x30)
+                "run \"Rice Shower Advisor - set up CarrotBlender\" from the Start menu.", 0x30)
         return "CarrotBlender: install Hachimi Edge first, then run \"set up CarrotBlender\"."
     if st.ready:
         if not quiet_if_ready:
@@ -205,9 +205,9 @@ def interactive(message, src: Path | None = None, quiet_if_ready: bool = True) -
                     + ", ".join(st.plugins), 0x40)
         return "CarrotBlender: already set up."
     steps = "\n".join(f"• {c}" for c in st.changes())
-    if message(f"Set up CarrotBlender so GM Advisor can read the game?\n\nGame folder:\n{game}\n\n{steps}\n\n"
+    if message(f"Set up CarrotBlender so Rice Shower Advisor can read the game?\n\nGame folder:\n{game}\n\n{steps}\n\n"
                f"A backup of Hachimi's config.json is kept. {RISK}", 0x24) != 6:          # Yes / No
-        return "CarrotBlender: not set up (run \"GM Advisor - set up CarrotBlender\" any time)."
+        return "CarrotBlender: not set up (run \"Rice Shower Advisor - set up CarrotBlender\" any time)."
     while game_running():
         if message("Close the game first: Hachimi reads its plugin list when the game starts.", 0x35) != 4:   # Retry
             return "CarrotBlender: not set up, the game was running."
@@ -218,5 +218,5 @@ def interactive(message, src: Path | None = None, quiet_if_ready: bool = True) -
         return "CarrotBlender: setup failed."
     if not quiet_if_ready:
         message("CarrotBlender is set up:\n\n" + "\n".join(f"• {d}" for d in done)
-                + "\n\nStart the game: GM Advisor picks up the next career screen.", 0x40)
+                + "\n\nStart the game: Rice Shower Advisor picks up the next career screen.", 0x40)
     return "CarrotBlender: set up (" + "; ".join(done) + ")."

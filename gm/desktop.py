@@ -1,7 +1,7 @@
 """gm-advisor as a desktop app (Milestone 10): the live panel as an overlay on the game.
 
     py -m gm.desktop                     # from a checkout: same files as `gm.serve`
-    "GM Advisor.exe"                     # installed (packaging/build.ps1): per-user files
+    "Rice Shower Advisor.exe"                     # installed (packaging/build.ps1): per-user files
 
 It starts the panel's server inside the program (CarrotBlender feed, saving to the captures
 folder, like `py -m gm.serve --source carrotblender --save captures`) and shows it in a native
@@ -37,7 +37,7 @@ from pathlib import Path
 
 FROZEN = getattr(sys, "frozen", False)
 APP = Path(__file__).resolve().parent.parent           # = gm.paths.APP
-TITLE = "GM Advisor"
+from gm.version import APP_NAME as TITLE, LEGACY_NAME
 SIZE = (630, 920)                                      # the plain (error) window
 
 
@@ -45,7 +45,7 @@ def default_home() -> Path | None:
     if os.environ.get("GM_HOME"):
         return Path(os.environ["GM_HOME"])
     if FROZEN:
-        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / TITLE
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / LEGACY_NAME
     return None                                        # a checkout works in place
 
 
@@ -109,10 +109,11 @@ def run_tool(script: str, args: list[str]) -> None:
 
 
 def panel_at(port: int) -> bool:
-    """True when a gm-advisor panel already answers on this port."""
+    """True when a Rice Shower Advisor panel already answers on this port."""
     try:
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=1.5) as r:
-            return b"GM Advisor" in r.read(4096)
+            head = r.read(4096)
+            return b"Rice Shower Advisor" in head or b"GM Advisor" in head
     except OSError:
         return False
 
@@ -136,10 +137,10 @@ def udp_free(port: int) -> bool:
 
 
 BUSY = """<!doctype html><meta charset="utf-8"><body style="background:#0e1117;color:#e6e9ef;
-font:15px/1.5 'Segoe UI',sans-serif;padding:24px"><h2>GM Advisor can't listen for the game</h2>
+font:15px/1.5 'Segoe UI',sans-serif;padding:24px"><h2>Rice Shower Advisor can't listen for the game</h2>
 <p>Another program is using UDP port {udp}, where CarrotBlender sends the game's packets:
-most likely a gm-advisor panel started from a terminal, or a second copy of this app.</p>
-<p>Close it, then start GM Advisor again.</p></body>"""
+most likely a Rice Shower Advisor panel started from a terminal, or a second copy of this app.</p>
+<p>Close it, then start Rice Shower Advisor again.</p></body>"""
 
 
 def start_server(port: int, captures: Path, udp: int = 17229):
@@ -238,7 +239,8 @@ def show_window(url: str | None, home: Path, html: str | None = None) -> bool:
             print("overlay: no window handle")
         threading.Thread(target=attach, daemon=True).start()
     try:
-        webview.start(storage_path=str(home / "webview"), private_mode=False)
+        webview.start(icon=str(APP / "packaging" / "gm_advisor.ico"),
+                      storage_path=str(home / "webview"), private_mode=False)
     except Exception as e:      # noqa: BLE001  (no WebView2 runtime, ...)
         print(f"native window failed ({type(e).__name__}: {e}): opening the browser")
         return False
@@ -252,12 +254,12 @@ def main(argv: list[str] | None = None) -> None:
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--tool"] and len(argv) >= 2:
         return run_tool(argv[1], argv[2:])
-    if argv[:1] == ["--setup-game"]:                   # Start menu: GM Advisor - set up CarrotBlender
+    if argv[:1] == ["--setup-game"]:                   # Start menu: Rice Shower Advisor - set up CarrotBlender
         from gm.gamesetup import interactive
         from gm.install import message
         interactive(message, quiet_if_ready=False)
         return
-    if argv[:1] == ["--uninstall"]:                    # Settings > Apps > GM Advisor > Uninstall
+    if argv[:1] == ["--uninstall"]:                    # Settings > Apps > Rice Shower Advisor > Uninstall
         from gm.install import uninstall
         uninstall()
         return
@@ -281,7 +283,7 @@ def main(argv: list[str] | None = None) -> None:
     if not a.browser and os.name == "nt":
         from gm.overlay import already_running
         if already_running():
-            print("GM Advisor already runs: showing its overlay")
+            print("Rice Shower Advisor already runs: showing its overlay")
             return
     captures = (a.captures or root / "captures").resolve()
 

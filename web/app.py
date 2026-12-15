@@ -406,7 +406,7 @@ def feedback_archive() -> bytes:
     from gm.version import VERSION
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        readme = [f"gm-advisor {VERSION} feedback, {time.strftime('%Y-%m-%d %H:%M')}.",
+        readme = [f"Rice Shower Advisor {VERSION} feedback, {time.strftime('%Y-%m-%d %H:%M')}.",
                   "feedback/: one decision log per career (advisor vs player on every screen).",
                   "report/: the same careers as readable reports."]
         z.writestr("README.txt", "\n".join(readme) + "\n")
@@ -445,7 +445,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
                 await task
             await asyncio.to_thread(source.stop)
 
-    app = FastAPI(title="gm-advisor", lifespan=lifespan)
+    app = FastAPI(title="Rice Shower Advisor", lifespan=lifespan)
     app.state.hub = hub
     app.state.reports = REPORTS
     app.state.builder = ReportBuilder(captures, REPORTS)
@@ -461,6 +461,10 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         why = app.state.updater.install()
         return JSONResponse({"started": why is None, "error": why, **app.state.updater.snapshot()},
                             status_code=200 if why is None else 409)
+
+    @app.get("/favicon.ico")
+    async def favicon():
+        return FileResponse(INDEX.parent.parent / "packaging" / "gm_advisor.ico", media_type="image/x-icon")
 
     @app.get("/")
     async def index():
@@ -555,7 +559,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         """Every career's decision log and report, plus the app version and config, in one zip
         for testers to send back. No captures: those hold account data."""
         data = await asyncio.to_thread(feedback_archive)
-        name = f"gm-advisor-feedback-{time.strftime('%Y%m%d-%H%M')}.zip"
+        name = f"rice-shower-advisor-feedback-{time.strftime('%Y%m%d-%H%M')}.zip"
         return Response(data, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
 

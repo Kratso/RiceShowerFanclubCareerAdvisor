@@ -1,5 +1,5 @@
 # Builds the desktop app and its installer (Milestone 10):
-#   build\dist\GM Advisor\GM Advisor.exe   the app (PyInstaller, one folder)
+#   build\dist\Rice Shower Advisor\Rice Shower Advisor.exe   the app (PyInstaller, one folder)
 #   build\GM-Advisor-Setup.exe             per-user installer (PyInstaller, one file; gm/install.py)
 # Run from anywhere:  powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 param([switch]$SkipApp)   # -SkipApp: only re-wrap the existing build\dist into the installer
@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path $PSScriptRoot
 $py = Join-Path $root ".venv\Scripts\python.exe"
 $build = Join-Path $root "build"
-$dist = Join-Path $build "dist\GM Advisor"
+$dist = Join-Path $build "dist\Rice Shower Advisor"
 $version = (& $py -c "import sys; sys.path.insert(0, r'$root'); from gm.version import VERSION; print(VERSION)").Trim()   # gm/version.py
 New-Item -ItemType Directory -Force $build | Out-Null
 

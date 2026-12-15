@@ -1,8 +1,8 @@
 """Install / uninstall the desktop app for the current user (Milestone 10). Windows only.
 
 `GM-Advisor-Setup.exe` (packaging/setup_main.py) carries the app as app.zip and calls install();
-the installed app runs uninstall() for Settings > Apps > GM Advisor > Uninstall
-("GM Advisor.exe" --uninstall). No admin rights, no script host:
+the installed app runs uninstall() for Settings > Apps > Rice Shower Advisor > Uninstall
+("Rice Shower Advisor.exe" --uninstall). No admin rights, no script host:
 
 * program: %LOCALAPPDATA%\\Programs\\GM Advisor (replaced on every update)
 * Start menu and desktop shortcuts, an entry under HKCU ... \\Uninstall\\GMAdvisor
@@ -19,13 +19,13 @@ import time
 import zipfile
 from pathlib import Path
 
-NAME = "GM Advisor"
+from gm.version import APP_NAME as NAME, LEGACY_NAME
 EXE = f"{NAME}.exe"
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GMAdvisor"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-DEST = LOCAL / "Programs" / NAME
-DATA = LOCAL / NAME
+DEST = LOCAL / "Programs" / LEGACY_NAME
+DATA = LOCAL / LEGACY_NAME
 SETUP_LNK = f"{NAME} - set up CarrotBlender.lnk"
 
 
@@ -42,7 +42,8 @@ def folders() -> list[Path]:
 
 def stop_running(keep_pid: int | None = None) -> None:
     flt = ["/FI", f"PID ne {keep_pid}"] if keep_pid else []
-    subprocess.run(["taskkill", "/IM", EXE, "/F", *flt], capture_output=True, creationflags=NO_WINDOW)
+    for image in (EXE, f"{LEGACY_NAME}.exe"):
+        subprocess.run(["taskkill", "/IM", image, "/F", *flt], capture_output=True, creationflags=NO_WINDOW)
     time.sleep(0.8)
 
 
@@ -73,11 +74,17 @@ def install(app_zip: Path, version: str, dest: Path = DEST, shortcuts: bool = Tr
         lnk.TargetPath, lnk.Arguments, lnk.WorkingDirectory = str(exe), "--setup-game", str(dest)
         lnk.IconLocation, lnk.Description = f"{exe},0", "Set up CarrotBlender in the game's Hachimi folder"
         lnk.Save()
+        if dest == DEST:
+            for folder in folders():
+                for old in (f"{LEGACY_NAME}.lnk", f"{LEGACY_NAME} - set up CarrotBlender.lnk"):
+                    path = folder / old
+                    if path.is_file() and Path(sh.CreateShortcut(str(path)).TargetPath) == dest / f"{LEGACY_NAME}.exe":
+                        path.unlink()
     if register:
         import winreg
         size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) // 1024
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
-            for name, value in {"DisplayName": NAME, "DisplayVersion": version, "Publisher": "gm-advisor",
+            for name, value in {"DisplayName": NAME, "DisplayVersion": version, "Publisher": NAME,
                                 "DisplayIcon": f"{exe},0", "InstallLocation": str(dest),
                                 "UninstallString": f'"{exe}" --uninstall'}.items():
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)

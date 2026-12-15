@@ -606,7 +606,7 @@ def event_consistency(careers: list[Career]) -> list[dict]:
 def render_index(b: Build, links: bool = True) -> str:
     cs = b.careers
     allsc = [s for c in cs for s in c.screens]
-    L = ["# gm-advisor run reports", "",
+    L = ["# Rice Shower Advisor run reports", "",
          f"{len(cs)} careers. Agreement counts only screens with a real choice; "
          f"≤{NEAR_TIE:g} pts = followed or a near-tie. Value lost = main turns + events + races, scorer units.", "",
          "| # | trainee | final | run | turns | screens | main turns | ≤5 pts | events | races | final buy | value lost | largest | report |",
@@ -680,7 +680,7 @@ def _inline(t: str) -> str:
     return t.replace("\\|", "|")
 
 
-def md_to_html(md: str, title: str = "gm-advisor report") -> str:
+def md_to_html(md: str, title: str = "Rice Shower Advisor report") -> str:
     """Just enough Markdown for these reports: headings, pipe tables, lists, bold, code, links."""
     out, rows, lst = [], None, 0
 

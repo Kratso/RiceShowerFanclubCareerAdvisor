@@ -86,7 +86,7 @@ def main(argv=None) -> int:
     if only is None:
         idx = report.render_index(b)
         (a.out / "index.md").write_text(idx, encoding="utf-8")
-        (a.out / "index.html").write_text(report.md_to_html(idx, "gm-advisor run reports"), encoding="utf-8")
+        (a.out / "index.html").write_text(report.md_to_html(idx, "Rice Shower Advisor run reports"), encoding="utf-8")
     empty = [c for c in b.careers if not c.screens]
     print(f"{nfiles} files, {len(b.careers)} careers: {len(written)} reports written to {a.out}"
           + (f" ({len(empty)} with no decision screens: run {', '.join(c.run_id for c in empty)})" if empty else "")

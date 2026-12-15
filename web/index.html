@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GM Advisor</title>
+<link rel="icon" href="/favicon.ico">
+<title>Rice Shower Advisor</title>
 <script>/* the desktop app's overlay (gm/desktop.py) opens /?overlay=1[&compact=1] */
 const q = new URLSearchParams(location.search);
 if (q.get("overlay") === "1") document.documentElement.classList.add("overlay");
@@ -267,7 +268,7 @@ html.overlay #tabs { display: none; }
 html.overlay body { padding-top: 0; }
 html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 5; margin: 0 -8px 8px;
   padding: 4px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
-#ovbar .ovtitle { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--dim); flex: 1; }
+#ovbar .ovtitle { font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--dim); flex: 1; }
 #ovbar .ovconn { width: 8px; height: 8px; border-radius: 50%; background: var(--bad); flex: none; }
 #ovbar.on .ovconn { background: var(--good); }
 #ovbar input[type=range] { width: 80px; accent-color: var(--blue); cursor: pointer; }
@@ -455,7 +456,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   .god .portrait { width: 28px; height: 30px; }
   .god .lv { gap: 3px; }
 }
-@media (max-width:365px) { #ovbar .ovtitle span { display: none; } }
+@media (max-width:415px) { #ovbar .ovtitle span { display: none; } }
 @media (prefers-reduced-motion:reduce) { .flash, .energy > div { animation: none; transition: none; } }
 </style>
 </head>
@@ -469,13 +470,13 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
     <filter id="red-gold"><feColorMatrix values="1 0 0 0 0  0.78 0.22 0 0 0  -0.5 1.5 0 0 0  0 0 0 1 0"/></filter>
   </defs>
 </svg>
-<div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">GM<span> Advisor</span></span>
+<div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">Rice Shower<span> Advisor</span></span>
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
-  <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit GM Advisor">×</button></div>
+  <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
-<nav id="tabs"><strong>GM Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="update" class="card" hidden></div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
@@ -1151,7 +1152,7 @@ function onFinish(msg) {
   finishData = msg.data;
   renderFinish(finishData, null, true);
   showFinish(true);
-  document.title = `${finishData.grade} ${finishData.name} · GM Advisor`;
+  document.title = `${finishData.grade} ${finishData.name} · Rice Shower Advisor`;
   loadFinish();
 }
 
@@ -1168,7 +1169,7 @@ function renderUpdate(u) {
     btn = `<button id="ugo" class="primary" title="${why}" ${u.installing || !u.between_careers ? "disabled" : ""}>`
         + `${u.installing ? "Updating…" : (u.between_careers ? "Update now" : "Update after this career")}</button>`;
   }
-  box.innerHTML = `<span class="umsg">GM Advisor <b>${esc(a.version)}</b> is available (you have ${esc(u.current)}).</span>
+  box.innerHTML = `<span class="umsg">Rice Shower Advisor <b>${esc(a.version)}</b> is available (you have ${esc(u.current)}).</span>
     <span class="ubtns">${btn}<a class="btn" id="unotes" href="${esc(a.url)}" target="_blank">What's new</a>
     <button id="ulater" title="Hide this notice until the next version">Later</button></span>`
     + (u.install_error ? `<span class="uerr">Update failed: ${esc(u.install_error)}. Get the setup from “What's new”.</span>` : "");
@@ -1195,7 +1196,7 @@ function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
   renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
-  document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · GM Advisor`;
+  document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }
 
