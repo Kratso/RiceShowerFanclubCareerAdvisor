@@ -1094,7 +1094,7 @@ function goalChip(T) {
 let finishData = null, finishPoll = null;
 const KIND_NAME = {turn: "Training turns", event: "Events", race: "Race entries", continue: "Continues",
                    buy: "Skill buys", final_buy: "Final skill buy", evolution: "Evolutions"};
-function renderFinish(f, adv, building) {
+function renderFinish(f, adv, building, canBuild = false) {
   const st = ["speed", "stamina", "power", "guts", "wit"];
   const stats = st.map(k => {
     const v = f.stats[k] || 0, cap = f.caps[k] || 1200;
@@ -1113,7 +1113,10 @@ function renderFinish(f, adv, building) {
     advisor = `<div class="agree">${rows || "<span class='fsub'>no scored decisions</span>"}</div>`
       + (diffs ? `<div class="label" style="margin-top:8px">Biggest differences</div><ul>${diffs}</ul>` : "");
   } else {
-    advisor = `<div class="fsub">${building ? "Writing this career's report and decision log… (a minute or two)" : "No decision log for this career yet."}</div>`;
+    const message = building ? "Preparing feedback… Export will appear when the report and decision log are ready."
+      : canBuild ? "This career has no complete report and decision log. Rebuild reports from saved captures. If that fails, check Reports for details."
+      : "Feedback unavailable. No complete report and decision log or capture folder found.";
+    advisor = `<div class="fsub">${message}</div>`;
   }
   const races = f.races.map(r => `<tr><td class="num">T${r.turn}</td><td>${esc(r.name)}</td><td class="num ${r.rank === 1 ? "ok" : ""}">${r.rank}</td></tr>`).join("");
   const report = adv ? "/report/" + adv.file.replace(/\.json$/, ".html") : null;
@@ -1123,7 +1126,9 @@ function renderFinish(f, adv, building) {
       <div><div class="label">Career complete</div><div class="fname">${esc(f.name)}</div>
         <div class="fsub num">${f.rank_score.toLocaleString()} pts · ${f.fans.toLocaleString()} fans · ${f.wins} wins in ${f.races.length} races · ${f.skills.length} skills</div></div>
       <div class="fbtns">${report ? `<a class="btn" id="frep" href="${report}" target="_blank">Open report</a>` : ""}
-        <a class="btn" id="fexp" href="/feedback.zip" title="Every career's decision log and report in one zip, to send back">Export feedback</a>
+        ${adv ? `<a class="btn" id="fexp" href="/feedback.zip?run_id=${encodeURIComponent(f.run_id)}" title="All complete career logs and reports">Export feedback</a>`
+          : building ? '<button disabled>Preparing feedback…</button>'
+          : canBuild ? '<button id="frebuild">Rebuild reports</button>' : ""}
         <button id="fback">Back to live</button></div>
     </div>
     <div class="card"><div class="fstats">${stats}</div></div>
@@ -1133,6 +1138,17 @@ function renderFinish(f, adv, building) {
     <div class="card"><details><summary>Races (${f.races.length})</summary><table>${races}</table></details>
       <details><summary>Skills (${f.skills.length})</summary><div class="fsub">${f.skills.map(s => esc(s.name)).join(" · ")}</div></details></div>`;
   $("fback").onclick = () => showFinish(false);
+  if ($("frebuild")) $("frebuild").onclick = async e => {
+    e.currentTarget.disabled = true;
+    try {
+      const response = await fetch("/api/reports/build", {method: "POST"});
+      if (!response.ok) throw new Error();
+      await loadFinish();
+    } catch {
+      renderFinish(f, null, false, true);
+      $("frebuild").textContent = "Retry rebuild";
+    }
+  };
   const ext = id => { const a = $(id); if (a && window.pywebview && window.pywebview.api) a.onclick = e => { e.preventDefault(); window.pywebview.api.open_external(a.getAttribute("href")); }; };
   ext("frep"); ext("fexp");
 }
@@ -1144,9 +1160,9 @@ function showFinish(on) {
 async function loadFinish() {
   clearTimeout(finishPoll);
   const r = await (await fetch("/api/finish", {cache: "no-store"})).json();
-  if (!r.finish) return;
-  renderFinish(r.finish, r.advisor, r.building);
-  if (!r.advisor && r.building) finishPoll = setTimeout(loadFinish, 5000);
+  if (!r.finish || r.finish.run_id !== finishData?.run_id) return;
+  renderFinish(r.finish, r.advisor, r.building, r.can_build);
+  if (r.building) finishPoll = setTimeout(loadFinish, 5000);
 }
 function onFinish(msg) {
   finishData = msg.data;

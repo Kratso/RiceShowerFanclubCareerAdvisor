@@ -112,6 +112,12 @@ class Pairing(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(report_cli.main([str(self.tmp), "--out", str(out), "--career", "3"]), 1)
 
+    def test_missing_finish_run_is_a_failed_build(self):
+        with contextlib.redirect_stdout(io.StringIO()) as buf:
+            result = report_cli.main([str(self.tmp), "--out", str(self.tmp / "out"), "--run-id", "9999"])
+        self.assertEqual(result, 1)
+        self.assertIn("No decision screens found for career 9999", buf.getvalue())
+
     def test_cli_writes_the_decision_log(self):
         import json
         fb = self.tmp / "feedback"

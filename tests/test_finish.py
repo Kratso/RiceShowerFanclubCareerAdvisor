@@ -91,7 +91,7 @@ class Routes(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp())
         (self.tmp / "feedback").mkdir()
         (self.tmp / "report").mkdir()
-        log = {"agreement": {"turn": {"n": 3}}, "differences": [
+        log = {"run_id": "4242", "screens": [{"turn": 20}], "agreement": {"turn": {"n": 3}}, "differences": [
             {"kind": "turn", "turn": 20, "title": "T20", "lost": 12.5, "status": "miss",
              "advisor": {"label": "Rest"}, "player": "Speed"},
             {"kind": "turn", "turn": 21, "title": "T21", "lost": 1, "status": "near_tie",
@@ -156,6 +156,54 @@ class Routes(unittest.TestCase):
             self.assertEqual(response.headers["content-type"], "image/png")
             self.assertTrue(response.content.startswith(b"\x89PNG\r\n\x1a\n"))
         self.assertEqual(client.get("/img/mood/unknown.png").status_code, 404)
+
+    def test_feedback_requires_finished_career_even_with_older_reports(self):
+        from fastapi.testclient import TestClient
+        from capture.source import JsonReplay
+        from web.app import create_app
+
+        with mock.patch("web.app.FEEDBACK", self.tmp / "feedback"), mock.patch("web.app.REPORTS", self.tmp / "report"):
+            app = create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"))
+            client = TestClient(app)
+            app.state.hub.finish = {"run_id": "9999"}
+            log = self.tmp / "feedback" / "career-02-9999.json"
+            report = self.tmp / "report" / "career-02-9999.md"
+
+            def blocked():
+                self.assertIsNone(client.get("/api/finish").json()["advisor"])
+                response = client.get("/feedback.zip")
+                self.assertEqual(response.status_code, 409)
+                self.assertNotIn("content-disposition", response.headers)
+
+            blocked()
+            report.write_text("# Career 2")
+            for content in ('{', '{"run_id":"9999","screens":[]}', '{"run_id":"4242","screens":[{}]}'):
+                log.write_text(content)
+                blocked()
+            log.write_text('{"run_id":"9999","screens":[{"turn":1}]}')
+            report.write_text("")
+            blocked()
+            report.write_text("# Career 2")
+            app.state.builder.running = True
+            blocked()
+            app.state.builder.running = False
+            self.assertIsNotNone(client.get("/api/finish").json()["advisor"])
+            self.assertEqual(client.get("/feedback.zip?run_id=3333").status_code, 409)
+            with zipfile.ZipFile(io.BytesIO(client.get("/feedback.zip?run_id=9999").content)) as z:
+                self.assertEqual(z.read("feedback/" + log.name), log.read_bytes())
+                self.assertEqual(z.read("report/" + report.name), report.read_bytes())
+                self.assertIn("feedback/career-01-4242.json", z.namelist())
+
+    def test_first_export_without_reports_is_not_a_zip(self):
+        from fastapi.testclient import TestClient
+        from capture.source import JsonReplay
+        from web.app import create_app
+
+        with mock.patch("web.app.FEEDBACK", self.tmp / "empty"), mock.patch("web.app.REPORTS", self.tmp / "empty"):
+            client = TestClient(create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json")))
+            response = client.get("/feedback.zip")
+            self.assertEqual(response.status_code, 409)
+            self.assertFalse(zipfile.is_zipfile(io.BytesIO(response.content)))
 
     def test_finish_and_feedback_zip(self):
         from fastapi.testclient import TestClient

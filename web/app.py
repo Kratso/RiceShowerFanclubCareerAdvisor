@@ -385,14 +385,28 @@ def list_reports(folder: Path) -> list[dict]:
     return sorted(out, key=lambda r: -r["career"])
 
 
+def feedback_pairs(run_id: str | None = None):
+    """Read the exact bytes we'll export. A report without decisions isn't ready."""
+    import json
+    for p in sorted(FEEDBACK.glob("career-*.json")):
+        report = REPORTS / p.with_suffix(".md").name
+        match = CAREER_FILE.fullmatch(report.name)
+        if not match or (run_id is not None and match[2] != run_id):
+            continue
+        try:
+            raw = p.read_bytes()
+            d = json.loads(raw)
+            md = report.read_bytes()
+        except (OSError, ValueError):
+            continue
+        if (isinstance(d, dict) and str(d.get("run_id")) == match[2]
+                and isinstance(d.get("screens"), list) and d["screens"] and md.strip()):
+            yield p, d, raw, md
+
+
 def feedback_summary(run_id: str) -> dict | None:
     """Agreement per kind and the biggest differences, from the career's decision log."""
-    import json
-    for p in FEEDBACK.glob(f"career-*-{run_id}.json") if FEEDBACK.is_dir() else ():
-        try:
-            d = json.loads(p.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return None
+    for p, d, _, _ in feedback_pairs(run_id):
         top = [{"kind": x["kind"], "turn": x["turn"], "title": x["title"], "lost": x["lost"], "status": x["status"],
                 "advisor": (x.get("advisor") or {}).get("label"), "player": x["player"]}
                for x in d.get("differences") or () if x["status"] == "miss"][:5]
@@ -400,7 +414,7 @@ def feedback_summary(run_id: str) -> dict | None:
     return None
 
 
-def feedback_archive() -> bytes:
+def feedback_archive(run_id: str | None = None) -> bytes | None:
     import io
     import zipfile
     from gm.version import VERSION
@@ -410,10 +424,13 @@ def feedback_archive() -> bytes:
                   "feedback/: one decision log per career (advisor vs player on every screen).",
                   "report/: the same careers as readable reports."]
         z.writestr("README.txt", "\n".join(readme) + "\n")
-        for p in sorted(FEEDBACK.glob("career-*.json")) if FEEDBACK.is_dir() else ():
-            z.write(p, f"feedback/{p.name}")
-        for p in sorted(REPORTS.glob("career-*.md")) if REPORTS.is_dir() else ():
-            z.write(p, f"report/{p.name}")
+        included = set()
+        for p, d, raw, md in feedback_pairs():
+            z.writestr(f"feedback/{p.name}", raw)
+            z.writestr(f"report/{p.stem}.md", md)
+            included.add(str(d["run_id"]))
+        if not included or (run_id is not None and run_id not in included):
+            return None
         cfg = ROOT / "config.yaml"
         if cfg.is_file():
             z.write(cfg, "config.yaml")
@@ -551,17 +568,27 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         if not fin:
             return JSONResponse({"finish": None})
         b = app.state.builder
-        return JSONResponse({"finish": fin, "advisor": feedback_summary(fin["run_id"]),
-                             "building": b.running, "can_build": b.captures is not None})
+        building = b.running
+        advisor = None if building else feedback_summary(fin["run_id"])
+        return JSONResponse({"finish": fin, "advisor": advisor,
+                             "building": building, "can_build": b.captures is not None})
 
     @app.get("/feedback.zip")
-    async def feedback_zip():
+    async def feedback_zip(run_id: str | None = None):
         """Every career's decision log and report, plus the app version and config, in one zip
         for testers to send back. No captures: those hold account data."""
-        data = await asyncio.to_thread(feedback_archive)
+        if app.state.builder.running:
+            return Response("Reports are still being built. Try again when finished.",
+                            status_code=409, media_type="text/plain")
+        if run_id is None and hub.finish:
+            run_id = hub.finish["run_id"]
+        data = await asyncio.to_thread(feedback_archive, run_id)
+        if data is None:
+            return Response("No complete feedback available. Open Reports and select Rebuild reports.",
+                            status_code=409, media_type="text/plain")
         name = f"rice-shower-advisor-feedback-{time.strftime('%Y%m%d-%H%M')}.zip"
         return Response(data, media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+                        headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

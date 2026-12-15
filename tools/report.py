@@ -94,6 +94,9 @@ def main(argv=None) -> int:
     if a.check:
         for k, v in report.check(b).items():
             print(f"  {k}: {report.pct(*v)}")
+    if a.run_id and not written:
+        print(f"No decision screens found for career {a.run_id}. Check the capture folder and rebuild reports.")
+        return 1
     return 0
 
 
