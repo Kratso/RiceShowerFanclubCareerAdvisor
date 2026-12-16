@@ -3,6 +3,12 @@
 Read-only helper for the Umamusume Global **Grand Masters** scenario: reads the run
 state each turn and ranks what to click, with reasons. It never clicks for you.
 
+Choose **Stable** (default) or **Experimental** in the Advisor bar on the Live page or
+desktop overlay. Experimental adjusts low-energy scores and Wisdom timing around races.
+Switching immediately reranks the current turn for all connected panels. The app remembers
+the choice across restarts in `runs/config.yaml.advisor`. Reports rescore the whole career
+using the advisor selected when the rebuild starts.
+
 Plan and research: see the "Grand Masters Run Advisor — Research & Implementation Plan" doc.
 
 ## Status

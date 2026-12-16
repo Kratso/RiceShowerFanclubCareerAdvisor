@@ -1287,6 +1287,9 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
     if lookahead.enabled(cfg) and recs:
         lookahead.apply(state, cfg, recs)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
+    if cfg.get("advisor") == "experimental" and ranked:
+        from .wisdom_trial import rerank
+        rerank(state, ranked)
     from .events import advise_event, shard_value   # local: gm.events uses this module's value functions
     from .parse import default_master
     fill = state.turn + pacing.min_collect_turns(len(state.tree))

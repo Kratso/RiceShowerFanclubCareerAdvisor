@@ -175,6 +175,47 @@ class TestServer(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
+    def test_switch_advisor_rescores_and_persists(self):
+        from fastapi.testclient import TestClient
+        from web.app import create_app
+
+        config = self.tmp / "config.yaml"
+        shutil.copy(ROOT / "config.yaml", config)
+        app = create_app(JsonReplay(self.file), config)
+        with TestClient(app) as client, client.websocket_connect("/ws") as ws:
+            stable = ws.receive_json()["data"]["actions"]
+            self.assertEqual(ws.receive_json()["meta"]["advisor"], "stable")
+            self.assertEqual(client.post("/api/advisor", json={"advisor": "other"}).status_code, 400)
+            self.assertEqual(client.post("/api/advisor", json={"advisor": "experimental"}).status_code, 200)
+            actions = ws.receive_json()["data"]["actions"]
+            self.assertTrue(any("low_energy" in a["breakdown"] for a in actions))
+            self.assertNotEqual(actions, stable)
+            self.assertEqual(ws.receive_json()["meta"]["advisor"], "experimental")
+
+        with TestClient(create_app(JsonReplay(self.file), config)) as client, client.websocket_connect("/ws") as ws:
+            self.assertEqual(ws.receive_json()["data"]["actions"], actions)
+            self.assertEqual(ws.receive_json()["meta"]["advisor"], "experimental")
+            self.assertEqual(client.post("/api/advisor", json={"advisor": "stable"}).status_code, 200)
+            self.assertEqual(ws.receive_json()["data"]["actions"], stable)
+
+    def test_switch_while_waiting_and_failed_save(self):
+        from fastapi.testclient import TestClient
+        from web.app import create_app
+
+        config = self.tmp / "config.yaml"
+        shutil.copy(ROOT / "config.yaml", config)
+        folder = self.tmp / "empty"
+        folder.mkdir()
+        app = create_app(JsonReplay(folder), config)
+        with TestClient(app) as client, client.websocket_connect("/ws") as ws:
+            self.assertEqual(ws.receive_json()["meta"]["advisor"], "stable")
+            self.assertEqual(client.post("/api/advisor", json={"advisor": "experimental"}).status_code, 200)
+            self.assertEqual(ws.receive_json()["meta"]["advisor"], "experimental")
+            app.state.hub.advisor_path = self.file / "unwritable"
+            self.assertEqual(client.post("/api/advisor", json={"advisor": "stable"}).status_code, 500)
+            self.assertEqual(app.state.hub.advisor, "experimental")
+            self.assertEqual(app.state.hub.cfg["advisor"], "experimental")
+
     def test_snapshot_on_connect_and_push_on_change(self):
         from fastapi.testclient import TestClient
         from web.app import create_app

@@ -35,6 +35,7 @@ def main(argv=None) -> int:
     from gm.paths import ROOT as HOME
     ap.add_argument("--out", type=Path, default=HOME / "runs" / "report")
     ap.add_argument("--config", type=Path)
+    ap.add_argument("--advisor", choices=("stable", "experimental"), default="stable")
     g = ap.add_mutually_exclusive_group()
     g.add_argument("--career", type=int, help="only the Nth career seen (1-based)")
     g.add_argument("--run-id", help="only this career (chara_info.single_mode_chara_id)")
@@ -44,6 +45,7 @@ def main(argv=None) -> int:
     ap.add_argument("--json", type=Path, help="also write each career's decision log as JSON here (runs/feedback)")
     a = ap.parse_args(argv)
     cfg = load_config(a.config)
+    cfg["advisor"] = a.advisor
     t0 = time.time()
     packets, nfiles = read_packets(a.dir, a.until)
     every = report.careers_in(packets)
@@ -75,7 +77,7 @@ def main(argv=None) -> int:
             import json
             from gm.version import VERSION
             a.json.mkdir(parents=True, exist_ok=True)
-            (a.json / f"{c.slug}.json").write_text(json.dumps(report.career_json(c, VERSION), ensure_ascii=False, indent=1),
+            (a.json / f"{c.slug}.json").write_text(json.dumps({**report.career_json(c, VERSION), "advisor": a.advisor}, ensure_ascii=False, indent=1),
                                                   encoding="utf-8")
         written.append(c)
     if written:

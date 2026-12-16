@@ -60,6 +60,11 @@ class Hub:
         self.source = source
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
         self.store_path = Path(store_path) if store_path else None
+        self.advisor_path = self.config_path.parent / "runs" / (self.config_path.name + ".advisor")
+        self.advisor = "stable"
+        with contextlib.suppress(OSError, UnicodeError):
+            if self.advisor_path.read_text(encoding="utf-8").strip() == "experimental":
+                self.advisor = "experimental"
         self.cfg: dict | None = None
         self.last_state: RunState | None = None
         self.last_origin = ""
@@ -71,12 +76,13 @@ class Hub:
         self.on_finish = None                  # callback(run_id): write that career's report and decision log
 
     def _status(self, level: str, message: str, origin: str = "") -> dict:
-        return {"type": "status", "meta": {"level": level, "message": message, "origin": origin,
+        return {"type": "status", "meta": {"advisor": self.advisor, "level": level, "message": message, "origin": origin,
                                            "source": self.source.describe(), "at": time.time()}}
 
     def _load_cfg(self) -> str | None:
         try:
             self.cfg = load_config(self.config_path)
+            self.cfg["advisor"] = self.advisor
             return None
         except Exception as e:      # noqa: BLE001 – keep the last good config
             if self.cfg is None:
@@ -101,7 +107,7 @@ class Hub:
             return [self.status]
         self.count += 1
         self.latest = {"type": "advice", "data": data,
-                       "meta": {"origin": ev.origin, "source": self.source.describe(), "at": ev.at,
+                       "meta": {"advisor": self.advisor, "origin": ev.origin, "source": self.source.describe(), "at": ev.at,
                                 "seq": self.count, "config": str(self.config_path), "warning": warn}}
         self.status = self._status("warn" if warn else "ok", warn or f"turn {ev.state.turn} from {ev.origin}", ev.origin)
         return [self.latest, self.status]
@@ -130,6 +136,29 @@ class Hub:
         if self.last_state is None:
             return []
         return self.handle(SourceEvent("state", self.last_origin or "targets", state=self.last_state))
+
+    def select_advisor(self, advisor: str) -> list[dict]:
+        """Switch all connected panels together, including while waiting for a run."""
+        previous = self.advisor, self.cfg, self.latest, self.status, self.count
+        self.advisor = advisor
+        self.cfg = {**self.cfg, "advisor": advisor}
+        try:
+            if self.finish or self.last_state is None:
+                self.latest = None
+                self.status = {**self.status, "meta": {**self.status["meta"], "advisor": advisor}}
+                messages = [self.status]
+            else:
+                messages = self.rescore()
+                if self.status["meta"]["level"] == "error":
+                    raise ValueError(self.status["meta"]["message"])
+            self.advisor_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.advisor_path.with_suffix(".advisor.tmp")
+            tmp.write_text(advisor, encoding="utf-8")
+            tmp.replace(self.advisor_path)
+            return messages
+        except Exception:
+            self.advisor, self.cfg, self.latest, self.status, self.count = previous
+            raise
 
     def save_targets(self, body: dict) -> tuple[int, dict]:
         """Validate and store a target edit. Returns (HTTP status, response body)."""
@@ -313,7 +342,8 @@ class ReportBuilder:
     (tools/build_event_db.py: new previews and outcomes seen), then the run reports
     (tools/report.py), so the reports use the fresh odds. The panel reloads the database after."""
 
-    def __init__(self, captures: str | Path | None, out: Path):
+    def __init__(self, captures: str | Path | None, out: Path, hub: Hub | None = None):
+        self.hub = hub
         self.captures = Path(captures) if captures else None
         self.out = out
         self.lock = threading.Lock()
@@ -347,12 +377,14 @@ class ReportBuilder:
     def _run(self, run_id: str | None = None) -> None:
         t0 = time.time()
         try:
+            advisor = self.hub.advisor if self.hub else "stable"
             ok, msg = self._step("build_event_db.py")
             if ok:
                 import gm.events as _events
                 _events._table = None               # the next event screen reads the new database
                 only = ["--run-id", run_id] if run_id else []
-                ok, msg = self._step("report.py", "--out", str(self.out), "--json", str(self.feedback), *only)
+                ok, msg = self._step("report.py", "--out", str(self.out), "--json", str(self.feedback),
+                                     "--advisor", advisor, *only)
                 msg = f"{msg}; event database rebuilt" if ok else msg
             else:
                 msg = f"event database: {msg}"
@@ -465,7 +497,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app = FastAPI(title="Rice Shower Advisor", lifespan=lifespan)
     app.state.hub = hub
     app.state.reports = REPORTS
-    app.state.builder = ReportBuilder(captures, REPORTS)
+    app.state.builder = ReportBuilder(captures, REPORTS, hub)
     hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
     app.state.updater = Updater(hub)
 
@@ -523,6 +555,18 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     @app.get("/api/latest")
     async def latest():
         return JSONResponse({"advice": hub.latest, "status": hub.status})
+
+    @app.post("/api/advisor")
+    async def post_advisor(body: dict = Body(...)):
+        advisor = body.get("advisor")
+        if advisor not in ("stable", "experimental"):
+            return JSONResponse({"error": "Choose Stable or Experimental."}, status_code=400)
+        try:
+            messages = hub.select_advisor(advisor)
+        except (OSError, ValueError):
+            return JSONResponse({"error": "Could not switch advisor. Previous selection kept."}, status_code=500)
+        await hub.broadcast(messages)
+        return {"advisor": advisor}
 
     @app.post("/api/targets")
     async def post_targets(body: dict = Body(...)):

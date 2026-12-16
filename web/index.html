@@ -29,6 +29,18 @@ body { padding: 12px 16px 24px; }
 .c-blue { color: var(--blue); } .c-red { color: var(--red); } .c-yellow { color: var(--yellow); }
 .bg-blue { background: var(--blue); } .bg-red { background: var(--red); } .bg-yellow { background: var(--yellow); }
 
+#advisorBar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+#advisorBar fieldset { display: flex; padding: 2px; margin: 0; border: 1px solid var(--line);
+  background: var(--panel); border-radius: 8px; }
+#advisorBar label { position: relative; cursor: pointer; }
+#advisorBar input { position: absolute; opacity: 0; }
+#advisorBar span { display: block; padding: 3px 12px; font-size: 13px; font-weight: 600;
+  color: var(--dim); border-radius: 5px; }
+#advisorBar input:checked + span { background: #203659; color: var(--text); box-shadow: inset 0 0 0 1px var(--blue); }
+#advisorBar input:focus-visible + span { outline: 2px solid var(--text); }
+#advisorBar label:hover span { color: var(--text); }
+#advisorError { color: var(--bad); font-size: 13px; }
+
 /* top bar */
 #top { display: grid; grid-template-columns: minmax(220px, 1.3fr) minmax(200px, 1.2fr) auto auto auto minmax(300px, 2fr);
   gap: 18px; align-items: center; }
@@ -477,6 +489,14 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<div id="advisorBar">
+  <div class="label" id="advisorLabel">Advisor</div>
+  <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
+    <label title="Standard action ranking"><input type="radio" name="advisor" value="stable"><span>Stable</span></label>
+    <label title="Adjusts low-energy scores and Wisdom timing around races"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
+  </fieldset>
+  <div id="advisorError" role="alert"></div>
+</div>
 <div id="update" class="card" hidden></div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
@@ -1216,7 +1236,31 @@ function render(msg) {
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
 }
 
+let switchingAdvisor = false;
+$("advisors").onchange = async e => {
+  switchingAdvisor = true;
+  $("advisors").disabled = true;
+  $("advisorError").textContent = "";
+  try {
+    const response = await fetch("/api/advisor", {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({advisor: e.target.value})});
+    if (!response.ok) throw new Error();
+  } catch {
+    $("advisorError").textContent = "Could not switch advisor. Please try again.";
+    showAdvisor(lastMeta);
+  } finally {
+    switchingAdvisor = false;
+    $("advisors").disabled = !$("ovbar").classList.contains("on");
+  }
+};
+
+function showAdvisor(meta) {
+  for (const input of $("advisors").elements) input.checked = input.value === meta?.advisor;
+}
+
 function setStatus(meta, connected) {
+  showAdvisor(meta);
+  $("advisors").disabled = !connected || !meta?.advisor || switchingAdvisor;
   const s = $("status");
   $("ovbar").classList.toggle("on", connected);
   s.classList.toggle("on", connected);
