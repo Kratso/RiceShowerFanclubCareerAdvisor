@@ -497,6 +497,9 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   </fieldset>
   <div id="advisorError" role="alert"></div>
 </div>
+<div id="connection" class="card" role="status" hidden style="border-left:4px solid var(--warn);overflow-wrap:anywhere">
+  <strong></strong><div></div>
+</div>
 <div id="update" class="card" hidden></div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
@@ -1272,6 +1275,23 @@ function setStatus(meta, connected) {
   s.title = $("ovbar").title = s.querySelector(".msg").textContent = message;
   $("waiting").textContent = !connected || meta?.level === "error" ? message : "Waiting for the next turn…";
 }
+
+async function checkConnection() {
+  const box = $("connection");
+  try {
+    const response = await fetch("/api/connection", {cache:"no-store"});
+    if (response.status === 404) return;
+    const info = await response.json();
+    if (info.disabled) return;
+    if (box.querySelector("div").textContent !== (info.detail || "")) {
+      box.querySelector("strong").textContent = info.title || "";
+      box.querySelector("div").textContent = info.detail || "";
+    }
+    box.hidden = !info.title;
+  } catch { box.hidden = true; }
+  setTimeout(checkConnection, 5000);
+}
+checkConnection();
 
 let delay = 500, lastMeta = null;
 function connect() {

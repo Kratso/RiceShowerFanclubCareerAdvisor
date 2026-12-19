@@ -127,20 +127,12 @@ def port_free(port: int) -> bool:
             return False
 
 
-def udp_free(port: int) -> bool:
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        try:
-            s.bind(("127.0.0.1", port))
-            return True
-        except OSError:
-            return False
-
-
 BUSY = """<!doctype html><meta charset="utf-8"><body style="background:#0e1117;color:#e6e9ef;
 font:15px/1.5 'Segoe UI',sans-serif;padding:24px"><h2>Rice Shower Advisor can't listen for the game</h2>
-<p>Another program is using UDP port {udp}, where CarrotBlender sends the game's packets:
-most likely a Rice Shower Advisor panel started from a terminal, or a second copy of this app.</p>
-<p>Close it, then start Rice Shower Advisor again.</p></body>"""
+<p>{reason}</p>
+<p>Close any other Advisor panels and UmaLauncher. If you use UmaLauncher, you can change its
+CarrotBlender listening port to a different free port. Leave CarrotBlender sending to {udp}.</p>
+<p>Restart Rice Shower Advisor.</p></body>"""
 
 
 def start_server(port: int, captures: Path, udp: int = 17229):
@@ -154,6 +146,9 @@ def start_server(port: int, captures: Path, udp: int = 17229):
     source = build_source(a)
     app = create_app(source, None, None, resume=resume_events(str(captures)), captures=str(captures))
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning", log_config=None))
+    # Bind the actual listener here so the desktop can report conflicts before
+    # uvicorn starts. The lifespan's second start is idempotent and owns shutdown.
+    source.start()
     threading.Thread(target=server.run, name="panel", daemon=True).start()
     for _ in range(300):
         if server.started:
@@ -295,13 +290,21 @@ def main(argv: list[str] | None = None) -> None:
             with socket.socket() as s:
                 s.bind(("127.0.0.1", 0))
                 port = s.getsockname()[1]
-        if not udp_free(a.relay_port):
-            msg = BUSY.format(udp=a.relay_port)
-            print(f"UDP port {a.relay_port} is in use: not starting")
+        try:
+            server = start_server(port, captures, a.relay_port)
+        except OSError as exc:
+            import errno
+            if exc.errno == errno.EADDRINUSE:
+                reason = f"Another program is using CarrotBlender's UDP port {a.relay_port}."
+            elif getattr(exc, "winerror", None) == 10013:
+                reason = f"Windows denied access to UDP port {a.relay_port}. Another program may have reserved it."
+            else:
+                raise
+            msg = BUSY.format(udp=a.relay_port, reason=reason)
+            print(reason)
             if a.browser or not show_window(None, root, html=msg):
-                sys.exit(f"UDP port {a.relay_port} is in use by another program")
+                sys.exit(reason + " Close UmaLauncher or other Advisor panels and restart the advisor.")
             return
-        server = start_server(port, captures, a.relay_port)
     url = f"http://127.0.0.1:{port}/"
 
     if a.browser or not show_window(url, root):

@@ -501,6 +501,15 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
     app.state.updater = Updater(hub)
 
+    import sys
+    from capture.source import CarrotBlenderUdp
+    from gm.connection import Connection
+    monitor = Connection(source) if sys.platform == "win32" and isinstance(source, CarrotBlenderUdp) else None
+
+    @app.get("/api/connection")
+    def connection():
+        return monitor.check() if monitor else {"disabled": True}
+
     @app.get("/api/update")
     async def update_status():
         return JSONResponse(app.state.updater.snapshot())

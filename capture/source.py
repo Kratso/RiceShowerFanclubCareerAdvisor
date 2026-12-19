@@ -405,6 +405,7 @@ class CarrotBlenderUdp(StateSource):
         self.save = Path(save) if save else None
         self.on_log = on_log
         self.decoder = Decoder()
+        self.last_response = 0.0
         self._q: queue.Queue[SourceEvent] = queue.Queue()
         self._sock = None
         self._thread: threading.Thread | None = None
@@ -437,6 +438,7 @@ class CarrotBlenderUdp(StateSource):
                 self.save.mkdir(parents=True, exist_ok=True)
                 (self.save / name).write_bytes(msgpack.packb(m.data, use_bin_type=True))
             if m.kind == "response":
+                self.last_response = time.monotonic()
                 self._q.put(parse_packet(m.data, name))
 
     def _run(self) -> None:
@@ -458,10 +460,15 @@ class CarrotBlenderUdp(StateSource):
         import socket
         if self._sock:
             return
-        self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self._sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
-        self._sock.bind((self.host, self.port))
-        self._sock.settimeout(0.5)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 8 * 1024 * 1024)
+            sock.bind((self.host, self.port))
+            sock.settimeout(0.5)
+        except OSError:
+            sock.close()
+            raise
+        self._sock = sock
         self.port = self._sock.getsockname()[1]
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="carrotblender", daemon=True)

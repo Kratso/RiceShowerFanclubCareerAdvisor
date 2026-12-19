@@ -94,6 +94,12 @@ you use (uma_it_plugin.dll, for example) stays in the list too.
 ## 4. Check it works
 
 - During a career, the panel shows the current turn and changes with each screen.
+- On Windows the live panel checks the running game after a short startup delay.
+  If **CarrotBlender isn't loaded**, close the game and run **Rice Shower Advisor - set up CarrotBlender**
+  from Start. An empty `"load_libraries": []` in `hachimi\config.json` leaves the plugin disabled.
+  If setup already looks correct, restart the game and check that Hachimi Edge loads the listed DLL.
+  If the plugin is loaded but the panel is waiting for data, resume your career or advance a turn.
+  The notice clears automatically once a live game response arrives.
 - Is CarrotBlender loaded? While the game runs, this prints a path ending in `CarrotBlender.dll`:
 
   ```powershell
