@@ -69,6 +69,8 @@ To try the overlay controls in a browser, double-click `Preview-Overlay.cmd` and
 [Overlay preview](http://127.0.0.1:18766/overlay-preview). Keep the console open while previewing.
 The launcher uses the sample turn and separate target settings. Drag the toolbar to move the
 preview or the lower-right corner to resize it. Hide and Quit affect only the preview frame.
+Use **Try a reaction…** to preview race and training outcomes, low energy and each color of
+Goddess Wisdom without changing the current turn.
 On an already running advisor, visit `/overlay-preview` to see its current turn and settings.
 
 Edit and save the JSON and the page updates within about a second. Other sources:
@@ -359,6 +361,12 @@ be closed. The Start menu's **Rice Shower Advisor - set up CarrotBlender** (`"Ri
 - Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
   mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Reports** (opens the run reports in your browser),
   **–** hide, **×** quit.
+- Click **Rice Shower’s portrait** beside the opacity slider to toggle her animation. While the
+  overlay is unfolded, she runs, skips and jumps between visible sections, pausing for about
+  9–14 seconds at each stop. She raises a trophy for a win, wipes a tear after a loss and
+  reacts to successful and failed training. Activating a Goddess Wisdom summons a crystal
+  in that Goddess’s color. She looks worried below 30% energy and fades near the pointer and while you scroll.
+  The overlay remembers your choice. With reduced motion enabled, she stays in the upper corner.
 - **Ctrl+Shift+G** hides and shows the overlay from anywhere (`hotkey` in overlay.json, e.g.
   `"Alt+F9"`). Starting the app again while it runs shows the running overlay.
 - Your files live in `%LOCALAPPDATA%\GM Advisor`: `config.yaml`, `data\events.sqlite`,

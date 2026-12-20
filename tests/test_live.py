@@ -75,6 +75,34 @@ class TestSerialize(unittest.TestCase):
                 state = load_state(path)
                 json.dumps(advice_to_dict(state, advise(state, self.cfg), self.cfg))
 
+    def test_only_confirmed_training_results_are_reported(self):
+        from gm.parse import parse_response
+        from gm.master import no_master
+        packet = json.loads((ROOT / "tests/fixtures/t19_mid_tree.json").read_text(encoding="utf-8"))
+        for command, result, success, failure in (
+            (101, 2, "speed", None), (605, 2, "wit", None), (101, 1, None, "speed"),
+            (603, 1, None, "power"), (701, 2, None, None), (390, 1, None, None), (102, None, None, None)
+        ):
+            with self.subTest(command=command, result=result):
+                packet["data"]["command_result"] = {"command_id": command, "result_state": result}
+                state = parse_response(packet, no_master())
+                data = advice_to_dict(state, advise(state, self.cfg), self.cfg)
+                self.assertEqual(data["successful_training"], success)
+                self.assertEqual(data["failed_training"], failure)
+
+    def test_wisdom_reaction_only_for_current_turn_activation(self):
+        from gm.parse import parse_response
+        from gm.master import no_master
+        packet = json.loads((ROOT / "tests/fixtures/t27_wisdom_ready_tie.json").read_text(encoding="utf-8"))
+        venus = packet["data"]["venus_data_set"]
+        for turn, goddess, expected in ((26, 9040, None), (27, 9040, "red"), (27, 9041, "blue"), (27, 9042, "yellow")):
+            with self.subTest(turn=turn, goddess=goddess):
+                venus["venus_spirit_active_effect_info_array"] = [{"begin_turn": turn, "chara_id": goddess}]
+                state = parse_response(packet, no_master())
+                data = advice_to_dict(state, advise(state, self.cfg), self.cfg)
+                self.assertEqual(data["activated_wisdom"], expected)
+                self.assertEqual(data["tree"]["wisdom"]["ready"], expected is None)
+
     def test_example_scenarios(self):
         red = load_state(EXAMPLES / "turn46_red_full.json")
         d = advice_to_dict(red, advise(red, self.cfg), self.cfg)
@@ -215,6 +243,20 @@ class TestServer(unittest.TestCase):
             self.assertEqual(client.post("/api/advisor", json={"advisor": "stable"}).status_code, 500)
             self.assertEqual(app.state.hub.advisor, "experimental")
             self.assertEqual(app.state.hub.cfg["advisor"], "experimental")
+
+    def test_overlay_includes_rice_shower_and_reaction_preview(self):
+        from fastapi.testclient import TestClient
+        from web.app import create_app
+
+        with TestClient(create_app(JsonReplay(self.file))) as client:
+            overlay = client.get("/?overlay=1").text
+            self.assertIn('id="ovchibi"', overlay)
+            self.assertIn('id="chibi"', overlay)
+            self.assertIn('initChibi(preview)', overlay)
+            preview = client.get("/overlay-preview").text
+            for reaction in ("win", "loss", "training", "failure", "worried",
+                             "wisdom-red", "wisdom-blue", "wisdom-yellow"):
+                self.assertIn(f'value="{reaction}"', preview)
 
     def test_snapshot_on_connect_and_push_on_change(self):
         from fastapi.testclient import TestClient

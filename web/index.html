@@ -287,6 +287,10 @@ html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: st
 #ovbar button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px;
   font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 #ovbar button:hover { border-color: var(--blue); }
+#ovbar #ovchibi { padding: 1px; border-radius: 7px; }
+#ovchibi canvas { display: block; width: 18px; height: 18px; opacity: .6; filter: grayscale(1); }
+#ovbar #ovchibi[aria-pressed=true] { border-color: #b4a4ff; background: #524885; }
+#ovchibi[aria-pressed=true] canvas { opacity: 1; filter: none; }
 #ovbar #ovclose:hover { border-color: var(--bad); color: var(--bad); }
 html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 6;
   background: linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 58%, transparent 58%, transparent 72%, var(--dim) 72%, var(--dim) 80%, transparent 80%); }
@@ -295,6 +299,31 @@ html.overlay #status { display: none; }
 html.overlay.compact body { padding-bottom: 6px; }
 html.overlay.compact :is(#setup, #pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders) { display: none !important; }
 html.overlay.compact #ovgrip { cursor: ew-resize; }
+
+/* Keep the mascot clear of the toolbar and let clicks reach the advice underneath. */
+#chibi { display: none; }
+html.overlay.chibi:not(.compact) #chibi {
+  display: block; position: fixed; inset: 36px 0 0; z-index: 4; pointer-events: none;
+  overflow: hidden;
+  mask-image: radial-gradient(circle at var(--pointer, -150px -150px), transparent 34px, #000 84px);
+}
+#chibi .runner {
+  position: absolute; top: 0; right: 8px; width: 36px; height: 46px;
+}
+/* Show one cell from the sprite strip at native size or exactly double it. */
+#chibi canvas {
+  display: block; width: 100%; height: 100%; image-rendering: pixelated;
+  object-fit: cover; object-position: 0 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #chibi .runner { inset: 0 auto auto 0; width: 72px; height: 92px; transition: opacity .16s; }
+  #chibi .scrolling { opacity: .18; }
+  #chibi canvas { transform-origin: 50% 84%; transition: scale .16s ease-out; }
+  #chibi .crowded canvas { scale: .5; }
+}
+@media (min-width:761px), (max-width:350px) {
+  #chibi .perched canvas { width: 36px; height: 46px; margin: auto; }
+}
 
 /* narrow portrait window, side by side with the game (Milestone 10, ~630 x 920) */
 @media (max-width: 760px) {
@@ -454,7 +483,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
 }
 @media (max-width:420px) {
   html.overlay #ovbar { gap: 4px; padding-inline: 5px; }
-  #ovbar input[type=range] { width: 52px; min-width: 0; }
+  #ovbar input[type=range] { width: 48px; min-width: 0; }
   #ovbar button { padding: 3px 5px; }
   #ovbar .ovtitle { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #top { grid-template-columns: 1fr auto auto; }
@@ -468,7 +497,7 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
   .god .portrait { width: 28px; height: 30px; }
   .god .lv { gap: 3px; }
 }
-@media (max-width:415px) { #ovbar .ovtitle span { display: none; } }
+@media (max-width:455px) { #ovbar .ovtitle span { display: none; } }
 @media (prefers-reduced-motion:reduce) { .flash, .energy > div { animation: none; transition: none; } }
 </style>
 </head>
@@ -484,10 +513,14 @@ html.overlay.compact #ovgrip { cursor: ew-resize; }
 </svg>
 <div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">Rice Shower<span> Advisor</span></span>
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
+  <button id="ovchibi" aria-label="Chibi Rice Shower when unfolded" aria-pressed="false"><canvas width="30" height="30" aria-hidden="true"></canvas></button>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
+<div id="chibi" aria-hidden="true">
+  <div class="runner"><canvas width="36" height="46"></canvas></div>
+</div>
 <nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
@@ -580,6 +613,7 @@ const BD = {   // breakdown term -> colour (order = stacking order)
 
 const sign = v => (v > 0 ? "+" : "") + v;
 
+const lowEnergy = d => d.max_energy > 0 && d.energy / d.max_energy < .3;
 function renderTop(d) {
   $("turn").textContent = d.turn_label;
   $("turnsub").textContent = `Turn ${d.turn} / ${d.last_turn}` + (d.summer ? " · summer camp" : "") + ` · ${d.bursts_done} Wisdoms`;
@@ -587,7 +621,7 @@ function renderTop(d) {
   const e = d.energy / d.max_energy;
   const ef = $("energyfill");
   ef.style.width = Math.max(0, Math.min(100, 100 * e)) + "%";
-  ef.style.background = e < .3 ? "var(--bad)" : e < .5 ? "var(--warn)" : "var(--good)";
+  ef.style.background = lowEnergy(d) ? "var(--bad)" : e < .5 ? "var(--warn)" : "var(--good)";
   $("energytxt").textContent = `${d.energy} / ${d.max_energy}`;
   const mood = d.mood_label || String(d.mood);
   $("mood").innerHTML = /^[a-z]+$/.test(mood)
@@ -1188,6 +1222,7 @@ async function loadFinish() {
   if (r.building) finishPoll = setTimeout(loadFinish, 5000);
 }
 function onFinish(msg) {
+  reactToAdvice?.(null);
   finishData = msg.data;
   renderFinish(finishData, null, true);
   showFinish(true);
@@ -1230,13 +1265,14 @@ async function loadUpdate() {
 loadUpdate();
 setInterval(loadUpdate, 60000);
 
-let lastAdvice = null;
+let lastAdvice = null, reactToAdvice;
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
   renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
+  reactToAdvice?.(d);
 }
 
 let switchingAdvisor = false;
@@ -1309,6 +1345,570 @@ function connect() {
 }
 connect();
 
+// Each cell is drawn back to front so that curls, sleeves and boots can
+// change pose without mirroring the hat or parting between stride frames.
+function drawChibi() {
+  const sheet = $("chibi").querySelector("canvas").getContext("2d");
+  // Keep the first cell as the still portrait for reduced motion and the toolbar.
+  const poses = {
+    still: {}, blink: {eyes:"closed"}, breathe: {nod:1},
+    run1: {stride:0, lift:1}, run2: {stride:1}, run3: {stride:2, lift:1}, run4: {stride:3},
+    wave1: {wave:0}, wave2: {wave:1, lift:1}, wave3: {wave:2}, wave4: {wave:3},
+    crouch: {nod:2, bend:2, eyes:"closed"}, leap: {air:true}, soar: {air:true, eyes:"happy", lift:1},
+    bow: {nod:3, eyes:"closed", hands:true}, shy: {nod:1, hands:true},
+    heart: {hands:true, heart:0}, blush: {hands:true, eyes:"happy", heart:1},
+    sit: {seat:0}, kick: {seat:1}, swing: {seat:2}, sleepy: {seat:0, nod:1, eyes:"closed"},
+    nap: {seat:0, nod:2, eyes:"closed", z:0}, dream: {seat:0, nod:3, eyes:"closed", z:1},
+    bread: {snack:0}, bite: {snack:1, eyes:"happy", nod:1}, chew: {snack:2, eyes:"closed"},
+    worry: {hands:true, worry:0}, fret: {hands:true, worry:1, nod:1}, sigh: {hands:true, worry:2, nod:2, eyes:"closed"},
+    victory: {cup:0, eyes:"happy"}, champion: {cup:1, eyes:"happy", lift:1}, trophy: {cup:2},
+    pump: {gain:0}, sparkle: {gain:1, eyes:"happy", lift:1}, proud: {gain:2, eyes:"happy"},
+    flinch: {miss:0, lift:1}, ouch: {miss:1, nod:2, bend:2}, dazed: {miss:2, nod:1},
+    sad: {tear:0, nod:1}, sniffle: {tear:1, nod:2}, sob: {tear:2, nod:3, eyes:"closed"},
+    wipe: {tear:3, nod:2, eyes:"closed"}, resolve: {hands:true}
+  };
+  const gems = {
+    red: ["#ff485a", "#ffae85", "#a41e50"],
+    blue: ["#438aff", "#78ecff", "#293dae"],
+    yellow: ["#ffbd12", "#fff68a", "#cb6518"]
+  };
+  for (const [color, gem] of Object.entries(gems)) {
+    poses[color + "Gather"] = {gem, phase:0, hands:true, eyes:"closed"};
+    poses[color + "Glow"] = {gem, phase:1, lift:1};
+    poses[color + "Rise"] = {gem, phase:2, lift:1, eyes:"happy"};
+    poses[color + "Shine"] = {gem, phase:3, eyes:"happy"};
+  }
+  const names = Object.keys(poses), width = 36, height = sheet.canvas.height;
+  sheet.canvas.width = width * names.length;
+  const colors = {
+    "#":"#180f22", s:"#382133", h:"#633f49", a:"#92545d", r:"#d79487", // hair
+    f:"#ffead5", g:"#ffaaa7", W:"#fffafa", p:"#4a254d", P:"#834795", V:"#ed84ce", l:"#ffdcfa",
+    t:"#282047", n:"#38315f", m:"#504979", L:"#a4baff", b:"#2e438f", v:"#698df8",
+    d:"#bf325d", D:"#f66983", c:"#681f43", y:"#edc187", i:"#f48392", o:"#ffc18d",
+    B:"#ad531e", C:"#f59b36", G:"#ffda72", u:"#6de4ff", U:"#407be3", k:"#41df99"
+  };
+  const head = [
+    ".....#.......................#",
+    ".....#r#...................#r#",
+    ".....#har#................#ra#",
+    "......#har#..............#ash#",
+    "......#hsa#.............#ashh#",
+    ".......#hsr#...........#ashh#",
+    ".......#hhsa#..########hshhh#",
+    "........#hh####hhhhhhhhshhh#",
+    "........###Lmmm##hrrahhhh##",
+    ".......#Lmmmmmmmt#hhrahrhh#",
+    "......#Lmmmmmmmmt#hhhhrhhhh#",
+    ".....#Lmmmmmmmmtnt#shhhhahh#",
+    ".....#mmmmmmmmttnt#shhhhrahh#",
+    "....s#mmmmmmmtttn#hssshhhahh#",
+    "...#hs#mmmmmtttn#hhgfghhhhhh#",
+    "....#hsvLLvtttn#hhgfaafghhhhs#",
+    "...#ssvLbbbvtn#hhgffffaaghhhs#",
+    "....#vLbvLvbv#hhsgfffsssfshhs#",
+    "...#svbvbsbhhhhsfff######shhs#",
+    "....#bvvbhsahhsgff#pPPPW#fshs#",
+    "...#shhbbshhhsgfffWPppPWWfshs#",
+    "..#.#sahhhsshhgfffWVppVVWshhs#..#",
+    "..#shhhsshahsgffffWVlllVfshhhs##h#",
+    "...#ssshhhssggigffffigiishhhhahh#",
+    "..#..shhhs#ffffffcDffffss#sssss#",
+    "..#shhhsssh#ffffffgoffff#sshh#",
+    "...#sshhs#sh##ggffffff##shshhhs#",
+    "....####shhshs########s#shhsshh#",
+  ];
+  const curls = [
+    ".......#shhssshhhhhshhhh#",
+    ".....##shhhs#####ssshhhhs#",
+    "....#shhhhs#....##sshhahhs#....#",
+    ".#..#shhhs#......#ssshhhahhs##h#",
+    ".#h#shahs#........#sssshshhhah#",
+    "..#hhahs#.........#shhss#sssss#",
+    "...#sss#hs#......#shhhshhh#",
+    "....##shhss#....#shhhss##shhs##",
+    "..#..#hhs##......#sss#...####",
+    "..#shhss#.........###",
+    "...####",
+  ];
+  const dress = [
+    "......########......",
+    ".....#fg#vv#gff#....",
+    ".....##sbLvbss#.....",
+    ".....#tnmbbmmn#.....",
+    ".....#ranmmnny#.....",
+    "....#nrayyyaaah#....",
+    "...#mntntanmttra#...",
+    "..#tnndnmttmndnay#..",
+    "..#nddnddndddtnra#..",
+    ".#tsnnttnnttnntyl#..",
+    ".#ss##ss##ss##ss##..",
+    "..##..##..##..##....",
+  ];
+  const boots = [
+    ["....####..####....", "...#arh#..#hra#...", "..#hah#....#hah#..", ".#st##......#st#..", "..#s#........#ss#.", "...#..........##.."],
+    ["..####..####..", "..#ha#..#ra#..", ".#ha#...#ah#..", ".#ss#...#st#..", ".###....#ss##.", "........####.."],
+    ["..####..####..", "..#ra#..#ra#..", "..#ah#..#ah#..", "..#st#..#st#..", "..#hs#..#sh#..", "...##....##..."]
+  ];
+  const tucked = ["...##.", "..#ff#", ".#Dgs#", "#dDdc#", "#cdd#", ".#cc#.", "..##.."];
+  const down = ["..##.", ".#Dd#", ".#dd#", "#cdc#", "#ds#.", "#ff#.", ".##.."];
+  const up = ["...##.", "..#ff#", "..#gs#", ".#sdD#", "#ddc#.", "#cc#..", ".##..."];
+  const out = ["...##.", "..#dd#", ".#DDc#", "#scd#.", "#ff#..", ".##..."];
+
+  const spread = [".##........", "#ff##......", ".#fgs####..", "..#scDDdd##", "....#dcccd#", ".....####.."];
+  const seated = [
+    ["..####..####..","..#ar#..#ra#..","..#ha#..#ah#..","..#st#..#ts#..","..#ms#..#sm#..","...##....##..."],
+    ["..####..####..",".#arh#..#ra#..","#mtha#..#ah#..","#ss##...#ts#..",".##.....#sm#..",".........##..."]
+  ];
+  const bread = ["......###.", ".....#GGC#", "....#WWGC#", "...#GGCCB#", "..#WWGCB#.",
+    ".#GGCCB#..", "#WWGCB#...", "#GGCB#....", "#CCB#.....", ".###......"];
+  const closed = ["fffffff","fffffff","fffffff","sfffffs","f#####f","fffffff"];
+  const happy = ["fffffff","ffffffs","ff####f","f#ssff#","sffgggf","ffggigf"];
+  const cup = [".GGGGGGG.", "GGWGCGGCG", "GCGGGGBCG", ".BCGGCBB.", "...CGC...", "....G....", "..CGGGC.."];
+  const star = ["..G..", ".GWG.", "GWWWG", ".GWG.", "..G.."];
+  const plus = ["..k..", "..k..", "kkWkk", "..k..", "..k.."];
+  const crystal = ["....W....", "...WJM...", "..WJJMN..", ".WJJJMMN.", "WJJWMMNNN",
+                   ".JMMWMNN.", "..MMNMN..", "...MNN...", "....N...."];
+  const glint = ["..J..", "..W..", "JWWWJ", "..W..", "..M.."];
+
+  names.forEach((name, frame) => {
+    const {stride, wave, air, hands, seat, snack, heart, z, eyes, lift=0, bend=0, nod=0} = poses[name];
+    const {worry, cup:win, gain} = poses[name];
+    const {miss, tear, gem, phase} = poses[name];
+    const pixels = Array.from({length:height}, () => []);
+    function stamp(x, y, rows, flip = false) {
+      rows.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) {
+          if (row[i] !== ".") pixels[y+j][x + (flip ? row.length-1-i : i)] = row[i];
+        }
+      });
+    }
+    const dy = bend - lift, headY = dy + nod;
+    stamp(stride === 1 || wave === 1 || air ? 1 : 2, 26 + dy, curls);
+    const legs = seat != null ? seated[seat ? 1 : 0] : air ? boots[0] :
+      stride != null ? boots[stride % 2] : boots[2];
+    stamp(18 - legs[0].length / 2, 39 - lift - (air ? 2 : 0), legs, stride >= 2 || seat === 2);
+    if (!nod) stamp(0, 2 + headY, head);
+    stamp(8, 29 + dy, dress);
+    if (nod) stamp(0, 2 + headY, head);
+    if (eyes) stamp(18, 19 + headY, eyes === "happy" ? happy : closed);
+    if (gem && phase > 0) {
+      stamp(2, 27 + dy - phase, spread);
+      stamp(23, 27 + dy - phase, spread, true);
+    } else if (miss != null || tear != null) {
+      stamp(8, 30 + dy, down);
+      if (tear === 3) stamp(22, 24 + dy, up);
+      else stamp(24, 30 + dy, down, true);
+    } else if (win != null) {
+      stamp(8, 25 + dy, up, true);
+      stamp(22, 25 + dy, up);
+      stamp(13, 30 + dy, cup);
+      stamp(1, 9 + win * 4, star);
+      stamp(30, 7 + win * 3, star);
+      stamp(12 + win, 2 + win * 2, ["DD...k", "....k."]);
+    } else if (gain != null) {
+      stamp(10, 29 + dy, tucked);
+      stamp(23, 26 + dy, up);
+      stamp(30, 17 - gain * 5, plus);
+      stamp(1, 12 - gain * 3, gain === 1 ? star : [".G.", "GWG", ".G."]);
+    } else if (air) {
+      stamp(2, 27 + dy, spread);
+      stamp(23, 27 + dy, spread, true);
+    } else if (stride != null) {
+      stamp(7, 30 + dy, stride < 2 ? out : down);
+      stamp(24, 30 + dy, stride >= 2 ? out : down, true);
+    } else if (seat != null) {
+      stamp(9, 33, down);
+      stamp(22, 33, down, true);
+    } else if (snack != null) {
+      stamp(10, 30, tucked);
+      stamp(20, 30, tucked, true);
+      stamp(12, snack === 1 ? 25 : 28, snack === 2 ? bread.slice(2) : bread);
+      stamp(11, 32, ["#ff#", "#fg#", ".##."]);
+      stamp(19, 31, [".##.", "#ff#", "#gf#", ".##."]);
+    } else {
+      stamp(hands ? 12 : 10, 29 + dy, tucked);
+      if (wave != null) {
+        stamp(24 + wave % 2, 26 + dy, up);
+        stamp(31, 21 - wave, wave % 2 ? [".y.", "yWy", ".y."] : ["y"]);
+      } else {
+        stamp(hands ? 18 : 20, 29 + dy, tucked, true);
+      }
+    }
+    if (heart != null) stamp(29, 15 - heart * 5, [".D.D.", "DWiDD", "DiDDd", ".DDd.", "..d.."]);
+    if (z != null) stamp(29 + z, 15 - z * 5, ["LLLL", "..v.", ".v..", "LLLL"]);
+    if (worry != null) {
+      stamp(20, 17 + headY, ["afff", "faaf"]);
+      stamp(16, 26 + headY, ["faaa", "afff"]);
+      stamp(30, 12 + worry * 3, [".u..", ".uu.", "uWuu", "uUuU", ".UU."]);
+    }
+    if (miss != null) {
+      stamp(18, 19 + headY, ["fffffff","fffffss","fffssfD","ss#ffff","fffssff","fffffss"]);
+      stamp(16, 26 + headY, ["faaa", "afff"]);
+      stamp(28, 8 + miss * 2, ["DD...DD","iDD.DDi",".iDDDi.","..iDi..",".iDDDi.","iDD.DDi","DD...DD"]);
+      stamp(1, 16 - miss * 3, miss === 1 ? star : [".G.", "GWG", ".G."]);
+    }
+    if (tear != null) {
+      stamp(20, 17 + headY, ["afff","faaf"]);
+      stamp(16, 26 + headY, ["faaa","afff"]);
+      if (tear < 3) stamp(20, 23 + headY, ["uWWuu", ".U..u"]);
+      if (tear === 1 || tear === 2) stamp(23, 24 + headY + tear, ["u.", "Wu", "uU"]);
+      if (tear === 3) stamp(22, 24 + headY, [".##.", "#ff#", "#gs#", "#dd#"]);
+    }
+    if (name === "resolve") stamp(19, 17, ["fffaaf", "faafff"]);
+    if (gem) {
+      [colors.M, colors.J, colors.N] = gem;
+      // The crystal rises from her hands and bursts into matching sparks.
+      if (phase < 3) stamp(phase === 1 ? 26 : 14, [28, 16, 1][phase], crystal);
+      stamp(1, 21 - phase * 5, glint);
+      stamp(30, 16 - phase * 4, glint);
+      if (phase === 3) {
+        stamp(10, 2, glint);
+        stamp(19, 4, glint);
+        stamp(30, 17, [".J.", "JWJ", ".M."]);
+      }
+    }
+    // A one-pixel rim separates the dark hair and shoes from the navy cards.
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const ink = pixels[y][x];
+        if (ink) sheet.fillStyle = colors[ink];
+        else if (pixels[y-1]?.[x] || pixels[y+1]?.[x] || pixels[y][x-1] || pixels[y][x+1])
+          sheet.fillStyle = "#9385af";
+        else continue;
+        sheet.fillRect(frame * width + x, y, 1, 1);
+      }
+    }
+  });
+  $("ovchibi").querySelector("canvas").getContext("2d")
+    .drawImage(sheet.canvas, 3, 1, 30, 30, 0, 0, 30, 30);
+  return Object.fromEntries(names.map((name, i) => [name, (100 * i / (names.length - 1)) + "% 0"]));
+}
+
+// Pick an edge of a visible section. Only measure content between trips. A
+// tall section can offer several ledges even when it fills the whole window.
+function chibiStop(layer, runner, previous, pointer, recent) {
+  const box = layer.getBoundingClientRect(), w = runner.offsetWidth, h = runner.offsetHeight;
+  const maxX = Math.max(0, box.width - w), maxY = Math.max(0, box.height - h - 16);
+  const visible = r => r.width > 0 && r.bottom > box.top && r.top < box.bottom;
+  const cards = document.querySelectorAll("#waiting, #app > :not(#main), #main > .card, #finish > .card");
+  const stops = [], obstacles = [];
+  function ledge(card, rect, edge) {
+    const y = Math.max(0, Math.min(maxY, edge - box.top - h * .84));
+    for (const fraction of [0, .2, .4, .6, .8, 1]) {
+      const x = Math.max(0, Math.min(maxX, rect.left + (rect.width - w) * fraction));
+      stops.push({x, y, card});
+    }
+  }
+  const range = document.createRange();
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect();
+    if (!visible(rect) || rect.height < 30) continue;
+    ledge(card, rect, rect.top);
+    ledge(card, rect, rect.bottom);
+    if (rect.height > box.height * .4 || card.id === "top") {
+      for (const row of card.querySelectorAll("tr, .tcell, .rc, #goddess, .ch, .node, .cards > button")) {
+        const r = row.getBoundingClientRect();
+        if (visible(r)) ledge(card, r, r.top);
+      }
+    }
+    const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      if (!walker.currentNode.textContent.trim()) continue;
+      range.selectNodeContents(walker.currentNode);
+      for (const r of range.getClientRects()) if (visible(r)) obstacles.push(r);
+    }
+  }
+  // Favor clear space, especially around inputs, while rotating through sections.
+  const controls = Array.from(document.querySelectorAll("button, input, select, summary, img, .energy, .tbar"),
+    el => el.getBoundingClientRect()).filter(visible);
+  if (!stops.length) {
+    ledge(null, box, box.top);
+    ledge(null, box, box.bottom);
+  }
+  function covered({x, y}, scale) {
+    const center = x + w/2, edge = y + box.top + h * .84;
+    const overlap = r => Math.max(0, Math.min(center + 31*scale, r.right) - Math.max(center - 31*scale, r.left)) *
+      Math.max(0, Math.min(edge + 10*scale, r.bottom) - Math.max(edge - 66*scale, r.top));
+    let score = 0;
+    for (const r of obstacles) score += overlap(r);
+    for (const r of controls) score += 6 * overlap(r);
+    return score;
+  }
+  for (const stop of stops) {
+    const {x, y, card} = stop, top = y + box.top;
+    let score = covered(stop, 1);
+    if (score > 500 && y > 0) {
+      const smaller = 500 + 2 * covered(stop, .5);
+      if (smaller < score) { stop.crowded = true; score = smaller; }
+    }
+    if (pointer && Math.hypot(x + w/2 - pointer.x, top + h/2 - pointer.y) < 90) score += 15000;
+    if (recent.some(s => s.card === card)) score += 1700;
+    if (recent.some(s => Math.abs(s.y - y) < 36)) score += 1800;
+    if (previous) {
+      if (card === previous.card) score += 4000;
+      if (Math.hypot(x - previous.x, y - previous.y) < w) score += 16000;
+    } else if (y === 0 && x > maxX * .8) score -= 3000;
+    stop.cost = score + Math.random() * 520;
+  }
+  return stops.reduce((best, s) => s.cost < best.cost ? s : best);
+}
+
+function initChibi(preview) {
+  const frames = drawChibi();
+  const layer = $("chibi"), runner = layer.querySelector(".runner"), button = $("ovchibi");
+  const canvas = runner.querySelector("canvas");
+  const motion = matchMedia("(prefers-reduced-motion: no-preference)");
+  const idle = {
+    wave:  [175, "still wave1 wave2 wave3 wave4 wave1 wave2 wave3 wave4 still blink still"],
+    bow:   [180, "still shy shy bow bow bow shy heart heart blush blush blush still"],
+    snack: [210, "still bread bread bite bite chew chew bread bite bite chew chew blink still"],
+    sit:   [200, "still sit kick kick sit swing swing sit kick sit swing sit blink still"],
+    nap:   [260, "sit sleepy nap nap dream dream nap nap dream dream sleepy sit blink still"],
+    look:  [180, "still breathe still blink still shy shy breathe still blink still"]
+  };
+  const reactions = {
+    win: [155, "still crouch victory champion trophy crouch victory champion trophy victory champion trophy victory champion trophy blush heart still"],
+    loss: [215, "still sad sad sniffle sob sob sniffle sob wipe wipe sad blink resolve resolve still"],
+    training: [160, "still shy pump sparkle proud pump sparkle proud pump sparkle proud blush heart still"],
+    failure: [175, "still flinch ouch dazed ouch dazed ouch sigh bow shy resolve resolve still"],
+    worried: [240, "still worry fret worry fret sigh sigh fret worry fret sigh worry"]
+  };
+  for (const color of ["red", "blue", "yellow"]) {
+    const spell = "Gather Gather Glow Rise Rise Shine Rise Shine Shine".split(" ")
+      .map(phase => color + phase).join(" ");
+    reactions["wisdom-" + color] = [165, "shy " + spell + " blush heart still"];
+  }
+  let position, pointer, trip, pose, scrollTimer, lastIdle, lastMove;
+  let low = false, moving = false, runId;
+  const pending = [];
+  const seen = new Set();
+  const recent = [];
+  const pick = list => list[Math.floor(Math.random() * list.length)];
+  // Draw from a shuffled set so every activity gets a turn.
+  let remaining = [];
+  function activity() {
+    if (!remaining.length) remaining = Object.keys(idle);
+    const name = pick(remaining.filter(n => n !== lastIdle));
+    remaining.splice(remaining.indexOf(name), 1);
+    lastIdle = name;
+    return name;
+  }
+  function play(sequence, interval, repeat = 1) {
+    pose?.cancel();
+    const cells = sequence.split(" ");
+    const keys = cells.concat(cells[0]).map(cell => ({objectPosition:frames[cell], easing:"steps(1, end)"}));
+    pose = canvas.animate(keys, {duration:cells.length * interval, iterations:repeat});
+  }
+  const at = (x, y) => Math.round(x) + "px " + Math.round(y) + "px";
+
+  // Keep the quiet part of a stop interruptible. The blink and breath cycle
+  // lasts 3.6 seconds and repeats two or three times before the next trip.
+  function linger() {
+    runner.dataset.activity = low ? "worried" : "idle";
+    const cycle = low ? "worry worry fret fret worry worry sigh fret worry worry fret worry"
+                      : "still still still breathe breathe still still blink still still breathe still";
+    play(cycle, 300, low ? 3 : pick([2, 3]));
+    pose.onfinish = move;
+  }
+  function perform(name) {
+    trip?.cancel();
+    runner.dataset.activity = name;
+    const [interval, sequence] = reactions[name] || idle[name];
+    play(sequence, interval);
+    const {x, y} = position;
+    if (name === "win" || name === "training") {
+      const bounce = name === "win" ? 22 : 10;
+      const peak = y >= bounce ? y - bounce : y + bounce;
+      trip = runner.animate([
+        {translate:at(x, y)}, {translate:at(x, peak)}, {translate:at(x, y)}
+      ], {delay:interval * 2, duration:interval * 4, iterations:2, easing:"ease-in-out"});
+    } else if (name === "failure") {
+      const direction = x < layer.clientWidth / 2 ? 1 : -1;
+      trip = runner.animate([0, 7, 0, 4, 0].map(dx => ({translate:at(x + direction * dx, y)})),
+        {delay:interval, duration:interval * 3, easing:"ease-out"});
+    } else if (name.startsWith("wisdom-")) {
+      const rise = Math.min(20, y);
+      trip = runner.animate([0, rise, rise, 0].map(dy => ({translate:at(x, y - dy)})),
+        {delay:interval, duration:interval * 10, easing:"ease-in-out"});
+    }
+    pose.onfinish = () => pending.length ? perform(pending.shift()) : linger();
+  }
+  function react(name, demo = false) {
+    if (!motion.matches || document.hidden || !layer.clientHeight) return false;
+    // A training or race can resolve on the same turn as a Wisdom. Let the
+    // crystal finish first, even if both updates arrive during one jump.
+    if (demo) pending.length = 0;
+    if (moving || !position || (!demo && runner.dataset.activity?.startsWith("wisdom-"))) pending.push(name);
+    else perform(name);
+    return true;
+  }
+  function rest(stop, name) {
+    moving = false;
+    position = stop;
+    recent.unshift(stop);
+    recent.length = Math.min(2, recent.length);
+    runner.style.translate = at(stop.x, stop.y);
+    runner.style.scale = "1 1";
+    runner.classList.toggle("perched", stop.y === 0);
+    runner.classList.toggle("crowded", !!stop.crowded);
+    perform(pending.shift() || name);
+  }
+
+  // Keep the arc and the takeoff/landing poses in sync. The browser handles
+  // interpolation, including during long runs, without a JS frame loop.
+  function move() {
+    moving = true;
+    runner.dataset.activity = "moving";
+    const dest = chibiStop(layer, runner, position, pointer, recent);
+    const {x, y} = position, dx = dest.x - x, dy = dest.y - y;
+    const distance = Math.hypot(dx, dy);
+    const choices = [Math.abs(dy) < 24 ? "dash" : "bound", "leap"];
+    if (Math.abs(dy) < 150) choices.push("skip");
+    const style = Math.max(y, dest.y) < 24 ? "dash" : pick(choices.filter(s => s !== lastMove));
+    lastMove = style;
+    runner.classList.remove("perched", "crowded");
+    runner.style.scale = dx < 0 ? "-1 1" : "1 1";
+    const land = () => rest(dest, low ? pick(["worried", "nap", "snack"]) : activity());
+    const run = (from, to, done) => {
+      const ms = Math.max(300, Math.min(2300, Math.hypot(to.x-from.x, to.y-from.y) * 4));
+      play("run1 run2 run3 run4", 105, Infinity);
+      trip = runner.animate([{translate:at(from.x, from.y)}, {translate:at(to.x, to.y)}],
+        {duration:ms, easing:"cubic-bezier(.28,.08,.56,1)"});
+      trip.onfinish = done;
+    };
+    if (style === "dash") return run(position, dest, land);
+    // Land a little way along the new ledge, then race to the resting spot.
+    const bound = style === "bound";
+    const targetX = bound ? (Math.abs(dx) > 110 ? x + dx * .18 :
+      dest.x + (dest.x < layer.clientWidth / 2 ? 1 : -1) * Math.min(115, layer.clientWidth / 4)) : dest.x;
+    const skips = style === "skip" ? Math.min(4, Math.max(2, Math.round(distance/125))) : 1;
+    const height = skips > 1 ? 28 : Math.min(105, 38 + distance * .14);
+    // Curve inward on steep jumps so she doesn't slide vertically up a border.
+    const sway = Math.abs(dx) < 75 ? (x < layer.clientWidth / 2 ? 48 : -48) : 0;
+    const points = [];
+    for (let step = 0; step < skips; step++) {
+      // Limit the parabola to the space below the toolbar. Hold the first
+      // and last eighth of each step for the crouch and landing frames.
+      const startY = y + dy * step / skips, endY = y + dy * (step + 1) / skips;
+      const ceiling = (Math.sqrt(startY) + Math.sqrt(endY)) ** 2 / 4;
+      for (let i = 0; i < 16; i++) {
+        const phase = Math.max(0, Math.min(1, (i - 2) / 12));
+        const t = (step + phase) / skips;
+        const rise = 4 * Math.min(height, ceiling) * phase * (1 - phase);
+        points.push({translate:at(x + (targetX - x) * t + sway * Math.sin(Math.PI * t), y + dy * t - rise)});
+      }
+    }
+    points.push({translate:at(targetX, dest.y)});
+    const duration = skips > 1 ? skips * 420 : Math.min(1350, 480 + distance * 1.4);
+    play("crouch leap leap soar soar leap leap crouch", duration / (8 * skips), skips);
+    trip = runner.animate(points, {duration});
+    trip.onfinish = bound ? () => run({x:targetX, y:dest.y}, dest, land) : land;
+  }
+
+  function stop() {
+    clearTimeout(scrollTimer);
+    trip?.cancel();
+    pose?.cancel();
+  }
+  function restart() {
+    stop();
+    position = null;
+    recent.length = 0;
+    runner.className = "runner";
+    runner.removeAttribute("style");
+    if (!motion.matches || document.hidden || !layer.clientHeight) {
+      pending.length = 0;
+      delete runner.dataset.activity;
+      return;
+    }
+    remaining = Object.keys(idle).filter(n => n !== "wave");
+    lastIdle = "wave";
+    rest(chibiStop(layer, runner, null, pointer, recent), low ? "worried" : lastIdle);
+  }
+  new ResizeObserver(restart).observe(layer);
+  motion.onchange = restart;
+  document.addEventListener("visibilitychange", restart);
+  window.addEventListener("scroll", () => {
+    if (!position) return;
+    if (!runner.classList.contains("scrolling")) {
+      const rect = runner.getBoundingClientRect();
+      position = {x:rect.left, y:rect.top - layer.offsetTop};
+      moving = true;
+      recent.length = 0;
+      stop();
+      runner.style.translate = at(position.x, position.y);
+      runner.classList.add("scrolling");
+    }
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      runner.classList.remove("scrolling");
+      move();
+    }, 160);
+  }, {passive:true});
+  document.addEventListener("pointermove", e => {
+    pointer = {x:e.clientX, y:e.clientY};
+    if (layer.clientHeight) layer.style.setProperty("--pointer", pointer.x + "px " + (pointer.y - layer.offsetTop) + "px");
+  });
+  document.addEventListener("pointerleave", () => {
+    pointer = null;
+    layer.style.removeProperty("--pointer");
+  });
+
+  function show(on) {
+    document.documentElement.classList.toggle("chibi", on);
+    button.setAttribute("aria-pressed", String(on));
+    button.title = (on ? "Hide" : "Show") + " Chibi Rice Shower when unfolded";
+  }
+  let enabled = true;
+  try { enabled = localStorage.getItem("gm-chibi") !== "off"; } catch {}
+  show(enabled);
+  button.onclick = () => {
+    enabled = !enabled;
+    show(enabled);
+    try { localStorage.setItem("gm-chibi", enabled ? "on" : "off"); } catch {}
+  };
+  if (preview) window.previewReaction = name => Object.hasOwn(reactions, name) && react(name, true);
+
+  // The hub can re-send a result on reconnect, a choice preview or a re-score.
+  // Training can resolve before or after the turn advances, so distinguish
+  // consecutive sessions on the same displayed turn by the resulting stat.
+  return d => {
+    if (!d || d.chain_run !== runId) {
+      runId = d?.chain_run;
+      seen.clear();
+      low = false;
+      pending.length = 0;
+      if (position && !moving && Object.hasOwn(reactions, runner.dataset.activity)) linger();
+    }
+    if (!d) return;
+    const wasLow = low;
+    low = lowEnergy(d);
+    function once(name, identity = "") {
+      const key = d.turn + ":" + name + ":" + identity;
+      if (seen.has(key)) return;
+      seen.add(key);
+      react(name);
+    }
+    const wisdom = "wisdom-" + d.activated_wisdom;
+    if (Object.hasOwn(reactions, wisdom)) once(wisdom);
+    const race = d.race_result;
+    const facility = d.successful_training || d.failed_training;
+    if (race?.finish > 0) {
+      once(race.finish === 1 ? "win" : "loss", race.program + ":" + race.finish);
+    } else if (!race && facility) {
+      const value = d.stats.find(s => s.stat === facility)?.value;
+      once(d.failed_training ? "failure" : "training", facility + ":" + value);
+    }
+    if (low && !wasLow && !pending.length && !Object.hasOwn(reactions, runner.dataset.activity)) {
+      react("worried");
+    } else if (!low && wasLow) {
+      const worry = pending.indexOf("worried");
+      if (worry >= 0) pending.splice(worry, 1);
+      if (position && !moving && runner.dataset.activity === "worried") linger();
+    }
+  };
+}
+
 // ---------------------------------------------------------------- overlay (desktop app, Milestone 10)
 // Python side: gm/desktop.py Api. Window geometry is in physical pixels there: sizes go with devicePixelRatio.
 if (document.documentElement.classList.contains("overlay")) {
@@ -1328,6 +1928,7 @@ if (document.documentElement.classList.contains("overlay")) {
     };
   }
   const compact = () => root.classList.contains("compact");
+  reactToAdvice = initChibi(preview);
   const fit = () => { if (compact() && api()) api().fit(Math.ceil(document.body.getBoundingClientRect().height * devicePixelRatio)); };
   new ResizeObserver(fit).observe(document.body);
   const foldLabel = () => { $("ovfold").textContent = compact() ? "Unfold" : "Fold"; };

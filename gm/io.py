@@ -35,6 +35,10 @@ def state_from_dict(d: dict) -> RunState:
         ))
     return RunState(
         turn=d["turn"], stats=d["stats"], energy=d["energy"], max_energy=d.get("max_energy", 100),
+        successful_training=d.get("successful_training"),
+        failed_training=d.get("failed_training"),
+        absorbed_this_turn=bool(d.get("activated_wisdom")),
+        activated_wisdom=Color(d["activated_wisdom"]) if d.get("activated_wisdom") else None,
         mood=d.get("mood", 3), skill_pts=d.get("skill_pts", 0), fans=d.get("fans", 0),
         tree=[_frag(f) for f in d.get("tree", [])],
         crystals=[Crystal(Color(c["color"]), FragType(c["type"]), c["bonus"]) for c in d.get("crystals", [])],

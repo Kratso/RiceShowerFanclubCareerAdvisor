@@ -143,6 +143,9 @@ class RunState:
     ending_stats_left: int = 0          # what they still add to each stat (gm.races.ENDING_STATS_LEFT; half past 1200)
     event: Optional[PendingEvent] = None   # Milestone 5: event on screen (first of unchecked_event_array)
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
+    successful_training: str | None = None  # facility confirmed by this response's command_result
+    failed_training: str | None = None
+    activated_wisdom: Color | None = None  # active effect, separate from a ready Wisdom on the tree
 
     @property
     def chara_id(self) -> int:

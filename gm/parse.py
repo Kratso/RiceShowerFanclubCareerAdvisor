@@ -243,6 +243,15 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
         state.run_id = str(chara["single_mode_chara_id"])
     state.start_time = str(chara.get("start_time") or "")
     state.event = parse_event(data, master)     # Milestone 5: outcomes are attached by gm.events
+    result = data.get("command_result")
+    # In captured runs 2 is a success and 1 is a failure. Rest and outings
+    # also return 2, so only accept known training and summer camp IDs.
+    if isinstance(result, dict):
+        facility = COMMAND_IDS.get(result.get("command_id"))
+        if result.get("result_state") == 2:
+            state.successful_training = facility
+        elif result.get("result_state") == 1:
+            state.failed_training = facility
 
     venus = data.get("venus_data_set") or {}
     icons: dict[tuple[int, int], FragmentIcon] = {}
@@ -253,11 +262,13 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
         state.goddess_levels = {c: levels.get(c, 0) for c in Color}
         state.bursts_done = sum(state.goddess_levels.values())
         tree, crystals, wisdom = _parse_tree(venus, master)
-        absorbed = any(e.get("begin_turn") == turn for e in venus.get("venus_spirit_active_effect_info_array") or ())
-        if absorbed:
+        activation = next((e for e in venus.get("venus_spirit_active_effect_info_array") or ()
+                           if e.get("begin_turn") == turn), None)
+        if activation:
+            state.activated_wisdom = GODDESS_COLOR.get(activation.get("chara_id")) or wisdom
             # The packet still lists the spent tree until the turn ends; nothing more drops this turn.
             tree, crystals, wisdom = [], [], None
-        state.absorbed_this_turn = absorbed
+        state.absorbed_this_turn = activation is not None
         state.tree, state.crystals = tree, crystals
         state.wisdom_ready, state.wisdom_color = wisdom is not None, wisdom
         state.sp_bonus_on_board = sum(1 for f in tree if f.type == FragType.SP) + \
