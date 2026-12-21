@@ -152,6 +152,7 @@ class Master:
         self.sprace_turns: tuple[int, ...] = SPRACE_TURNS
         self.crystal_groups: dict[tuple[int, int], tuple[int, int, int]] = {}  # (chara, level) -> (passive, active, turns)
         self.chara_names: dict[int, str] = {}
+        self.mob_names: dict[int, str] = {}
         self.story_names: dict[int, str] = {}       # text_data 181: event titles by story_id (M5)
         self.support_chains: dict[int, dict[int, tuple[int, int]]] = {}  # card -> story -> (step, total)
         self.skill_names: dict[int, str] = {}       # text_data 47
@@ -244,6 +245,7 @@ class Master:
                     "active_effect_turn from single_mode_venus_crystal_group"):
                 self.crystal_groups[(chara, lvl)] = (passive, active, aturns)
             self.chara_names = dict(q('select "index", text from text_data where category = 6'))
+            self.mob_names = dict(q('select "index", text from text_data where category = 59'))
             self._load_race_bonus(q)
             try:
                 self.program_base = {i: b for i, b in q("select id, base_program_id from single_mode_program") if b}

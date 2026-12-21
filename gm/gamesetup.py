@@ -249,8 +249,8 @@ def setup_probe(message, src=None, quiet_if_ready=True):
         action = "Update" if upgrade else "Install"
         changes = ("The existing DLL will be backed up and replaced." if upgrade else
                    "Setup will add the DLL to Hachimi’s startup list if needed and back up the config before editing it.")
-        if message(f"{action} the optional Rice Setup Probe for live career setup?\n\n"
-                   "It reads the trainee, parents, support cards and agenda inside the game and writes a local snapshot "
+        if message(f"{action} the optional Rice Setup Probe for career setup and Race Watch?\n\n"
+                   "It reads the trainee, parents, support cards, agenda and replay clock and writes a local snapshot "
                    "for the advisor. You can still plan manually if you skip this.\n\n"
                    f"{dest}\n\n{changes}\n\nGame mods can cause crashes or account penalties.", 0x134) != 6:
             return "Rice Setup Probe skipped. Manual planning remains available."

@@ -329,6 +329,10 @@ html.overlay #ovbar .ovtitle { min-width:0;overflow:hidden;text-overflow:ellipsi
 /* overlay on top of the game (Milestone 10, desktop app): toolbar, fold, resize grip */
 #ovbar, #ovgrip { display: none; }
 html.overlay #tabs { display: none; }
+#raceFrame { display:none; border:0; width:100%; height:calc(100vh - 40px); }
+html.racing body > :not(#ovbar,#ovgrip,#raceFrame,script,style,svg) { display:none !important; }
+html.racing #raceFrame { display:block; }
+html.racing.compact #raceFrame { height:400px; }
 html.overlay body { padding-top: 0; }
 html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 5; margin: 0 -8px 8px;
   padding: 4px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
@@ -567,14 +571,16 @@ html.overlay.chibi:not(.compact) #chibi {
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
   <button id="ovchibi" aria-label="Chibi Rice Shower when unfolded" aria-pressed="false"><canvas width="30" height="30" aria-hidden="true"></canvas></button>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
+  <button id="ovraces" title="Open race playback in your browser">Races</button>
   <button id="ovpresets" title="Open spark presets">Presets</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
+<iframe id="raceFrame" title="Live race"></iframe>
 <div id="chibi" aria-hidden="true">
   <div class="runner"><canvas width="36" height="46"></canvas></div>
 </div>
-<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a href="/races" target="_blank" rel="noopener">Races</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
@@ -1578,6 +1584,26 @@ function connect() {
 }
 connect();
 
+// Keep the current advisor and its subframes mounted under the temporary race view.
+let preRaceScroll=0, raceTimeout, lastRaceSignal=false;
+function showLiveRace(active){
+  const root=document.documentElement;
+  if(root.classList.contains("racing")===active)return;
+  if(active)preRaceScroll=window.scrollY;
+  root.classList.toggle("racing",active);
+  window.scrollTo(0,active?0:preRaceScroll);
+}
+window.addEventListener("message",e=>{
+  if(e.origin!==location.origin || e.source!==$("raceFrame").contentWindow ||
+     typeof e.data?.liveRace!=="boolean")return;
+  if(!e.data.liveRace && !lastRaceSignal)return;
+  lastRaceSignal=e.data.liveRace;
+  clearTimeout(raceTimeout);
+  if(e.data.liveRace)showLiveRace(true);
+  raceTimeout=setTimeout(()=>showLiveRace(false),e.data.liveRace?3500:900);
+});
+$("raceFrame").src="/races?embedded=1";
+
 // Each cell is drawn back to front so that curls, sleeves and boots can
 // change pose without mirroring the hat or parting between stride frames.
 function drawChibi() {
@@ -2178,6 +2204,7 @@ if (document.documentElement.classList.contains("overlay")) {
     root.classList.toggle("compact"); foldLabel();
     if (api()) { await api().set_compact(compact()); fit(); }
   };
+  $("ovraces").onclick = () => api() ? api().open_external("/races") : window.open("/races");
   $("ovpresets").onclick = () => api() ? api().open_external("/presets") : window.open("/presets");
   $("ovrep").onclick = () => api() ? api().open_external("/reports") : window.open("/reports");
   $("ovhide").onclick = () => api() && api().hide();

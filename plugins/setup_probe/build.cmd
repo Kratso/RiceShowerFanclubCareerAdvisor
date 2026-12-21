@@ -6,6 +6,7 @@ if not defined VSROOT exit /b 1
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
 set "OUT=..\..\build\setup_probe"
 if /I "%~1"=="release" set "OUT=..\..\build\probe-release"
+if /I "%~1"=="race" set "OUT=..\..\build\probe-race"
 if not exist "%OUT%" mkdir "%OUT%"
 pushd "%OUT%" || exit /b 1
 cl /nologo /std:c++17 /EHsc /W4 /wd4191 /MT /O2 /LD "..\..\plugins\setup_probe\probe.cpp" /Fe:RiceSetupProbe.dll /link /Brepro || exit /b 1

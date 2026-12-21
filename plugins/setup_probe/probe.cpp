@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <filesystem>
 #include <fstream>
+#include <cmath>
+#include <iomanip>
 
 using P = void*;
 using std::string;
@@ -191,6 +193,43 @@ static string agenda(P image) {
     return "null";
 }
 
+static float race_float(P reader,const char* name) {
+    P f=field(object_get_class(reader),name);
+    if ((field_get_flags(f)&16) || type_get_type(field_get_type(f))!=0x0c) throw name;
+    float value=0;
+    field_get_value(reader,f,&value);
+    if (!std::isfinite(value)) throw name;
+    return value;
+}
+
+// Hachimi Edge's RaceSimulateReader clock is already in scenario seconds.
+// Only read the active replay. Never set game time or invoke seek operations.
+static string race_clock(P image) {
+    try {
+        P klass=class_from_name(image,"Gallop","RaceManager");
+        if (!klass) return {};
+        P getter=class_get_method_from_name(klass,"get_Instance",0);
+        if (!getter) return {};
+        P exc=nullptr;
+        P manager=runtime_invoke(getter,nullptr,nullptr,&exc);
+        if (exc || !manager) return {};
+        P horses=ref(manager,"_horseManager");
+        if (!horses) return {};
+        P base=object_get_class(horses);
+        while (base && strcmp(class_get_name(base),"RaceHorseManagerReplay"))
+            base=class_get_parent(base);
+        if (!base) return {};
+        P reader=ref(horses,"_reader");
+        if (!reader || !ref(reader,"_simData")) return {};
+        float current=race_float(reader,"_curTime");
+        float finish=race_float(reader,"TopFinishTimeRaw");
+        if (current<0 || finish<=0) return {};
+        std::ostringstream s;
+        s<<std::setprecision(9)<<",\"race\":{\"time\":"<<current<<",\"finish\":"<<finish<<"}";
+        return s.str();
+    } catch (const char*) { return {}; }
+}
+
 static string sample(P image) {
     P scene=singleton(image,"SceneManager");
     if (!scene) return "\"status\":\"Waiting for scene\"";
@@ -256,13 +295,15 @@ static P game_image(P domain) {
     return nullptr;
 }
 
-static string read_once(P domain) {
+static string read_once(P domain,bool watch) {
     P thread=thread_attach(domain);
     if (!thread) throw "Unable to attach runtime thread";
     struct Detach { P t; ~Detach(){ thread_detach(t); } } detach{thread};
     P image=game_image(domain);
     if (!image) return "\"status\":\"Waiting for game assembly\"";
-    return sample(image);
+    string state=sample(image);
+    if (watch) state+=race_clock(image);
+    return state;
 }
 
 static bool enabled(const fs::path& path) {
@@ -289,19 +330,20 @@ static DWORD WINAPI worker(void*) {
         if (!n || n>=32768) return 0;
         fs::path dir=fs::path(base)/L"RiceSetupProbe";
         const auto heartbeat=dir/L"viewer.active";
+        const auto raceBeat=dir/L"race.active";
         // Give Unity time to initialize before calling any runtime exports.
         Sleep(15000);
         bool bound=false;
         string last;
         ULONGLONG sent=0;
         for (;;) {
-            Sleep(250);
+            Sleep(last.find("\"race\":")!=string::npos?80:250);
             if (!enabled(heartbeat)) { last.clear(); Sleep(500); continue; }
             string state="\"status\":\"Waiting for Unity\"";
             try {
                 if (auto dll=GetModuleHandleW(L"GameAssembly.dll")) {
                     if (!bound) { bind_api(dll); bound=true; }
-                    if (P domain=domain_get()) state=read_once(domain);
+                    if (P domain=domain_get()) state=read_once(domain,enabled(raceBeat));
                 }
             } catch (const char* reason) {
                 state=string("\"status\":\"Unavailable: ")+reason+"\"";

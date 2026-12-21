@@ -9,6 +9,7 @@ struct Obj {
     Obj(const char* type,int n=0): type(type),val(n) {}
 };
 static Obj manager("DialogManager");
+static Obj raceManager("RaceManager");
 static Obj scene("SceneManager"), work("WorkDataManager"), *lookup;
 static Obj* obj(P p){return static_cast<Obj*>(p);}
 static Obj list("List"),countCards("Int32",5),support[5]={"Support","Support","Support","Support","Support"};
@@ -16,7 +17,11 @@ static Obj ids[5]={{"Int32",30137},{"Int32",30052},{"Int32",30067},{"Int32",3003
 int main(){
     object_get_class=[](P p){return p;};
     class_get_name=[](P p){return obj(p)->type;};
-    class_from_name=[](P,const char*,const char* n)->P{if(!strcmp(n,"DialogManager")) return &manager; return !strcmp(n,"SceneManager")?&scene:&work;};
+    class_from_name=[](P,const char*,const char* n)->P{
+        if(!strcmp(n,"RaceManager")) return &raceManager;
+        if(!strcmp(n,"DialogManager")) return &manager;
+        return !strcmp(n,"SceneManager")?&scene:&work;
+    };
     class_get_parent=[](P)->P{return nullptr;};
     class_get_field_from_name=[](P p,const char* n)->P{
         if(!strcmp(n,"_instance")) return p;
@@ -29,12 +34,13 @@ int main(){
         if(!p) return 8;
         if(p==&scene||p==&work||p==&manager) return 18;
         auto v=*static_cast<Obj**>(p);
-        return is(v,"Int32")?8:is(v,"Boolean")?2:18;
+        return is(v,"Int32")?8:is(v,"Boolean")?2:is(v,"Single")?12:18;
     };
     field_static_get_value=[](P f,P dst){*static_cast<P*>(dst)=f;};
     field_get_value=[](P,P f,P dst){
         auto v=*static_cast<Obj**>(f);
         if(type_get_type(f)==18) *static_cast<P*>(dst)=v;
+        else if(type_get_type(f)==12) *static_cast<float*>(dst)=v->val/100.f;
         else *static_cast<int*>(dst)=v->val;
     };
     class_get_method_from_name=[](P p,const char* name,int)->P{
@@ -44,6 +50,19 @@ int main(){
     method_get_param=[](P,unsigned)->P{return nullptr;};
     runtime_invoke=[](P method,P obj_,P* args,P*)->P{if(obj_==&list && args){int i=*static_cast<int*>(args[0]);return ids[i].val?&support[i]:nullptr;}return *static_cast<Obj**>(method);};
     object_unbox=[](P p)->P{return &obj(p)->val;};
+    Obj horses("RaceHorseManagerReplay"), reader("RaceSimulateReader"), sim("RaceSimulateData"),
+        current("Single",1250), finish("Single",9225);
+    raceManager.fields={{"get_Instance",&raceManager},{"_horseManager",&horses}};
+    horses.fields["_reader"]=&reader;
+    reader.fields={{"_curTime",&current},{"TopFinishTimeRaw",&finish},{"_simData",&sim}};
+    if (race_clock(nullptr)!=",\"race\":{\"time\":12.5,\"finish\":92.25}") return 1;
+    current.val=0;
+    if (race_clock(nullptr).find("\"time\":0,")==string::npos) return 1;
+    current.type="Int32";
+    if (!race_clock(nullptr).empty()) return 1;
+    current.type="Single";
+    horses.fields["_reader"]=nullptr;
+    if (!race_clock(nullptr).empty()) return 1;
     list.fields={{"get_Count",&countCards},{"get_Item",nullptr}};
     for(int i=0;i<5;i++) support[i].fields={{"GetMasterSupportCard",&support[i]},{"Id",&ids[i]}};
     Obj hub("Hub"),ctl("SingleModeStartViewController"),entry("EntryInfo"),

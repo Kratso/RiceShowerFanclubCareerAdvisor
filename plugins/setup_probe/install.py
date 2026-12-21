@@ -88,7 +88,14 @@ def main():
                    "or account penalties. Install the setup diagnostic and back up the plugin list?")
         if ctypes.windll.user32.MessageBoxW(None,warning,"Rice setup diagnostic",0x134)!=6:
             raise SystemExit("Cancelled.")
-    change(args.game, Path(__file__).resolve().parents[2]/"build"/"setup_probe"/DLL,args.remove)
+    build = Path(__file__).resolve().parents[2] / "build"
+    source = build / "setup_probe" / DLL
+    if args.remove:
+        target = args.game / "hachimi" / DLL
+        race = build / "probe-race" / DLL
+        if target.is_file() and race.is_file() and target.read_bytes() == race.read_bytes():
+            source = race
+    change(args.game, source, args.remove)
 
 
 if __name__=="__main__":

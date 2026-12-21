@@ -50,16 +50,27 @@ def restore_roster(sparks, folder):
         pass
 
 
-def read_probe(folder, planner):
+def probe_snapshot(folder, *, race=False):
     try:
         folder.mkdir(exist_ok=True, parents=True)
-        beat = folder / "viewer.active"
-        if not beat.exists() or time.time()-beat.stat().st_mtime > 1:
-            beat.touch()
+        for name in (("viewer.active", "race.active") if race else ("viewer.active",)):
+            beat = folder / name
+            if not beat.exists() or time.time()-beat.stat().st_mtime > 1:
+                beat.touch()
         file = folder / "live.json"
-        if abs(time.time()-file.stat().st_mtime) > 3:
+        if abs(time.time()-file.stat().st_mtime) > (1.5 if race else 3):
             return None
         raw = json.loads(file.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else None
+    except BAD:
+        return None
+
+
+def read_probe(folder, planner):
+    try:
+        raw = probe_snapshot(folder)
+        if not raw:
+            return None
         if raw.get("status") == "Outside career setup":
             return {}
         if raw.get("status") != "Live" or not raw.get("trainee"):

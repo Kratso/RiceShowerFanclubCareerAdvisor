@@ -70,6 +70,7 @@ class SourceEvent:
     training: dict | None = None
     career_id: str = ""
     rentals: list | None = None
+    races: list | None = None
 
     def __post_init__(self):
         if not self.at:
@@ -220,6 +221,8 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
     event = _parse_career(data, origin, tracker)
     body = data.get("data", data) if isinstance(data, dict) else None
     if isinstance(body, dict):
+        from gm.race_watch import extract
+        event.races = extract(body) or None
         auto = body.get("progress_info") or body.get("idle_single_mode_load_info") or {}
         context = body.get("single_mode_start_common") or body.get("end_info") or auto or body
         info = context.get("chara_info") if isinstance(context, dict) else None

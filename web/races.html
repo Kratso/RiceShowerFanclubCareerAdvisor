@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Race watch · Rice Shower Advisor</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;padding:20px;max-width:1280px;background:#101420;color:#eff2fc;font:14px system-ui;font-variant-numeric:tabular-nums;color-scheme:dark}
+header,.controls,.heading{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:20px}
+a,#status,.muted,small,th{color:#aab5d0}
+h1,h2,p{margin:0}h1{font-size:23px}h2{font-size:16px}
+#status,.push{margin-left:auto}
+section,aside{background:#191f30;border:1px solid #303950;border-radius:14px;overflow:hidden}
+.controls,.heading,#empty{padding:14px}
+button,select{background:#262e46;border:1px solid #414c68;border-radius:7px;color:inherit;padding:7px 10px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#b4a1ff}
+#play{background:#bdaaff;color:#17132c;font-weight:700;min-width:88px}
+#seek{width:100%;margin:0;accent-color:#baa0ff;cursor:pointer}
+#clock{font-weight:bold;min-width:65px}
+#grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin-top:14px;align-items:start}
+.scroll{overflow:auto}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}
+th,td{text-align:right;border-top:1px solid #2c354b;padding:7px}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+td:first-child,th:first-child{padding-left:14px}
+td:nth-child(2),th:nth-child(2),td:last-child,th:last-child{text-align:left}
+td:last-child{width:24%;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+tbody tr{cursor:pointer}
+tbody tr:hover,.selected{background:#302e50}
+.mine,#distance,.hot{color:#73e8c1}
+td button{background:none;border:none;padding:0;text-align:left}
+.gate{color:#bba8ff;display:inline-block;width:29px;font-weight:bold}
+td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+#pack{margin-top:14px}
+#pack .heading{padding-bottom:8px}
+#track{position:relative;margin:0 30px 10px;min-height:86px;background:linear-gradient(90deg,#323d55 1px,transparent 1px) left top/25% 100%;border-right:2px solid #73e8c1}
+#axis{display:flex;justify-content:space-between;margin:0 30px 9px;color:#aab5d0;font-size:12px}
+#axis span{width:0;display:flex;justify-content:center;white-space:nowrap}
+.marker{position:absolute;left:0;top:0;width:26px;height:26px;padding:0;border-radius:50%;font-weight:700;font-size:12px;background:#73e8c1;color:#101420;border:2px solid #101420}
+.marker.low{background:#ff899b}
+.marker.mid{background:#ffcd75}
+.marker.active{box-shadow:0 0 0 2px #fff,0 0 10px #d8caff}
+.marker[aria-pressed=true]{outline:2px solid #bc9aff;outline-offset:4px;z-index:1}
+.marker:hover,.marker:focus-visible{z-index:2;outline:2px solid white}
+#track.gates{border-right-style:dashed}
+#legend{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:12px;padding:2px 6px 8px;color:#aab5d0}
+#legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:4px}
+#legend .ring:before{background:none;box-shadow:0 0 0 1px white}
+@media(prefers-reduced-motion:no-preference){
+  #track.smooth .marker{transition:background-color .35s}
+}
+.hp{background:linear-gradient(to right,#73e8c1 var(--hp),#414c68 0) bottom / 100% 2px no-repeat}
+#feed{overflow:auto;max-height:68vh}
+#feed button{display:block;width:100%;text-align:left;border:none;border-top:1px solid #303950;border-radius:0;background:transparent;padding:9px 14px}
+#feed button:hover{background:#282f46}
+#feed small{display:block;margin-bottom:3px}
+#feed p,footer{padding:14px;color:#aab5d0;font-size:13px}
+@media(max-width:980px){#grid{grid-template-columns:1fr}body{padding:10px}#feed{max-height:340px}}
+.embedded body{padding:4px}
+.embedded :is(header a,.controls label,.controls button,.controls select,.controls input,.controls small,footer,#pack>small){display:none}
+.embedded header{margin:0 0 5px}
+.embedded .controls,.embedded .heading{padding:6px}
+.embedded #pack,.embedded #grid{margin-top:5px}
+.embedded h1,.embedded h2{font-size:14px}
+@media(max-width:620px){
+  .embedded :is(td,th):is(:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
+  .embedded :is(td,th){padding:4px 3px;font-size:12px}
+  .embedded .heading .muted{display:none}
+  .embedded td:last-child{max-width:90px;white-space:normal;overflow-wrap:anywhere}
+  .embedded td button :is(b,small){display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+  .embedded td button small{display:block}
+}
+@media(max-width:390px){.embedded :is(td,th):nth-child(6){display:none}}
+</style>
+<header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><span id="status">Connecting…</span></header>
+<section id="empty">Waiting for a room match, career race or Team Trials replay. Keep the advisor connected while you race.</section>
+<main hidden id="watch">
+<section class="controls">
+<select id="race" aria-label="Race"></select>
+<label><input id="follow" type="checkbox" checked> Follow game</label>
+<button id="play">Start</button><button id="reset">Reset</button>
+<select id="speed" aria-label="Playback speed"><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option><option>4×</option></select>
+<span id="clock"></span><strong class="push" id="distance"></strong>
+<input type="range" min="0" step="0.01" value="0" id="seek" aria-label="Race time">
+<small>Follow game uses the Rice Setup Probe. Manual playback or seeking turns it off. Press Space to play or pause manually.</small>
+</section>
+<section id="pack">
+<div class="heading"><h2>Field positions</h2><small id="scale"></small><strong id="pick" class="push"></strong></div>
+<div id="track" role="group" aria-label="Runners by gap to leader"></div>
+<div id="axis"></div>
+<div id="legend">HP <span style="color:#73e8c1">Over 50%</span><span style="color:#ffcd75">21–50%</span><span style="color:#ff899b">0–20%</span><span class="ring">Skill in last 3s</span></div>
+<small style="display:block;padding:0 14px 12px">Gate numbers move right toward the leader. Vertical spacing separates markers.</small>
+</section>
+<div id="grid">
+<section>
+<div class="heading"><h2>Running order</h2><small id="field"></small><span class="push muted">Select a runner to follow their skills</span></div>
+<div class="scroll"><table>
+<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th>Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Latest skill</th></tr></thead>
+<tbody id="order"></tbody></table></div>
+</section>
+<aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div></aside>
+</div>
+<footer>Controls affect Race Watch only. Positions and gaps use interpolated distances. HP is relative to each runner’s starting HP. Finish times replace gaps as runners cross the line. Select an activation to pause at that moment.</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const embedded=parent!==window && new URLSearchParams(location.search).has("embedded");
+if(embedded)document.documentElement.classList.add("embedded");
+let revision="", races=[], race, time=0, playing=false, last=0, focusIndex=-1, feedKey="";
+const seconds = t => t.toFixed(2)+"s";
+function pause(){
+  playing=false;
+  $("play").textContent=time===0?"Start":time>=end()?"Replay":"Resume";
+}
+const end=()=>race.frames.at(-1)[0];
+function manual(){
+  $("follow").checked=false;
+  $("status").textContent="Manual replay";
+}
+function seek(t){
+  manual();
+  lastPackTime=null;
+  time=Math.max(0,Math.min(t,end()));
+  pause();
+  render();
+}
+function toggle(){
+  manual();
+  if(playing){pause();return}
+  if(time>=end())time=0;
+  playing=true;
+  last=performance.now();
+  $("play").textContent="Pause";
+}
+function focusRunner(i){
+  focusIndex=i;
+  $("all").disabled=i<0;
+  render();
+}
+// Build a continuous scale in race time. Look ahead to make space before
+// the pack spreads, then ease back in as the gaps close.
+function packRanges(frames){
+  const spans=frames.map(frame=>{
+    const metres=frame.slice(1).map(row=>row[0]);
+    return Math.max(4,(Math.max(...metres)-Math.min(...metres))*1.07);
+  });
+  for(const step of [1,-1]){
+    for(let i=step===1?1:frames.length-2;i>=0 && i<frames.length;i+=step){
+      const dt=Math.abs(frames[i][0]-frames[i-step][0]);
+      spans[i]=Math.max(spans[i],spans[i-step]*Math.exp(-.18*dt));
+    }
+  }
+  return spans;
+}
+// Compute both endpoints of every short segment together. When two paths
+// approach or cross horizontally, they must stay separated at BOTH ends.
+// Gate order breaks ties consistently even as the race order changes.
+function packPaths({frames,spans,runners},width){
+  const finish=Math.min(frames.at(-1)[0],runners.find(h=>h.rank===1)?.finish ?? Infinity);
+  const steps=Math.max(1,Math.ceil(finish*10)), dt=finish/steps;
+  const n=runners.length, clearance=36;
+  const xs=[], ranges=[], near=[];
+  let j=1;
+  for(let k=0;k<=steps;k++){
+    const t=k*dt;
+    while(j<frames.length-1 && frames[j][0]<t)j++;
+    const a=frames[j-1], b=frames[j], f=(t-a[0])/(b[0]-a[0]);
+    const metres=runners.map((_,i)=>a[i+1][0]+f*(b[i+1][0]-a[i+1][0]));
+    const leader=Math.max(...metres);
+    const range=spans[j-1]+f*(spans[j]-spans[j-1]);
+    ranges.push(range);
+    const x=metres.map(m=>width*(1-(leader-m)/range));
+    xs.push(x);
+    near.push(new Uint32Array(n));
+    if(!k)continue;
+    const prev=xs[k-1];
+    for(let i=0;i<n;i++)for(let other=0;other<i;other++){
+      const before=prev[i]-prev[other], after=x[i]-x[other];
+      if(Math.min(before,after)>=clearance || Math.max(before,after)<=-clearance)continue;
+      for(const tick of [k-1,k]){
+        near[tick][i]|=1<<other;
+        near[tick][other]|=1<<i;
+      }
+    }
+  }
+  // Limit vertical travel by spreading moves over the surrounding frames.
+  // Only raise the required clearance, so smoothing cannot undo a constraint.
+  function ease(values,rate){
+    for(let k=1;k<=steps;k++)values[k]=Math.max(values[k],values[k-1]-rate*dt);
+    for(let k=steps-1;k>=0;k--)values[k]=Math.max(values[k],values[k+1]-rate*dt);
+  }
+  function stack(reverse){
+    const offsets=[];
+    for(let a=0;a<n;a++){
+      const i=reverse?n-1-a:a;
+      const y=offsets[i]=new Float64Array(steps+1);
+      for(let k=0;k<=steps;k++){
+        let neighbors=near[k][i];
+        while(neighbors){
+          const other=31-Math.clz32(neighbors);
+          neighbors&=~(1<<other);
+          if(offsets[other])y[k]=Math.max(y[k],offsets[other][k]+clearance);
+        }
+      }
+      ease(y,64);
+    }
+    return offsets;
+  }
+  // Average the two valid layouts to center isolated runners.
+  const down=stack(false), up=stack(true);
+  const ys=xs.map((_,k)=>runners.map((_,i)=>(down[i][k]-up[i][k])/2));
+  const heights=ys.map(y=>Math.max(108,44+2*Math.max(...y.map(Math.abs))));
+  ease(heights,90);
+  return {width,xs,ys,heights,ranges,dt,steps};
+}
+
+let lastPackTime=null, packFrame=0, shownTime=0, paths=null;
+const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
+function movePack(track,axis,at,smooth){
+  cancelAnimationFrame(packFrame);
+  const width=track.clientWidth;
+  if(!width)return;
+  if(!paths || paths.width!==width){
+    paths=packPaths(race,width);
+    smooth=false;
+  }
+  const {xs,ys,heights,ranges,steps,dt}=paths;
+  const from=shownTime, start=performance.now();
+  function paint(now){
+    const progress=smooth?Math.min(1,Math.max(0,(now-start)/90)):1;
+    shownTime=from+(at-from)*progress;
+    const pos=dt?Math.min(steps,shownTime/dt):0;
+    const k=Math.min(steps-1,Math.floor(pos)), f=pos-k;
+    const mix=(a,b)=>a+f*(b-a);
+    const height=mix(heights[k],heights[k+1]);
+    track.style.height=height+"px";
+    for(let i=0;i<track.children.length;i++){
+      const x=mix(xs[k][i],xs[k+1][i]), y=height/2+mix(ys[k][i],ys[k+1][i]);
+      track.children[i].style.transform="translate("+ (x-13)+"px,"+(y-13)+"px)";
+    }
+    const range=mix(ranges[k],ranges[k+1]);
+    for(let i=0;i<5;i++){
+      const label=axis.children[i]||axis.appendChild(document.createElement("span"));
+      const text=i===4?"0 m":((4-i)*range/4).toFixed(1)+" m";
+      if(label.textContent!==text)label.textContent=text;
+    }
+    if(progress<1)packFrame=requestAnimationFrame(paint);
+  }
+  paint(start);
+}
+function choose(){
+  race=races[$("race").selectedIndex];
+  race.spans=packRanges(race.frames);
+  paths=null;
+  lastPackTime=null;
+  $("field").textContent=race.runners.length+" runners";
+  $("seek").max=end();
+  $("track").replaceChildren(...race.runners.map((h,i)=>{
+    const dot=document.createElement("button");
+    dot.className="marker";
+    dot.textContent=i+1;
+    dot.onclick=()=>focusRunner(focusIndex===i?-1:i);
+    return dot;
+  }));
+  feedKey="";
+  time=0;
+  pause();
+  focusRunner(-1);
+}
+function standings(at){
+  const {frames,runners}=race;
+  let j=1;
+  while(j<frames.length-1 && frames[j][0]<at)j++;
+  const a=frames[j-1], b=frames[j], f=(at-a[0])/(b[0]-a[0]);
+  const rows=runners.map((h,i)=>{
+    const [m,speed,hp]=a[i+1].map((x,k)=>x+f*(b[i+1][k]-x));
+    return {...h,i,m,speed,hp:Math.round(100*hp/Math.max(1,frames[0][i+1][2])),done:at>=h.finish || at>=end()};
+  });
+  return rows.sort((x,y)=>x.done && y.done ? x.rank-y.rank : Number(y.done)-Number(x.done)||y.m-x.m);
+}
+function identity(h){
+  return "#"+(h.i+1)+" "+h.name+(h.trainer?" · "+h.trainer:"");
+}
+function drawPack(rows,skills){
+  const track=$("track"), axis=$("axis");
+  // Keep the finish gaps meaningful once the front runners run past the line.
+  const finished=rows[0].done;
+  const field=finished?standings(rows[0].finish):rows;
+  const leader=field[0].m;
+  const at=finished?rows[0].finish:time;
+  const gates=time===0;
+  const smooth=!reducedMotion.matches && lastPackTime!==null && time>=lastPackTime && time-lastPackTime<1;
+  track.classList.toggle("smooth",smooth);
+  lastPackTime=time;
+  track.classList.toggle("gates",gates);
+  $("scale").textContent=gates?"Starting gates":finished?"At the winner’s finish":"Metres behind leader";
+  movePack(track,axis,at,smooth);
+  const hp=rows.map(()=>0);
+  for(const runner of rows)hp[runner.i]=runner.hp;
+  $("pick").textContent="";
+  for(const h of field){
+    const gap=Math.max(0,leader-h.m);
+    const dot=track.children[h.i], latest=skills[h.i].at(-1);
+    dot.classList.toggle("low",hp[h.i]<=20);
+    dot.classList.toggle("mid",hp[h.i]>20 && hp[h.i]<=50);
+    dot.title=identity(h)+(gates?"":" · "+gap.toFixed(1)+" m back")+" · "+hp[h.i]+"% HP";
+    dot.setAttribute("aria-label",dot.title);
+    dot.setAttribute("aria-pressed",h.i===focusIndex);
+    dot.classList.toggle("active",!!latest && time-latest[0]<3);
+    if(h.i===focusIndex)$("pick").textContent=dot.title;
+  }
+}
+window.addEventListener("resize",()=>{if(race)render()});
+function render(){
+  const {runners,events,distance}=race;
+  const rows=standings(time);
+  const fired=events.filter(e=>e[0]<=time);
+  const skills=runners.map(()=>[]);
+  for(const e of fired)skills[e[1]].push(e);
+  drawPack(rows,skills);
+  $("clock").textContent=seconds(time);
+  $("distance").textContent=rows[0].done?"Finish":distance?Math.ceil(Math.max(0,distance-rows[0].m))+" m left":Math.floor(rows[0].m)+" m";
+  $("seek").value=time;
+  const body=$("order");
+  while(body.rows.length>rows.length)body.deleteRow(-1);
+  rows.forEach((h,k)=>{
+    const tr=body.rows[k]||body.insertRow();
+    if(!tr.cells.length){
+      for(let n=0;n<8;n++)tr.insertCell();
+      tr.cells[1].innerHTML='<button><span class="gate"></span><b></b><small></small></button>';
+      tr.onclick=()=>focusRunner(Number(tr.dataset.index));
+    }
+    tr.dataset.index=h.i;
+    tr.className=h.i===focusIndex?"selected":"";
+    const c=tr.cells, list=skills[h.i], latest=list.at(-1);
+    c[0].textContent=h.done?h.rank:time===0?"–":k+1;
+    c[1].querySelector("span").textContent="#"+(h.i+1);
+    c[1].querySelector("b").textContent=h.name+(h.trainee?" ★":"");
+    c[1].querySelector("small").textContent=h.trainer;
+    c[1].title=identity(h);
+    c[1].className=h.trainee?"mine":"";
+    c[2].textContent=h.style;
+    c[3].textContent=h.done?seconds(h.finish):!k||!time?"–":(Math.max(0,(rows[0].done && distance?distance:rows[0].m)-h.m)).toFixed(1)+" m";
+    c[4].textContent=h.speed.toFixed(1);
+    c[5].textContent=h.hp+"%";
+    c[5].className="hp";
+    c[5].style.setProperty("--hp",Math.min(h.hp,100)+"%");
+    c[6].textContent=list.length;
+    c[7].textContent=c[7].title=latest?latest[2]:"–";
+    c[7].className=latest && time-latest[0]<3?"hot":"muted";
+  });
+  const key=focusIndex+"/"+fired.length;
+  if(feedKey===key)return;
+  feedKey=key;
+  const feed=$("feed");
+  feed.replaceChildren();
+  for(const event of fired.reverse()){
+    const [t,i,name]=event;
+    if(focusIndex>=0 && focusIndex!==i)continue;
+    const button=document.createElement("button"), detail=document.createElement("small");
+    if(!event.context){
+      const field=standings(t), pos=field.findIndex(h=>h.i===i);
+      event.context=t>0?"P"+(pos+1)+" · "+Math.round(field[pos].m)+" m":"Gate";
+    }
+    detail.textContent=seconds(t)+" · "+event.context+" · "+identity({...runners[i],i});
+    button.append(detail,name);
+    button.onclick=()=>embedded?focusRunner(i):seek(t);
+    feed.append(button);
+  }
+  if(!feed.childElementCount)feed.innerHTML="<p>No activations yet.</p>";
+  feed.scrollTop=0;
+}
+$("race").onchange=()=>{manual();choose()};
+$("follow").onchange=()=>{
+  if(!$("follow").checked){manual();return}
+  pause();
+  $("status").textContent="Waiting for game clock";
+};
+$("speed").onchange=manual;
+$("all").onclick=()=>focusRunner(-1);
+$("reset").onclick=()=>seek(0);
+$("play").onclick=toggle;
+$("seek").oninput=e=>seek(Number(e.target.value));
+document.onkeydown=e=>{
+  if(embedded || !race || e.target.matches("select,input") || e.altKey || e.ctrlKey)return;
+  if(e.code==="Space" && !e.target.matches("button")){e.preventDefault();toggle()}
+  if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();seek(time+(e.key==="ArrowLeft"?-1:1))}
+};
+setInterval(()=>{
+  if(!playing)return;
+  const now=performance.now();
+  time=Math.min(end(),time+(now-last)*parseFloat($("speed").value)/1000);
+  last=now;
+  if(time>=end())pause();
+  render();
+},50);
+function sync(clock){
+  if(!$("follow").checked){manual();return}
+  if(!clock){
+    $("status").textContent=race?"Waiting for game clock · manual playback available":"Waiting for race data";
+    return;
+  }
+  if(!clock.matched){
+    $("status").textContent="No matching replay captured";
+    return;
+  }
+  if($("race").selectedIndex!==clock.index){
+    $("race").selectedIndex=clock.index;
+    choose();
+  }
+  if(time!==clock.time){
+    time=clock.time;
+    pause();
+    render();
+  }
+  $("status").textContent="Synced to game";
+}
+async function poll(){
+  let delay=1000;
+  try{
+    const response=await fetch("/api/races?follow="+$("follow").checked+"&revision="+revision,{cache:"no-store",signal:AbortSignal.timeout(4000)});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(data.races.length){
+      races=data.races;
+      $("race").replaceChildren(...races.map((r,i)=>new Option((races.length>1?(i+1)+" · ":"")+r.title,i)));
+      $("empty").hidden=true;
+      $("watch").hidden=false;
+      $("follow").checked=true;
+      choose();
+      revision=data.revision;
+    }
+    sync(data.clock);
+    if(embedded){
+      const active=!!data.clock;
+      $("watch").hidden=!data.clock?.matched;
+      $("empty").hidden=!active || data.clock.matched;
+      if(active && !data.clock.matched)
+        $("empty").textContent="Race in progress · "+seconds(data.clock.time)+" · Waiting for matching replay data";
+      if(!active && focusIndex>=0)focusRunner(-1);
+      parent.postMessage({liveRace:active},location.origin);
+    }
+    if($("follow").checked)delay=data.clock?.matched?80:300;
+  }catch{$("status").textContent="Advisor unavailable · retrying…"}
+  finally{setTimeout(poll,delay)}
+}
+poll();
+</script></html>

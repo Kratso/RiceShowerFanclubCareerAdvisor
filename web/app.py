@@ -63,6 +63,8 @@ class Hub:
     def __init__(self, source: StateSource, config_path: str | Path | None,
                  store_path: str | Path | None = None):
         self.source = source
+        self.races = []
+        self.race_revision = ""
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
         self.store_path = Path(store_path) if store_path else None
         self.advisor_path = self.config_path.parent / "runs" / (self.config_path.name + ".advisor")
@@ -103,6 +105,9 @@ class Hub:
 
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
+        if ev.races:
+            self.races = ev.races
+            self.race_revision = str(time.time_ns())
         if self.planner:
             try:
                 self.planner.observe(ev, self.store())
@@ -659,6 +664,18 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     @app.get("/overlay-preview")
     async def overlay_preview():
         return FileResponse(INDEX.with_name("overlay-preview.html"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/races")
+    async def races_page():
+        return FileResponse(INDEX.with_name("races.html"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/races")
+    async def races(revision: str = "", follow: bool = False):
+        from gm.live_setup import probe_snapshot
+        from gm.race_watch import match_clock
+        snapshot = await asyncio.to_thread(probe_snapshot, live.probe, race=True) if follow else None
+        return {"revision": hub.race_revision, "clock": match_clock(snapshot, hub.races),
+                "races": hub.races if revision != hub.race_revision else []}
 
     @app.get("/api/rank-icons")
     async def rank_icons():

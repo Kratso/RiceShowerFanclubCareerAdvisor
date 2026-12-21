@@ -78,6 +78,7 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
                 run = current
         history.append((f, packet))
     found = None
+    replay = None
     lineage = None
     career_id = ''
     for f, packet in reversed(history):
@@ -88,6 +89,11 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
             ev = parse_packet(packet, f.name)
         except Exception:       # noqa: BLE001  (a damaged file: skip it)
             continue
+        # Room matches and Team Trials are often "skip" events for the career
+        # panel. Keep their latest valid batch independently of career state.
+        if ev.races and time.time() - f.stat().st_mtime <= max_age_h * 3600:
+            replay = SourceEvent("skip", f.name, message="Restored race replay",
+                                 at=f.stat().st_mtime, races=ev.races)
         if ev.career_id:
             career_id = ev.career_id
         if ev.lineage:
@@ -113,10 +119,11 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
                                 lineage=lineage)
         elif ev.kind == "finish":           # a career that just ended: show its end screen again
             found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish, veterans=ev.veterans)
-    if found is None or time.time() - found.at > max_age_h * 3600:
-        return []
-    if found.kind == "state" and found.state.turn >= 78:
-        return []                       # no run going: the panel waits; past runs are on the Reports page
+    if (found is None or time.time() - found.at > max_age_h * 3600
+            or (found.kind == "state" and found.state.turn >= 78)):
+        return [replay] if replay else []
+    if replay:
+        found.races = replay.races
     return [found]
 
 
