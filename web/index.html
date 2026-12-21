@@ -338,10 +338,17 @@ html.overlay #ovbar .ovtitle { min-width:0;overflow:hidden;text-overflow:ellipsi
 /* overlay on top of the game (Milestone 10, desktop app): toolbar, fold, resize grip */
 #ovbar, #ovgrip { display: none; }
 html.overlay #tabs { display: none; }
-#raceFrame { display:none; border:0; width:100%; height:calc(100vh - 40px); }
+#raceFrame { display:none; border:0; width:100%; }
+/* The toolbar height varies with window width. Let the race page own scrolling. */
+html.racing { overflow:hidden; }
+html.racing body { display:flex; flex-direction:column; height:100dvh; }
+html.racing #ovbar { flex:none; }
 html.racing body > :not(#ovbar,#ovgrip,#raceFrame,script,style,svg) { display:none !important; }
-html.racing #raceFrame { display:block; }
-html.racing.compact #raceFrame { height:400px; }
+html.racing #raceFrame { display:block; flex:1 1 0; min-height:0; }
+html.racing.overlay body,html.racing.overlay.compact body { padding-bottom:0; }
+/* Folded windows are sized by the desktop fit callback. */
+html.racing.compact body { height:auto; }
+html.racing.compact #raceFrame { flex:0 0 400px; }
 html.overlay body { padding-top: 0; }
 html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: sticky; top: 0; z-index: 5; margin: 0 -8px 8px;
   padding: 4px 8px; background: var(--panel2); border-bottom: 1px solid var(--line); cursor: move; user-select: none; }
@@ -586,6 +593,7 @@ html.overlay.chibi:not(.compact) #chibi {
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <iframe id="raceFrame" title="Live race"></iframe>
+<div id="racePending" class="card" hidden></div>
 <div id="chibi" aria-hidden="true">
   <div class="runner"><canvas width="36" height="46"></canvas></div>
 </div>
@@ -1626,6 +1634,9 @@ function showLiveRace(active){
 window.addEventListener("message",e=>{
   if(e.origin!==location.origin || e.source!==$("raceFrame").contentWindow ||
      typeof e.data?.liveRace!=="boolean")return;
+  const pending=Number.isFinite(e.data.pendingTime);
+  $("racePending").hidden=!pending;
+  if(pending)$("racePending").textContent="Race · "+e.data.pendingTime.toFixed(2)+"s · Waiting for replay data";
   if(!e.data.liveRace && !lastRaceSignal)return;
   lastRaceSignal=e.data.liveRace;
   clearTimeout(raceTimeout);

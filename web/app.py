@@ -679,12 +679,28 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     async def races_page():
         return FileResponse(INDEX.with_name("races.html"), headers={"Cache-Control": "no-store"})
 
+    next_replay_search = 0.0
+
     @app.get("/api/races")
     async def races(revision: str = "", follow: bool = False):
+        nonlocal next_replay_search
         from gm.live_setup import probe_snapshot
-        from gm.race_watch import match_clock
+        from gm.race_watch import match_clock, saved_replay
         snapshot = await asyncio.to_thread(probe_snapshot, live.probe, race=True) if follow else None
-        return {"revision": hub.race_revision, "clock": match_clock(snapshot, hub.races),
+        clock = match_clock(snapshot, hub.races)
+        if (clock and not clock["matched"] and isinstance(source, CarrotBlenderUdp)
+                and time.monotonic() >= next_replay_search):
+            next_replay_search = time.monotonic() + 2
+            previous = hub.race_revision
+            recovered = await asyncio.to_thread(saved_replay, snapshot)
+            snapshot = await asyncio.to_thread(probe_snapshot, live.probe, race=True)
+            candidates = [recovered, *hub.races[:5]] if recovered else []
+            if (candidates and previous == hub.race_revision
+                    and (match_clock(snapshot, candidates) or {}).get("matched")):
+                hub.races = candidates
+                hub.race_revision = str(time.time_ns())
+            clock = match_clock(snapshot, hub.races)
+        return {"revision": hub.race_revision, "clock": clock,
                 "races": hub.races if revision != hub.race_revision else []}
 
     @app.get("/api/rank-icons")

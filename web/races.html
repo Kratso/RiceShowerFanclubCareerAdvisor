@@ -16,6 +16,22 @@ button,select{background:#262e46;border:1px solid #414c68;border-radius:7px;colo
 button:hover,select:hover{border-color:#b4a1ff}
 #play{background:#bdaaff;color:#17132c;font-weight:700;min-width:88px}
 #seek{width:100%;margin:0;accent-color:#baa0ff;cursor:pointer}
+#course{flex-basis:100%;min-width:0}
+#courseHead{display:flex;justify-content:space-between;gap:6px;color:#aab5d0;font-size:12px;flex-wrap:wrap}
+#nextMark{color:#73e8c1}
+#strip{position:relative;margin:10px 6px;height:12px;border-radius:4px;background:#303950}
+#strip i{position:absolute;background:var(--ink);height:100%;opacity:.6}
+#strip .pin{width:2px;height:18px;top:-3px;opacity:1}
+#strip .actual{top:12px;height:5px;width:5px;border-radius:50%;transform:translateX(-50%)}
+#travel{position:absolute;top:4px;height:4px;background:#fff9;border-radius:4px}
+#travel::after{content:"";position:absolute;right:-5px;top:-3px;width:10px;height:10px;border-radius:50%;background:white;box-shadow:0 0 0 2px #101420}
+#marks{display:flex;gap:4px;flex-wrap:wrap}
+#marks button{flex:1 0 auto;min-width:42px;padding:4px 6px;font-size:12px;border-top:2px solid var(--ink);line-height:1.2}
+#marks span{display:block;color:#aab5d0;font-size:11px}
+#marks .passed{background:#151b2a;color:#aab5d0}
+#marks .here{background:#30394e;color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.embedded #marks button{display:block;cursor:default;font-size:11px;padding:3px;color:inherit}
+.embedded #marks button.here{color:var(--ink)}
 #clock{font-weight:bold;min-width:65px}
 #grid{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;margin-top:14px;align-items:start}
 .scroll{overflow:auto}
@@ -57,11 +73,15 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 #feed p,footer{padding:14px;color:#aab5d0;font-size:13px}
 @media(max-width:980px){#grid{grid-template-columns:1fr}body{padding:10px}#feed{max-height:340px}}
 .embedded body{padding:4px}
-.embedded :is(header a,.controls label,.controls button,.controls select,.controls input,.controls small,footer,#pack>small){display:none}
+.embedded :is(header a,.controls label,.controls>button,.controls select,.controls input,.controls small,footer,#pack>small){display:none}
 .embedded header{margin:0 0 5px}
 .embedded .controls,.embedded .heading{padding:6px}
 .embedded #pack,.embedded #grid{margin-top:5px}
 .embedded h1,.embedded h2{font-size:14px}
+.embedded #feed{max-height:none;overflow:visible}
+.embedded #feed:not(.expanded) button:nth-child(n+6){display:none}
+#history{display:none}
+.embedded #history:not([hidden]){display:block;width:calc(100% - 12px);margin:6px}
 @media(max-width:620px){
   .embedded :is(td,th):is(:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
   .embedded :is(td,th){padding:4px 3px;font-size:12px}
@@ -70,7 +90,16 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
   .embedded td button :is(b,small){display:inline-block;max-width:115px;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
   .embedded td button small{display:block}
 }
-@media(max-width:390px){.embedded :is(td,th):nth-child(6){display:none}}
+@media(max-width:390px){
+  .embedded :is(td,th):nth-child(6){display:none}
+  .embedded table{table-layout:fixed}
+  .embedded th:first-child{width:32px}
+  .embedded th:nth-child(2){width:43%}
+  .embedded th:nth-child(4){width:55px}
+  .embedded td button{width:100%}
+  .embedded td button :is(b,small){max-width:calc(100% - 29px)}
+  .embedded th:last-child{white-space:normal;width:auto}
+}
 </style>
 <header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><span id="status">Connecting…</span></header>
 <section id="empty">Waiting for a room match, career race or Team Trials replay. Keep the advisor connected while you race.</section>
@@ -82,6 +111,11 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 <select id="speed" aria-label="Playback speed"><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option><option>4×</option></select>
 <span id="clock"></span><strong class="push" id="distance"></strong>
 <input type="range" min="0" step="0.01" value="0" id="seek" aria-label="Race time">
+<div id="course" hidden>
+  <div id="courseHead"><span id="courseRef"></span><strong id="nextMark"></strong></div>
+  <div id="strip" aria-hidden="true"></div>
+  <div id="marks" aria-label="Race markers"></div>
+</div>
 <small>Follow game uses the Rice Setup Probe. Manual playback or seeking turns it off. Press Space to play or pause manually.</small>
 </section>
 <section id="pack">
@@ -98,9 +132,10 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 <thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th>Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Latest skill</th></tr></thead>
 <tbody id="order"></tbody></table></div>
 </section>
-<aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div></aside>
+<aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div>
+<button id="history" hidden aria-controls="feed" aria-expanded="false">Show earlier activations</button></aside>
 </div>
-<footer>Controls affect Race Watch only. Positions and gaps use interpolated distances. HP is relative to each runner’s starting HP. Finish times replace gaps as runners cross the line. Select an activation to pause at that moment.</footer>
+<footer>Select a marker to pause at its start. Pace Down break marks the end of position keep. Last spurt marks the final sixth of the course. Select a runner to see their recorded spurt start separately. C3 and C4 mark the last two corners when course data is available. Controls affect Race Watch only. Positions and gaps use interpolated distances. HP is relative to each runner’s starting HP. Finish times replace gaps as runners cross the line.</footer>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -135,7 +170,74 @@ function toggle(){
 function focusRunner(i){
   focusIndex=i;
   $("all").disabled=i<0;
+  buildCourse();
   render();
+}
+let checkpoints=[];
+function crossing(metres,index){
+  const {frames,runners}=race;
+  for(let j=1;j<frames.length;j++){
+    const a=frames[j-1], b=frames[j];
+    let first=Infinity;
+    for(let i=0;i<runners.length;i++){
+      if(index>=0 && index!==i)continue;
+      const x=a[i+1][0], y=b[i+1][0];
+      if(x<metres && y>=metres)first=Math.min(first,a[0]+(b[0]-a[0])*(metres-x)/(y-x));
+    }
+    if(Number.isFinite(first))return first;
+  }
+  return null;
+}
+function buildCourse(){
+  const {distance,markers,runners}=race;
+  $("course").hidden=!distance || !markers?.length;
+  if($("course").hidden)return;
+  const strip=$("strip"), marks=$("marks"), selected=runners[focusIndex];
+  strip.replaceChildren();
+  marks.replaceChildren();
+  const list=[...markers];
+  if(selected?.spurt>0 && selected.spurt<distance)
+    list.push({label:"Spurt #"+(focusIndex+1),at:selected.spurt,actual:true});
+  const colors={"Pace Down break":"#82c8ff","Late race":"#c7abff","Last spurt":"#ffcb71",C3:"#63ded1",C4:"#85b0fe"};
+  checkpoints=list.sort((a,b)=>a.at-b.at).map(mark=>{
+    const color=colors[mark.label]||"#ff97c5";
+    const pin=document.createElement("i");
+    pin.style.setProperty("--ink",color);
+    pin.style.left=100*mark.at/distance+"%";
+    if(mark.end)pin.style.width=100*(mark.end-mark.at)/distance+"%";
+    else pin.className=mark.actual?"pin actual":"pin";
+    strip.append(pin);
+    const button=document.createElement("button"), value=document.createElement("span");
+    button.style.setProperty("--ink",color);
+    value.textContent=Math.round(mark.at)+" m";
+    button.append(mark.label,value);
+    const t=crossing(mark.at,focusIndex);
+    const hint=mark.actual?"Recorded spurt start":mark.end?"Corner entry to "+mark.end+" m":
+      mark.label==="Pace Down break"?"End of position keep":"Phase start";
+    button.title=hint+(t===null?"":" · "+seconds(t));
+    if(embedded || t===null)button.disabled=true;
+    else button.onclick=()=>seek(t);
+    marks.append(button);
+    return {...mark,button};
+  });
+  const travel=document.createElement("div");
+  travel.id="travel";
+  strip.append(travel);
+}
+function drawCourse(rows){
+  if($("course").hidden)return;
+  const runner=focusIndex<0?rows[0]:rows.find(h=>h.i===focusIndex);
+  const m=runner.done?race.distance:Math.max(0,Math.min(race.distance,runner.m));
+  $("travel").style.width=100*m/race.distance+"%";
+  $("courseRef").textContent=(focusIndex<0?"Leader":"#"+(focusIndex+1))+" · "+Math.round(m)+" / "+race.distance+" m";
+  const next=checkpoints.find(mark=>mark.at>m+.001);
+  $("nextMark").textContent=runner.done?"Finish":(next?.label||"Finish")+" in "+Math.ceil((next?.at||race.distance)-m)+" m";
+  for(const mark of checkpoints){
+    const passed=m+.001>=mark.at;
+    const here=mark.end?passed && m<mark.end:mark===next;
+    mark.button.classList.toggle("passed",passed);
+    mark.button.classList.toggle("here",here);
+  }
 }
 // Build a continuous scale in race time. Look ahead to make space before
 // the pack spreads, then ease back in as the gaps close.
@@ -249,6 +351,7 @@ function movePack(track,axis,at,smooth){
   paint(start);
 }
 function choose(){
+  showHistory(false);
   race=races[$("race").selectedIndex];
   race.spans=packRanges(race.frames);
   paths=null;
@@ -318,6 +421,7 @@ function render(){
   const skills=runners.map(()=>[]);
   for(const e of fired)skills[e[1]].push(e);
   drawPack(rows,skills);
+  drawCourse(rows);
   $("clock").textContent=seconds(time);
   $("distance").textContent=rows[0].done?"Finish":distance?Math.ceil(Math.max(0,distance-rows[0].m))+" m left":Math.floor(rows[0].m)+" m";
   $("seek").value=time;
@@ -368,8 +472,15 @@ function render(){
     feed.append(button);
   }
   if(!feed.childElementCount)feed.innerHTML="<p>No activations yet.</p>";
+  $("history").hidden=feed.childElementCount<=5;
   feed.scrollTop=0;
 }
+function showHistory(expanded){
+  $("feed").classList.toggle("expanded",expanded);
+  $("history").setAttribute("aria-expanded",expanded);
+  $("history").textContent=expanded?"Show latest five":"Show earlier activations";
+}
+$("history").onclick=()=>showHistory(!$("feed").classList.contains("expanded"));
 $("race").onchange=()=>{manual();choose()};
 $("follow").onchange=()=>{
   if(!$("follow").checked){manual();return}
@@ -438,7 +549,8 @@ async function poll(){
       if(active && !data.clock.matched)
         $("empty").textContent="Race in progress · "+seconds(data.clock.time)+" · Waiting for matching replay data";
       if(!active && focusIndex>=0)focusRunner(-1);
-      parent.postMessage({liveRace:active},location.origin);
+      parent.postMessage({liveRace:!!data.clock?.matched,
+        pendingTime:active && !data.clock.matched ? data.clock.time : null},location.origin);
     }
     if($("follow").checked)delay=data.clock?.matched?80:300;
   }catch{$("status").textContent="Advisor unavailable · retrying…"}

@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from capture.source import JsonReplay, parse_packet
-from gm.race_watch import extract, match_clock
+from capture.source import CarrotBlenderUdp, JsonReplay, parse_packet
+from gm.race_watch import course_markers, extract, match_clock, saved_replay
 from gm.serve import resume_events
 from web.app import create_app
 
@@ -30,6 +30,62 @@ def scenario():
 
 
 class RaceWatch(unittest.TestCase):
+    def test_course_markers(self):
+        markers = course_markers(2000, 10504)
+        self.assertEqual([(m["label"], round(m["at"])) for m in markers],
+                         [("Pace Down break", 833), ("C3", 1200), ("Late race", 1333),
+                          ("C4", 1450), ("Last spurt", 1667)])
+        self.assertEqual(markers[3]["end"], 1690)
+        for cid in (None, 10301, 10504):
+            self.assertEqual(len(course_markers(1000, cid)), 3)
+        self.assertEqual(course_markers(None, None), [])
+
+    def test_nested_course_with_outer_roster_and_runner_spurt(self):
+        raw = bytearray(gzip.decompress(base64.b64decode(scenario())))
+        struct.pack_into("<f", raw, 32+2*28+4+18, 1350.5)
+        body = {"room_info": {"race_instance_id": 88,
+                              "race_scenario": base64.b64encode(gzip.compress(raw))},
+                "race_horse_data_array": [{"frame_order": 1, "trainer_name": "First"}]}
+        with patch("gm.race_watch.default_master") as get:
+            master = get.return_value
+            master.program_course = master.program_course_set = {}
+            master.instance_course = {88: 10504}
+            master.course_sets = {10504: (10005, 2000, 1, 1)}
+            race, = extract(body)
+        self.assertEqual(len(race["markers"]), 5)
+        self.assertEqual(race["runners"][0]["spurt"], 1350.5)
+        self.assertEqual(race["runners"][0]["trainer"], "First")
+        self.assertIsNone(race["runners"][1]["spurt"])
+
+    def test_missed_packet_uses_matching_local_race(self):
+        snapshot = {"race": {"time": .35, "finish": .9}}
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, LOCALAPPDATA=tmp):
+            folder = Path(tmp) / "Documents" / "Saved races" / "Champions meeting"
+            folder.mkdir(parents=True)
+            horses = [{"finishOrder": 0, "finishTimeRaw": .9,
+                       "responseHorseData": {"frame_order": 2, "trainer_name": "Second"}}]
+            record = {"raceHorse": horses, "raceType": "Champions", "simDataBase64": scenario(),
+                      "private": "never export"}
+            file = folder / "match.json"
+            file.write_text(json.dumps(record))
+            (folder / "partial.json").write_text("{")
+            (folder / "wrong.json").write_text(json.dumps(dict(record, raceHorse=[])))
+            app = create_app(CarrotBlenderUdp())
+            client = TestClient(app)
+            probe = Path(tmp) / "RiceSetupProbe"
+            probe.mkdir(exist_ok=True)
+            (probe / "live.json").write_text(json.dumps(snapshot))
+            with patch.object(Path, "home", return_value=Path(tmp)):
+                data = client.get("/api/races?follow=true").json()
+                self.assertEqual(data["clock"], {"matched": True, "time": .35, "index": 0})
+                self.assertEqual(data["races"][0]["runners"][1]["trainer"], "Second")
+                self.assertNotIn("never export", json.dumps(data))
+                self.assertTrue(data["revision"])
+                self.assertFalse(client.get("/api/races", params={"revision": data["revision"]}).json()["races"])
+                self.assertIsNone(saved_replay({"race": {"time": .35, "finish": .91}}))
+                os.utime(file, (1, 1))
+                self.assertIsNone(saved_replay(snapshot))
+
     def test_nested_replay_binds_outer_roster(self):
         body = {"single_mode_load_common": {"race_start_info": {"race_horse_data": [
             {"frame_order": 2, "trainer_name": "Second"}]},

@@ -176,6 +176,7 @@ class Master:
         self.program_min_fans: dict[int, int] = {}
         self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
         self.program_course: dict[int, tuple[str, int, int, int]] = {}  # program -> (name, distance m, ground 1 turf / 2 dirt, fan_set_id)
+        self.program_course_set: dict[int, int] = {}
         self.fan_counts: dict[int, dict[int, int]] = {}                # fan_set_id -> {finish (1-based): fans}
         self.route_goals: dict[int, tuple[int, int, int, int, int, int]] = {}   # route_race id -> (turn, sort, type, cond, v1, v2)
         self.velocity_skills: set[int] = set()     # skills with a target-speed effect (ability_type 27)
@@ -260,6 +261,9 @@ class Master:
                 pass  # Older or partial databases can still supply courses and grades.
             try:    # race-list data (Milestone 6): name, course, fans by finish
                 names = dict(q('select "index", text from text_data where category = 28'))
+                self.program_course_set = dict(q(
+                    "select p.id, r.course_set from single_mode_program p "
+                    "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id"))
                 self.program_course = {pid: (names.get(ri, f"race {pid}"), dist, ground, fset) for pid, ri, dist, ground, fset in q(
                     "select p.id, p.race_instance_id, cs.distance, cs.ground, p.fan_set_id from single_mode_program p "
                     "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id "

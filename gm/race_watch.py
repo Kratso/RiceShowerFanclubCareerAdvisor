@@ -2,13 +2,56 @@
 import base64
 import gzip
 import io
+import json
 import math
+import os
 import struct
+import time
 import zlib
+from pathlib import Path
+from functools import lru_cache
 
 from .parse import default_master
 
 STYLES = {1: "Front", 2: "Pace", 3: "Late", 4: "End"}
+
+
+@lru_cache(maxsize=1)
+def _corners():
+    try:
+        path = Path(__file__).resolve().parents[1] / "data" / "race_corners.json"
+        return json.loads(path.read_bytes())["courses"]
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
+def course_markers(distance, course_id):
+    """Fixed course boundaries in metres. A runner's actual spurt is separate."""
+    if not distance:
+        return []
+    marks = [dict(label="Pace Down break", at=distance*10/24),
+             dict(label="Late race", at=distance*16/24),
+             dict(label="Last spurt", at=distance*20/24)]
+    turns = _corners().get(str(course_id))
+    if turns and turns[0] == distance:
+        _, c3, c4, straight = turns
+        marks.extend([dict(label="C3", at=c3, end=c4), dict(label="C4", at=c4, end=straight)])
+    return sorted(marks, key=lambda mark: mark["at"])
+
+
+def _finish_distance(frames, runners):
+    """Some room responses omit the course. Only infer a distance near a 100 m boundary."""
+    for i, runner in enumerate(runners, 1):
+        if runner["rank"] != 1:
+            continue
+        for a, b in zip(frames, frames[1:]):
+            if a[0] <= runner["finish"] <= b[0]:
+                f = (runner["finish"] - a[0]) / (b[0] - a[0])
+                m = a[i][0] + f * (b[i][0] - a[i][0])
+                distance = round(m / 100) * 100
+                if 800 <= distance <= 4000 and abs(m - distance) < 3:
+                    return distance
+    return None
 
 
 def match_clock(snapshot, races):
@@ -25,6 +68,55 @@ def match_clock(snapshot, races):
         return {"matched": False, "time": current}
     i = matches[0]
     return {"matched": True, "index": i, "time": min(current, races[i]["frames"][-1][0])}
+
+
+def saved_replay(snapshot, folder=None):
+    """Recover a missed UDP response from recent local HorseACT replays.
+
+    Only the probe's clock can select a race. Never return the raw archive or
+    assume the newest file is the one playing (especially in Team Trials).
+    """
+    if not match_clock(snapshot, []):
+        return None
+    folder = folder or Path.home() / "Documents" / "Saved races"
+    cutoff = time.time() - 12 * 3600
+    recent = []
+    try:
+        groups = [folder] + [p for p in folder.iterdir() if p.is_dir() and p.name != "API responses"]
+    except OSError:
+        return None
+    for group in groups:
+        try:
+            with os.scandir(group) as entries:
+                for entry in entries:
+                    if not entry.name.lower().endswith(".json") or not entry.is_file(follow_symlinks=False):
+                        continue
+                    info = entry.stat()
+                    if info.st_mtime >= cutoff and info.st_size <= 8_000_000:
+                        recent.append((info.st_mtime, entry.path))
+        except OSError:
+            continue
+    found = None
+    for _, path in sorted(recent, reverse=True)[:32]:
+        try:
+            data = json.loads(Path(path).read_bytes())
+            horses = data["raceHorse"]
+            if not any(h["finishOrder"] == 0 and
+                       abs(h["finishTimeRaw"] - snapshot["race"]["finish"]) < .001 for h in horses):
+                continue
+            start = {"race_horse_data_array": [h["responseHorseData"] for h in horses],
+                     "race_instance_id": (data.get("raceInstanceMaster") or {}).get("id")}
+            mode = "Champions Meeting" if data.get("raceType") == "Champions" else "Saved race"
+            race = decode(data["simDataBase64"], start, default_master(), mode)
+            if not match_clock(snapshot, [race])["matched"]:
+                continue
+            if found and found != race:
+                return None
+            found = race
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, struct.error, EOFError,
+                zlib.error, RecursionError, OverflowError):
+            continue
+    return found
 
 
 def decode(scenario, start, master, mode=None):
@@ -71,7 +163,7 @@ def decode(scenario, start, master, mode=None):
     gates = {h["frame_order"]: h for h in field}
     runners = []
     for gate in range(1, count + 1):
-        rank, finish = take("i23xf")
+        rank, spurt, finish = take("i14xf5xf")
         h = gates.get(gate, {})
         name = (master.mob_names.get(h.get("mob_id")) or master.chara_names.get(h.get("chara_id"))
                 or f"Runner {gate}")
@@ -79,7 +171,8 @@ def decode(scenario, start, master, mode=None):
         trainer = next((v.strip() for v in (h.get("trainer_name"), h.get("owner_trainer_name"))
                         if isinstance(v, str) and v.strip()), "")
         runners.append(dict(name=name, trainer=trainer, style=STYLES.get(h.get("running_style"), "—"),
-                            trainee=trainee, rank=rank + 1, finish=finish))
+                            trainee=trainee, rank=rank + 1, finish=finish,
+                            spurt=round(spurt, 3) if spurt > 0 else None))
 
     skip(take("i")[0])
     events = []
@@ -93,13 +186,17 @@ def decode(scenario, start, master, mode=None):
             size -= 8
         skip(size - 6)
 
-    course = master.program_course.get(start.get("program_id"))
+    program = start.get("program_id")
+    cid = (master.program_course_set.get(program) or start.get("race_course_set_id")
+           or master.instance_course.get(start.get("race_instance_id")))
+    course = master.program_course.get(program)
     if not course:
-        course = master.course_sets.get(master.instance_course.get(start.get("race_instance_id")))
+        course = master.course_sets.get(cid)
     title = mode or (course[0] if course and isinstance(course[0], str) else "Race")
     if course:
         title += f" · {course[1]} m · {'Turf' if course[2] == 1 else 'Dirt'}"
-    return dict(title=title, distance=course[1] if course else None,
+    distance = course[1] if course else _finish_distance(frames, runners)
+    return dict(title=title, distance=distance, markers=course_markers(distance, cid),
                 runners=runners, frames=frames, events=sorted(events))
 
 
@@ -112,6 +209,9 @@ def _scenarios(body, parent=None, depth=0):
     if body.get("race_scenario"):
         result = body.get("race_result")
         room = isinstance(result, dict) and "room_id" in result
+        race_info = result if room else body
+        if race_info.get("race_instance_id") and isinstance(start, dict):
+            start = dict(start, race_instance_id=race_info["race_instance_id"])
         yield start or body, body["race_scenario"], "Room match" if room else None
     if depth >= 4:
         return
