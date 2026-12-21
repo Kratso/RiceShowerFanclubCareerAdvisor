@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -32,9 +33,11 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
-from gm.sparks import SparkStore
-from gm.inspiration import inspiration_panel
 from gm.io import ROOT, load_config
+from gm.sparks import SparkStore
+from gm.career import CareerSetup, planner_data
+from gm.live_setup import LiveSetup, read_probe, restore_roster, BAD
+from gm.inspiration import inspiration_panel
 from gm.mechanics import Color, FragType
 from gm.serialize import MOOD_LABELS, advice_to_dict
 from gm.state import DISTANCES, STATS, STYLES, RunState
@@ -71,8 +74,13 @@ class Hub:
         self.last_state: RunState | None = None
         self.last_origin = ""
         self.latest: dict | None = None        # last "advice" message
+        self.phase = "idle"
         self.sparks = None
+        self.planner = None
         self.lineage = None
+        self.offers = None
+        self.offer_seq = 0
+        self.training = None
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
         self.count = 0
@@ -80,7 +88,7 @@ class Hub:
         self.on_finish = None                  # callback(run_id): write that career's report and decision log
 
     def _status(self, level: str, message: str, origin: str = "") -> dict:
-        return {"type": "status", "meta": {"advisor": self.advisor, "level": level, "message": message, "origin": origin,
+        return {"type": "status", "meta": {"phase": self.phase, "setup_seq": self.planner.seq if self.planner else 0, "training": self.training, "offer_seq": self.offer_seq, "advisor": self.advisor, "level": level, "message": message, "origin": origin,
                                            "source": self.source.describe(), "at": time.time()}}
 
     def _load_cfg(self) -> str | None:
@@ -95,10 +103,48 @@ class Hub:
 
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
+        if self.planner:
+            try:
+                self.planner.observe(ev, self.store())
+            except OSError as exc:
+                self.status = self._status("error", f"Could not save career setup: {exc}", ev.origin)
+                return [self.status]
         if ev.lineage:
             self.lineage = ev.lineage
+        if ev.training:
+            self.phase = "training"
+            self.offers = self.latest = self.finish = self.last_state = None
+            self.lineage = ev.lineage
+            card = ev.training["card"]
+            cards = self.sparks.catalog.get("cards", {}) if self.sparks else {}
+            name = cards.get(card) or cards.get(str(card)) or f"Trainee {card}"
+            self.training = dict(ev.training, name=name)
+            if self.planner:
+                self.training["plan"] = self.planner.context(self.store(), self.cfg)
+            self.status = self._status("ok", "Independent training", ev.origin)
+            return [self.status]
+        if ev.offers or ev.phase or ev.kind in ("finish", "state"):
+            self.training = None
+        if ev.offers:
+            self.phase = "selection"
+            self.last_state = self.latest = self.finish = None
+            self.offers = (self.lineage, ev.offers)
+            self.offer_seq += 1
+            self.status = self._status("ok", "Comparing spark choices", ev.origin)
+            return [self.status]
+        if ev.phase or ev.kind in ("finish", "state"):
+            self.offers = None
+            self.phase = ev.phase or ("idle" if ev.kind == "finish" else "career")
+            if self.phase != "career":
+                self.lineage = None
+                self.last_state = self.latest = None
+                if ev.kind != "finish":
+                    self.finish = None
         if ev.kind == "finish" and ev.finish:
             return self.handle_finish(ev)
+        if ev.phase == "setup":
+            self.status = self._status("ok", "Career setup · choose a goal and preset", ev.origin)
+            return [self.status]
         if ev.kind != "state":
             self.status = self._status("error" if ev.kind == "error" else "skip", ev.message, ev.origin)
             return [self.status]
@@ -108,6 +154,9 @@ class Hub:
         self.last_state, self.last_origin = ev.state, ev.origin
         try:
             data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
+            if self.planner:
+                data["careerPlan"] = self.planner.context(self.store(), self.cfg)
+                data["sparkPresets"] = self.planner.preset_names()
             if ev.state.inspirations:
                 roster = self.sparks.roster.get("rows", []) if self.sparks else []
                 data["inspiration"] = inspiration_panel(ev.state, self.lineage, roster)
@@ -233,6 +282,12 @@ class Hub:
             if state.chara_name:
                 entry["chara_name"] = state.chara_name
         if scope == "run":
+            if entry is not None:
+                name = body.get("spark_preset", old.get("spark_preset"))
+                if name:
+                    if not self.planner or name not in self.planner.preset_names():
+                        return 400, {"ok": False, "error": "Choose an existing spark preset."}
+                    entry["spark_preset"] = name
             store.set_run(run_key(state), entry)
         else:
             store.set_character(state.chara_id, entry)
@@ -318,6 +373,8 @@ class Updater:
 
     def between_careers(self) -> bool:
         h = self.hub
+        if getattr(h, "phase", None) in ("training", "selection"):
+            return False
         return h.finish is not None or h.last_state is None or h.last_state.turn >= 78
 
     def snapshot(self) -> dict:
@@ -491,20 +548,74 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     `resume`: events shown before the source sends anything (the last saved state).
     `captures`: the folder the reports are rebuilt from (None = no rebuild button)."""
     hub = Hub(source, config_path, store_path)
-    hub.sparks = SparkStore(hub.config_path.parent / "runs" / "sparks", lambda: hub.cfg)
     hub._load_cfg()   # fail fast on a broken config at startup
+
+    sparks = SparkStore(hub.config_path.parent / "runs" / "sparks", lambda: hub.cfg)
+    hub.sparks = sparks
+    hub.planner = CareerSetup(sparks)
+
+    live = LiveSetup(hub.planner, captures)
+    hub.probe = None
+
+    async def watch_probe():
+        previous = None
+        observed = False
+        outside = None
+        while True:
+            if hub.phase in ("setup", "training") and previous != hub.phase:
+                live.refresh()
+            previous = hub.phase
+            if hub.phase == "setup" or (captures and hub.phase == "idle"):
+                frame = await asyncio.to_thread(read_probe, live.probe, hub.planner)
+                if frame and hub.phase == "idle":
+                    await hub.process([SourceEvent("skip", "Hachimi", phase="setup")])
+                if frame:
+                    observed = True
+                    outside = None
+                elif frame == {} and observed and hub.phase == "setup":
+                    outside = outside or time.monotonic()
+                    if time.monotonic()-outside > 3:
+                        # Leaving the setup view can precede the start packet.
+                        # Keep the staged plan until the feed confirms the transition.
+                        hub.phase = "idle"
+                        hub.status = hub._status("ok", "Outside career setup", "Hachimi")
+                        await hub.broadcast([hub.status])
+                        observed = False
+                else:
+                    outside = None
+                hub.probe = (frame or None) if hub.phase=="setup" else None
+            else:
+                observed = False
+                hub.probe = None
+            await asyncio.sleep(.25 if hub.phase == "setup" else .85)
+
+    async def watch_master():
+        while True:
+            await asyncio.to_thread(sparks.refresh)
+            await asyncio.sleep(30)
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         await asyncio.to_thread(source.start)
+        if captures and not sparks.catalog:
+            await asyncio.to_thread(sparks.refresh)
+        await asyncio.to_thread(restore_roster, sparks, live.folder)
         await hub.process(resume or [])                                   # the last saved state, if any
         await hub.process(await asyncio.to_thread(source.poll))   # snapshot ready before the first client
         task = asyncio.create_task(hub.pump())
+        watcher = asyncio.create_task(watch_master())
+        observer = asyncio.create_task(watch_probe())
         app.state.updater.start()                                          # update notice (gm/update.py)
         try:
             yield
         finally:
             app.state.updater.stop()
+            observer.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await observer
+            watcher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await watcher
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -512,6 +623,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
 
     app = FastAPI(title="Rice Shower Advisor", lifespan=lifespan)
     app.state.hub = hub
+    app.state.live_setup = live
     app.state.reports = REPORTS
     app.state.builder = ReportBuilder(captures, REPORTS, hub)
     hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
@@ -611,6 +723,105 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
             return HTMLResponse("<p>No run report yet. Write one with <code>py tools/report.py captures</code> "
                                 "(it goes to runs/report/).</p>", status_code=404)
         return FileResponse(p, headers={"Cache-Control": "no-store"})
+
+    @app.get("/career-setup")
+    def career_page():
+        return FileResponse(INDEX.with_name("career_setup.html"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/career-setup")
+    async def career_setup():
+        planner = hub.planner
+        data = await asyncio.to_thread(planner_data, sparks, planner.rentals)
+        data.update(events=list(pvp_events(hub.cfg).values()), links=planner.data["links"],
+                    pending=planner.data.get("pending"), phase=hub.phase, seq=planner.seq,
+                    warning=sparks.warning, training=hub.training)
+        return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/training-preset")
+    async def training_preset(body: dict = Body(...)):
+        planner = hub.planner
+        run = planner.run
+        if not run or not hub.training or hub.training["start"] != body.get("start"):
+            return JSONResponse({"error":"Independent run changed."}, status_code=409)
+        name = body.get("preset")
+        if name not in planner.preset_names():
+            return JSONResponse({"error":"Unknown preset."}, status_code=400)
+        store = hub.store()
+        store.set_run(run, {**(store.run(run) or {}), "spark_preset":name})
+        hub.training["plan"] = planner.context(store, hub.cfg)
+        hub.status = hub._status("ok", "Independent training")
+        await hub.broadcast([hub.status])
+        return {"preset":name}
+
+    @app.get("/api/setup-live")
+    async def setup_live():
+        return JSONResponse(dict(frame=hub.probe if hub.phase=="setup" else None,
+                                 phase=hub.phase, seq=hub.planner.seq), headers={"Cache-Control":"no-store"})
+
+    @app.post("/api/setup-forecast")
+    async def setup_forecast(body: dict = Body(...)):
+        try:
+            return await asyncio.to_thread(live.report, body, hub.training, hub.lineage)
+        except BAD + (sqlite3.Error,):
+            return {"error":"Forecast unavailable. Check the game database and selected lineup."}
+
+    @app.post("/api/career-setup")
+    async def stage_career(body: dict = Body(...)):
+        if hub.phase != "setup" or body.get("seq") != hub.planner.seq:
+            return JSONResponse({"error": "This setup has ended or changed. Reopen the current setup."}, status_code=409)
+        try:
+            if body.get("clear"):
+                hub.planner.update(pending=None)
+                return {"pending": None}
+            return hub.planner.stage(body, hub.cfg)
+        except (ValueError, TypeError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+
+    @app.get("/presets")
+    def presets_page():
+        return FileResponse(INDEX.with_name("presets.html"), headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/sparks")
+    def spark_data(revision: int = -1):
+        data = sparks.snapshot(revision)
+        return Response(status_code=204) if data is None else JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/sparks/offers")
+    def spark_offers():
+        snapshot = hub.offers
+        result = sparks.offer_data(*snapshot, rentals=hub.planner.rentals,
+                                   rental_ids=hub.planner.rental_ids) if snapshot else {"offers": []}
+        result["plan"] = hub.planner.context(hub.store(), hub.cfg)
+        return result
+
+    @app.post("/api/sparks/import")
+    def import_presets(body: dict = Body(...)):
+        try:
+            sparks.import_presets(body)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return {"ok": True}
+
+    @app.post("/api/sparks/presets")
+    def save_preset(body: dict = Body(...)):
+        try:
+            sparks.save(body)
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return {"ok": True}
+
+    @app.post("/api/sparks/roster")
+    def import_roster(body: list = Body(...)):
+        try:
+            sparks.ingest(body)
+        except (ValueError, KeyError, TypeError, OverflowError):
+            return JSONResponse({"error": "Choose a veteran list exported as JSON."}, status_code=400)
+        return {"ok": True}
+
+    @app.post("/api/sparks/refresh")
+    def refresh_sparks():
+        sparks.refresh(force=True)
+        return {"warning": sparks.warning}
 
     @app.get("/reports")
     async def reports_page():

@@ -9,7 +9,7 @@ scored like the main turn's race option, per race:
   false` goes back to `races.entry.grade_mult` x the flat `weights.race_base`;
 * fit: the trainee's distance and ground aptitude for the course (`races.entry.fit`): a
   B-or-worse course mostly loses, and so mostly misses the rewards;
-* fans for 1st (master.mdb `single_mode_fan_count`) while the run is behind its fan curve;
+* expected fans across finishes while the run is behind its fan curve;
 * the trainee's secret events (gm.characters) and the run's result objectives for this race.
 
 Continues. After a race the client gets the replay (`race_scenario`: base64 gzip
@@ -36,6 +36,25 @@ DEFAULT_CONTINUES = {"reserve": 1, "secret_min": 2}
 GROUND = {1: "turf", 2: "dirt"}
 APT = "GFEDCBAS"
 
+# Finish counts among 15 non-wins in docs/fan_rewards.csv. Their base payouts
+# averaged 23.46% of first place, used when the finish table is unavailable.
+NON_WIN_COUNTS = {2: 5, 3: 4, 4: 2, 6: 1, 8: 1, 12: 2}
+
+
+def expected_fans(state: RunState, payouts: dict[int, int], fallback: int,
+                  win_prob: float) -> tuple[float, float]:
+    """Expected fans and winning fans for scoring only. The deadline planner
+    uses RunState.projected_fans directly, without either empirical adjustment.
+    """
+    win = state.projected_fans(payouts.get(1, fallback))
+    if all(place in payouts for place in NON_WIN_COUNTS):
+        loss = sum(n * state.projected_fans(payouts[place]) for place, n in NON_WIN_COUNTS.items())
+        loss /= sum(NON_WIN_COUNTS.values())
+    else:
+        loss = win * 0.2346
+    p = max(0.0, min(1.0, win_prob))
+    return 1.07 * (p * win + (1 - p) * loss), 1.07 * win
+
 
 @dataclass
 class RaceOption:
@@ -48,6 +67,7 @@ class RaceOption:
     value: float
     reasons: list[str] = field(default_factory=list)
     grade_id: int = 0
+    bonuses: dict[str, float] = field(default_factory=dict)
 
 
 def _sec(cfg: dict, key: str, default: dict) -> dict:
@@ -83,8 +103,12 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
     mult = ev.race_bonus_mult(state)
     scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
     short = ev.fan_goal(state.turn, cfg) - state.fans
+    objectives = ev.goal_objective_values(state, cfg)
     out = []
     for pid in sorted(state.races_on_offer):
+        required = m.required_fans(pid)
+        if state.fans < required:
+            continue
         course = m.program_course.get(pid)
         info = m.career_program(pid)
         if not course or not info:
@@ -100,10 +124,15 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
             bd["race"] = w.get("race_base", 30) * scale * e["grade_mult"].get(grade, 0.3) * fit
         if apt:
             why.append(apt + ("" if fit >= 1 else f": {fit:.0%} of the rewards expected"))
-        fans = m.fan_counts.get(fset, {}).get(1, 0)
+        fans, win_fans = expected_fans(state, m.fan_counts.get(fset, {}), rc.get("fans_per_race", 0), p)
+        if required:
+            why.append(f"{required:,} fans required ({state.fans:,} now)")
+        if win_fans:
+            bonus = f" with +{state.fan_bonus}% Fan Bonus" if state.fan_bonus else ""
+            gap = f" ({short:,.0f} behind the curve)" if short > 0 else ""
+            why.append(f"≈{fans:,.0f} fans expected, ≈{win_fans:,.0f} for 1st{bonus}{gap}")
         if short > 0 and fans:
-            bd["fans"] = min(fans * p, short) / 1000 * rc.get("fan_value_per_1000", 0)
-            why.append(f"{fans:,} fans for 1st ({short:,.0f} behind the curve)")
+            bd["fans"] = min(fans, short) / 1000 * rc.get("fan_value_per_1000", 0)
         one = copy.copy(state)
         one.races_on_offer = frozenset({pid})
         cmd = Command(id="race", kind="race")
@@ -111,12 +140,13 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
         if sv:
             bd["secret"] = sv * (fit if fit < 1 else 1.0)
             why += sr
-        gv, gr = ev.goal_objective_value(one, cfg)
+        gv, gr = objectives.get(pid, (0.0, []))
         if gv:
-            bd["objective"] = gv * (fit if fit < 1 else 1.0)
+            bd["objective_goal"] = gv * fit
             why += gr
         out.append(RaceOption(pid, name, ev.GRADE_NAMES.get(grade, str(grade)), dist,
-                              GROUND.get(ground, "?"), fit, round(sum(bd.values()), 1), why, grade))
+                              GROUND.get(ground, "?"), fit, round(sum(bd.values()), 1), why, grade,
+                              {k: v for k, v in bd.items() if k != "race"}))
     return sorted(out, key=lambda r: r.value, reverse=True)
 
 

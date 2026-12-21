@@ -128,8 +128,9 @@ def skill_tags_of(condition: str) -> SkillTags:
 VELOCITY_ABILITIES = (21, 22, 27)           # skill_data ability_type: current speed (21, 22), target speed (27)
 RAMONU_WIT = 30134                          # [Radiant] Mejiro Ramonu: Training Effectiveness per velocity skill
 RACE_BONUS_EFFECT = 15                      # support_card_effect_table.type: Race Bonus
+FAN_BONUS_EFFECT = 16
 HINT_LEVEL_EFFECT = 17                      # support_card_effect_table.type: Hint Lv Up (extra levels per hint)
-CARD_EFFECTS = (RACE_BONUS_EFFECT, HINT_LEVEL_EFFECT)
+CARD_EFFECTS = (RACE_BONUS_EFFECT, FAN_BONUS_EFFECT, HINT_LEVEL_EFFECT)
 # single_mode_hint_gain hint_gain_type 1 (the card's stat hint): hint_value_1 -> stat
 HINT_STAT = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit", 30: "sp"}
 EFFECT_LEVELS = (1, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50)   # init, limit_lv5 .. limit_lv50
@@ -152,11 +153,13 @@ class Master:
         self.crystal_groups: dict[tuple[int, int], tuple[int, int, int]] = {}  # (chara, level) -> (passive, active, turns)
         self.chara_names: dict[int, str] = {}
         self.story_names: dict[int, str] = {}       # text_data 181: event titles by story_id (M5)
+        self.support_chains: dict[int, dict[int, tuple[int, int]]] = {}  # card -> story -> (step, total)
         self.skill_names: dict[int, str] = {}       # text_data 47
         self.condition_names: dict[int, str] = {}   # text_data 142: Practice Perfect, Night Owl, ...
         self.card_names: dict[int, str] = {}        # text_data 75
         # Race Bonus (support_card_effect_table type 15) per card: (rarity, effect row, unique effect)
         self.card_race_rows: dict[int, tuple[int, tuple | None, tuple | None]] = {}
+        self.card_fan_rows: dict[int, tuple | None] = {}
         self.card_hint_rows: dict[int, tuple | None] = {}           # Hint Lv Up (type 17) effect row per card
         self.card_levels: dict[int, list[tuple[int, int]]] = {}   # rarity -> [(level, total_exp)]
         # Skill conditions (skill_data.condition_1/2): which styles / distances / grounds a skill
@@ -169,6 +172,7 @@ class Master:
         self.skill_grade: dict[int, int] = {}                   # skill_data.grade_value: the skill's share of the rating
         self.rank_bands: list[tuple[int, int, int]] = []        # single_mode_rank: (rank, min rating, max rating)
         self.program_base: dict[int, int] = {}      # single_mode_program id -> base program (objective copies)
+        self.program_min_fans: dict[int, int] = {}
         self.program_info: dict[int, tuple[int, int, int, int]] = {}   # program -> (permission, month, half, grade)
         self.program_course: dict[int, tuple[str, int, int, int]] = {}  # program -> (name, distance m, ground 1 turf / 2 dirt, fan_set_id)
         self.fan_counts: dict[int, dict[int, int]] = {}                # fan_set_id -> {finish (1-based): fans}
@@ -217,6 +221,15 @@ class Master:
                     "select id, support_card_type, command_id, chara_id from support_card_data"):
                 kind = {2: "friend", 3: "group"}.get(ctype) or CARD_COMMAND_TYPE.get(cmd, "")
                 self.cards[cid] = CardInfo(cid, kind, chara, names.get(cid, ""))
+            # Group cards use the same progress fields for outings.
+            try:
+                for cid, story, step, total in q(
+                        "select support_card_id, story_id, show_progress_1, show_progress_2 from single_mode_story_data s "
+                        "join support_card_data c on c.id = s.support_card_id where c.support_card_type = 1 "
+                        "and show_progress_2 > 1 and show_progress_1 between 1 and show_progress_2"):
+                    self.support_chains.setdefault(cid, {})[story] = (step, total)
+            except sqlite3.Error:
+                pass  # older databases without story progress
             for rid, turn, cond, ctype in q(
                     "select id, turn, condition_id, condition_type from single_mode_route_race"):
                 self.route_races[rid] = (turn, cond, ctype)
@@ -239,6 +252,10 @@ class Master:
                     "join race_instance ri on ri.id = p.race_instance_id join race r on r.id = ri.race_id")}
             except sqlite3.Error:
                 self.program_base, self.program_info = {}, {}
+            try:
+                self.program_min_fans = dict(q("select id, need_fan_count from single_mode_program"))
+            except sqlite3.Error:
+                pass  # Older or partial databases can still supply courses and grades.
             try:    # race-list data (Milestone 6): name, course, fans by finish
                 names = dict(q('select "index", text from text_data where category = 28'))
                 self.program_course = {pid: (names.get(ri, f"race {pid}"), dist, ground, fset) for pid, ri, dist, ground, fset in q(
@@ -281,11 +298,13 @@ class Master:
             for cid, rarity, eff, uni in q(
                     "select id, rarity, effect_table_id, unique_effect_id from support_card_data"):
                 self.card_race_rows[cid] = (rarity, rows[RACE_BONUS_EFFECT].get(eff), uniq.get(uni))
+                self.card_fan_rows[cid] = rows[FAN_BONUS_EFFECT].get(eff)
                 self.card_hint_rows[cid] = rows[HINT_LEVEL_EFFECT].get(eff)
             for rarity, lvl, exp in q("select rarity, level, total_exp from support_card_level order by level"):
                 self.card_levels.setdefault(rarity, []).append((lvl, exp))
         except sqlite3.Error:
             self.card_race_rows, self.card_levels, self.card_hint_rows = {}, {}, {}
+            self.card_fan_rows = {}
 
     def _load_skill_tags(self, q) -> None:
         try:
@@ -363,6 +382,12 @@ class Master:
         lvl = self.card_level(rarity, exp, limit_break)
         return _effect_at(row, lvl) + _unique(uniq, lvl, RACE_BONUS_EFFECT)
 
+    def card_fan_bonus(self, card_id: int, exp: int, limit_break: int) -> int:
+        """Fan Bonus (%) from this card at its current level."""
+        rarity, _, uniq = self.card_race_rows.get(card_id, (3, None, None))
+        lvl = self.card_level(rarity, exp, limit_break)
+        return _effect_at(self.card_fan_rows.get(card_id), lvl) + _unique(uniq, lvl, FAN_BONUS_EFFECT)
+
     def card_hint_levels(self, card_id: int, exp: int, limit_break: int) -> int:
         """Hint levels one hint from this card gives: 1 + its Hint Lv Up at its level (+ unique
         effect). Checked on the recorded runs: +1 from a card without it, +3 / +5 from cards
@@ -377,10 +402,17 @@ class Master:
 
     def race_bonus(self, support_card_array) -> int | None:
         """The deck's total Race Bonus (%), the borrowed card included. None without master.mdb."""
+        return self._deck_bonus(support_card_array, self.card_race_bonus)
+
+    def fan_bonus(self, support_card_array) -> int | None:
+        """Total Fan Bonus (%) from all supports, including the borrowed card."""
+        return self._deck_bonus(support_card_array, self.card_fan_bonus)
+
+    def _deck_bonus(self, support_card_array, card_bonus) -> int | None:
         if not self.card_race_rows or not support_card_array:
             return None
-        return sum(self.card_race_bonus(int(c.get("support_card_id") or 0), int(c.get("exp") or 0),
-                                        int(c.get("limit_break_count") or 0)) for c in support_card_array)
+        return sum(card_bonus(int(c.get("support_card_id") or 0), int(c.get("exp") or 0),
+                              int(c.get("limit_break_count") or 0)) for c in support_card_array)
 
     # ------------------------------------------------------------ lookups
 
@@ -436,6 +468,25 @@ class Master:
         info = self.program_info.get(self.program_base.get(program_id, program_id)) or self.program_info.get(program_id)
         return info if info and info[0] in CAREER_PERMISSIONS else None
 
+    def required_fans(self, program: int) -> int:
+        return self.program_min_fans.get(self.program_base.get(program, program),
+                                         self.program_min_fans.get(program, 0))
+
+    def winning_fans(self, program: int, fallback: int = 0) -> int:
+        course = self.program_course.get(program) or self.program_course.get(self.program_base.get(program))
+        return self.fan_counts.get(course[3], {}).get(1, fallback) if course else fallback
+
+    def career_calendar(self) -> dict[int, list[int]]:
+        """Scheduled optional programs by turn, excluding route copies and debuts."""
+        out = {}
+        for pid, (perm, month, half, grade) in self.program_info.items():
+            if pid in self.program_base or not 0 < grade < 900:
+                continue
+            for year in CAREER_PERMISSIONS.get(perm, ()):
+                turn = (year - 1) * 24 + (month - 1) * 2 + half
+                out.setdefault(turn, []).append(pid)
+        return out
+
     def race_turns_by_grade(self, grade: int) -> set[int]:
         """Career turns with a race of `grade` or better (lower number = higher grade: 100 = G1)."""
         out = set()
@@ -474,12 +525,18 @@ def _unique(uniq, lvl: int, effect: int) -> int:
     return (uniq[2] if uniq[1] == effect else 0) + (uniq[4] if uniq[3] == effect else 0)
 
 
+def publish_master(candidate: Master) -> None:
+    """Replace the shared lookup only after the new database passed validation."""
+    if candidate.available:
+        _cache[str(candidate.path)] = candidate
+
+
 def get_master(path: str | Path | None = None, config: dict | None = None) -> Master:
     """Shared instance per path (the tables are read once)."""
     p = Path(path) if path else resolve_path(config)
-    key = str(p)
+    key = str(Path(p).resolve())
     if key not in _cache:
-        _cache[key] = Master(p)
+        _cache.setdefault(key, Master(p))
     return _cache[key]
 
 

@@ -56,7 +56,7 @@ class Command:
 @dataclass
 class EventEffect:
     """One line of an event choice's outcome (decoded `gain_param_array` entry, gm.events)."""
-    kind: str                  # stat | sp | energy | max_energy | mood | bond | hint | status | shard | other
+    kind: str                  # stat | sp | energy | max_energy | mood | bond | hint | status | shard | drop | other
     target: str = ""           # stat name, skill id, chara/card id, condition id, colour value
     amount: int = 0            # signed
     raw: tuple = ()            # (display_id, effect_value_0, effect_value_1, effect_value_2)
@@ -110,10 +110,12 @@ class RunState:
     conditions: frozenset = frozenset()                   # condition ids on the trainee (chara_effect_id_array)
     run_goals: list = field(default_factory=list)         # fan / race-result objectives (master.run_goals)
     deck_cards: dict = field(default_factory=dict)     # support card id -> bond, the deck (incl. the borrowed card)
+    chains: list[dict] = field(default_factory=list)  # deck support chain snapshots
     inspirations: dict = field(default_factory=dict)  # turn -> position/factor pairs, None while rolling
     inspiration_active: bool = False
     deck_charas: Optional[dict] = None                 # chara id -> bond for the deck's cards; None = unknown (no master.mdb)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
+    fan_bonus: Optional[int] = None    # deck total Fan Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})
     wisdom_ready: bool = False
     commands: list[Command] = field(default_factory=list)
@@ -157,6 +159,10 @@ class RunState:
     def debut_turn(self) -> int | None:
         """The first objective race is the Make Debut; None = unknown (calendar default)."""
         return min(self.objective_turns) if self.objective_turns else None
+
+    def projected_fans(self, base: int) -> int:
+        """Estimated race payout after the deck's Fan Bonus, rounded down to whole fans."""
+        return base * (100 + (self.fan_bonus or 0)) // 100
 
     def cap(self, stat: str) -> int:
         """The packet's stat cap when known, else the scenario default."""

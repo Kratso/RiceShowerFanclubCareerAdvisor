@@ -1,0 +1,496 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Career setup · Rice Shower Advisor</title>
+<style>
+:root{color-scheme:dark;--bg:#0e111a;--panel:#171d29;--line:#30384a;--muted:#a3afc5;--text:#eff4ff;--mint:#68e9c2;--pink:#ffa1ca;--blue:#94c1ff;--gold:#ffda8a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1410px,96%);margin:auto;padding:16px 0 42px}
+h1,h2,h3,p{margin:0}h1{font-size:23px;letter-spacing:-.7px}h2{font-size:17px}small,.muted,p,summary{color:var(--muted);font-size:12px}
+header,.row,.between,.switch{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.between,header{justify-content:space-between}
+header{padding:0 2px 16px}
+button,input,select{font:inherit;min-width:0;background:#222a3a;color:var(--text);border:1px solid #354057;border-radius:8px;padding:8px 11px}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover,select:hover{border-color:var(--mint)}
+button.active,.primary{color:#092b26;background:var(--mint);border-color:var(--mint)}
+.switch{gap:2px;background:#0f141f;border:1px solid var(--line);border-radius:10px;padding:3px}
+.switch button{border:0;background:transparent;color:var(--muted);font-size:13px;padding:6px 12px}
+.switch .active{color:var(--mint);background:#233e41}
+section,article{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px}
+label,.label,th{font-size:10.5px;letter-spacing:1.05px;text-transform:uppercase;font-weight:650;color:var(--muted)}
+label{display:flex;flex-direction:column;gap:5px}
+label select{font-size:13px;font-weight:500;letter-spacing:0;text-transform:none;width:100%;height:37px}
+select:disabled{opacity:.84;background:#151b27}
+#controls{display:grid;grid-template-columns:1.28fr 1.22fr .77fr .92fr .72fr .69fr .95fr;gap:10px}
+#controls+div{margin-top:13px}
+.mint{color:var(--mint)}.pink{color:var(--pink)}.blue{color:var(--blue)}.gold{color:var(--gold)}
+#family{display:grid;grid-template-columns:1fr 1fr 1.12fr;gap:12px;margin:14px 0}
+#family h2{font-size:21px;margin-top:8px}
+#family article{position:relative;overflow:hidden}
+#family article.focus{border-color:#5ac8b0;background:linear-gradient(115deg,#183333,#171d29 78%)}
+#family select{max-width:60%;font-size:12px;padding:5px}
+.chip{display:inline-block;font-size:12px;padding:3px 7px;border-radius:6px;background:#282f40}
+.chip.pink{background:#402b40}.chip.blue{background:#223754}
+.metrics{display:flex;align-items:center;gap:20px;margin-top:9px}
+.metrics b{font-size:27px;font-weight:600;display:block;letter-spacing:-1px}
+.pairScore{display:flex;flex-direction:column;justify-content:space-between}
+.grid{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(325px,1fr);gap:14px;align-items:start}
+.grid section{padding:0;overflow:hidden}
+.pad{padding:15px 17px}
+table{width:100%;border-collapse:collapse;font-size:13px;text-align:right}
+td,th{padding:11px 9px;border-top:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;padding-left:17px}
+tr:hover td{background:#1e2836}
+td small{display:block}td button{font-size:12px;padding:5px 9px}
+th{background:#141a26;letter-spacing:.6px}
+.list{max-height:560px;overflow:auto}
+.apt{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:12px 0 0}
+.apt>div{background:#101622;border-radius:9px;padding:10px}
+.apt b{display:block;font-size:21px;margin:3px 0}
+.spark{display:grid;grid-template-columns:minmax(140px,1.75fr) 1fr 48px;align-items:center;gap:10px;font-size:13px;margin:10px 0}
+.spark b{text-align:right;font-size:12px}
+.track{height:5px;background:#30374a;border-radius:4px;overflow:hidden}.track div{height:100%;background:var(--mint)}
+hr{border:none;border-top:1px solid var(--line);margin:13px 0}
+#notice{font-size:12px;color:var(--muted)}
+#notice strong{color:var(--gold)}
+#search{width:150px}
+#pool,#sort,#search{font-size:12px;padding:6px 9px}
+details{margin-top:14px}details p{max-width:960px;margin-top:9px}
+#goal{font-size:12px;padding:6px 11px}a{color:var(--mint)}
+@media(max-width:1090px){#controls{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:1fr}.metrics{gap:9px}.metrics b{font-size:20px}}
+@media(max-width:750px){#controls{grid-template-columns:repeat(2,minmax(0,1fr))}#family{grid-template-columns:1fr}.grid{grid-template-columns:minmax(0,1fr)}#family article{padding:12px}.metrics{justify-content:space-around}#family h2{font-size:17px}header{gap:10px}.pad{padding:12px}table{min-width:0}td,th{padding:9px 4px;font-size:11px}td:first-child,th:first-child{padding-left:6px;max-width:145px}td button{font-size:10px;padding:4px}td small{font-size:10px}.list{max-height:350px}.grid section{min-width:0}.apt>div{padding:6px}}
+[hidden]{display:none!important}
+body.running main>:not(#insights){display:none}
+#insights{margin:12px 0}
+#runChoice{margin-top:8px;max-width:320px}
+#signal{font-size:12px;flex:1}
+#insights .switch{margin:12px 0;flex-wrap:wrap}
+#insights section{padding:14px}
+#deckChains{background:#101722;padding:12px;border-radius:9px;margin:9px 0}
+#deckChains .row{margin:8px 0}
+#deck{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
+#insights details{margin:0;border-top:1px solid var(--line);padding:10px 0}
+#insights summary{color:inherit;list-style:none}
+#insights summary:hover{color:var(--mint)}
+#insights .line{display:grid;grid-template-columns: minmax(110px,2fr) repeat(4,1fr);align-items:center;text-align:right;gap:5px}
+#insights .line>:first-child{text-align:left;overflow-wrap:anywhere}
+#insights .metrics{justify-content:space-around;flex-wrap:wrap;margin:12px 0}
+#insights .metrics b{font-size:21px}
+#insights .sources{padding:10px;background:#101722;border-radius:8px;margin-top:8px;font-size:12px;line-height:1.75}
+#insights .label{margin-bottom:8px}
+#insights .race{display:grid;grid-template-columns:minmax(0,1fr) 32px 32px 86px;gap:5px;font-size:13px;border-top:1px solid var(--line);padding:7px 0;align-items:center}
+@media(max-width:550px){#insights .line{font-size:11px;grid-template-columns:minmax(90px,2fr) repeat(4,1fr);gap:2px;letter-spacing:0}#insights .switch button{padding:5px 7px;font-size:12px}#insights section{padding:10px}#insights .race{font-size:11px}}
+
+</style>
+<main>
+<header><div class="row"><b class="mint" style="font-size:24px">✦</b><h1>Career setup</h1><span class="muted">/ &nbsp; Rice Shower Advisor</span></div>
+<div class="row"><button id="clear" hidden>Choose on turn 1</button><button id="refresh">Refresh list</button></div></header>
+<section><div id="controls">
+<label>Trainee<select id="trainee"></select></label><label>Event<select id="event"></select></label>
+<label>Variant<select id="variant"></select></label><label>Type<select id="type"><option value="cm">Champions Meeting</option><option value="loh">League of Heroes</option><option value="tt">Team Trials</option></select></label>
+<label>Distance<select id="distance"><option value="short">Sprint</option><option value="mile">Mile</option><option value="middle">Medium</option><option value="long">Long</option></select></label>
+<label>Style<select id="style"><option value="nige">Front</option><option value="senko">Pace</option><option value="sashi">Late</option><option value="oikomi">End</option></select></label>
+<label>Preset<select id="preset"></select></label></div>
+<div class="between"><div id="course"></div><div class="row"><small id="linkState"></small><button id="link">Link preset</button><button id="goal" class="primary">Use for this run</button></div></div>
+<p role="status" id="staged" class="mint"></p></section>
+<div id="insights">
+<section>
+<div class="between"><b id="signal" class="mint"></b><button id="follow">Plan manually</button></div>
+<label id="runChoice" hidden>Spark preset<select id="runPreset"></select></label>
+<div id="deck"></div><div id="deckChains" hidden></div>
+<div class="between"><div id="tabs" class="switch"></div><small id="evidence"></small></div>
+<div id="panel"></div>
+</section>
+</div>
+<div class="between" style="margin:15px 0 -4px"><span class="label" id="phase"></span><span id="notice"></span></div>
+<div id="family"></div>
+<div class="grid"><section><div class="pad">
+<div class="between"><div class="switch"><button id="one" class="active">Parent rankings</button><button id="both">Compare pairs</button></div>
+<div id="side" class="switch"><button id="slot0">Replace A</button><button id="slot1">Replace B</button></div></div>
+<div class="between" style="margin:14px 0 8px"><input id="search" type="search" placeholder="Name or score" aria-label="Filter rankings">
+<select id="pool" aria-label="Source"><option value="own">My veterans</option><option value="all">Include rentals</option><option value="rent">With rental</option></select>
+<select id="sort" aria-label="Sort"><option value="score">Preset rating</option><option value="hint">Must-have hints</option><option value="apt">Distance S</option><option value="total">Affinity</option></select></div>
+<p id="caption"></p></div><div class="list" id="rankings"></div></section>
+<section><div class="pad" id="forecast"></div></section></div>
+<details><summary>What the game sends and how estimates work</summary>
+<p>The rental pool is available during setup. Hachimi syncs visible choices when the probe is installed. Manual plans pause sync until you select Follow game. Your event, style, variant and preset are saved for this career. Nothing here changes the game’s selections.</p>
+<p>Preset rating follows the builder’s white-spark weights and color rules. A pair’s rating adds the two scores. Filters apply to suggestions. You can manually inspect an ineligible parent. The two parents and trainee must be different characters, including alternate outfits. One rental is allowed. A shared G1 win adds three points for each relevant pair. The affinity total counts the parent-to-parent link once.</p>
+<p>Hint estimates use each source’s affinity and two independent inspiration events. The base chance per star is 3% for skill hints. Pink sparks use 1%, 3% and 5%. An A aptitude needs one activation to reach S. Below A the precise odds are left open. Initial aptitude improvements are capped at A. Hint → white spark multiplies the hint chance by the builder’s Loopa estimate (20% × 1.1 per matching regular carrier). It excludes other ways to obtain the skill, such as support cards, and ignores gold upgrades.</p>
+<p><a href="https://uma.guide/guides/sparks">Inheritance reference</a> · <a href="https://uma.moe/research/sparks">Individual affinity research</a></p></details>
+</main>
+<script>
+async function init(){
+const response=await fetch('/api/career-setup',{cache:'no-store'});
+if(!response.ok)throw Error('Could not load career setup.');
+const data=await response.json();
+const $=id=>document.getElementById(id), esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const {people,points,groups,names,cards,presets,events}=data;
+const lookup=new Map(people.map(v=>[v.id,v]));
+const char=card=>Math.floor(card/100), short=v=>v.name.split('] ').at(-1), outfit=v=>v.name.split('] ')[0].slice(1);
+const title=v=>short(v)+' · '+v.rank.toLocaleString('en-US')+(v.id<0?' · Rental':'');
+const pct=x=>x==null?'—':x===0?'0%':(x*100).toFixed(1)+'%';
+const spark=(v,lo,hi)=>Object.keys(v.own).map(Number).find(k=>k>=lo&&k<=hi);
+const colors={pink:[11,34],blue:[1,5],green:[100000,120000]};
+const grade='–GFEDCBAS';
+const distIds={short:31,mile:32,middle:33,long:34},styleIds={nige:21,senko:22,sashi:23,oikomi:24};
+function affinity(...ids){
+ const chars=ids.map(char);
+ if(new Set(chars).size<chars.length)return 0;
+ return (groups[chars[0]]||[]).reduce((a,k)=>a+(chars.slice(1).every(c=>groups[c]?.includes(k))?points[k]:0),0);
+}
+function profile(v,p){
+ let score=0,eligible=true;
+ for(const k of p.must)score+=v.points[k]||0;
+ for(const k of p.nice)score+=(v.points[k]||0)/2;
+ for(const [color,[lo,hi]] of Object.entries(colors)){
+  for(const gp of (color==='green'?[false]:[false,true])){
+   const field=gp?'gp'+color[0].toUpperCase()+color.slice(1):color;
+   let hits=0;
+   for(const source of gp?v.tree.slice(1):v.tree.slice(0,1)){
+    const k=+Object.keys(source.sparks).find(x=>x>=lo&&x<=hi);
+    const stars=source.sparks[k]||0;
+    if(stars>=(p[field+'Min']||1)&&(p[field].includes(k)||color==='green'&&!p.green.length)){
+     hits++;score+=stars*p[field+'Weight']/300;
+    }
+   }
+   const mode=p[field+'Mode'];
+   if(mode==='Require both'?hits<2:mode?.startsWith('Require')&&!hits)eligible=false;
+  }
+ }
+ return {score,eligible};
+}
+function branch(t,v){
+ const gp=v.tree.slice(1).map(g=>affinity(t,v.card,g.card)+3*g.shared);
+ return [affinity(t,v.card)+gp[0]+gp[1],...gp];
+}
+function combine(a,b,t){
+ const cross=affinity(a.card,b.card)+3*a.wins.filter(w=>b.wins.includes(w)).length;
+ const left=branch(t,a),right=branch(t,b);
+ return {total:cross+left[0]+right[0],sources:[...a.tree,...b.tree].map((g,i)=>({s:g.sparks,
+  mult:1+((i<3?left:right)[i%3]+(i%3===0?cross:0))/100}))};
+}
+function probability(sources,key){
+ let miss=1;
+ for(const {s,mult} of sources){
+  for(const k of data.plus[key-20000]?[key,20000+data.plus[key-20000]]:[key]){
+   const n=s[k];if(n)miss*=(1-Math.min(1,mult*(key<100?[0,.01,.03,.05][n]:.03*n)))**2;
+  }
+ }
+ return 1-miss;
+}
+function aptitude(sources,t,k){
+ const base=data.apt[t][k],stars=sources.reduce((sum,g)=>sum+(g.s[k]||0),0);
+ const start=Math.min(7,base+Math.min(4,Math.ceil(stars/3)));
+ return {base,start,stars,chance:start===7?probability(sources,k):stars?null:0};
+}
+let selected=[],slot=0,pairs=false,showNice=false,produce=false,results=[];
+let links=data.links,ready=false,queue=Promise.resolve(),version=0;
+const event=()=>events.find(e=>e.key===$('event').value);
+const linkKey=()=>$('event').value+':'+$('style').value;
+const trainee=()=>+$('trainee').value;
+const preset=()=>presets[$('preset').value];
+const distance=()=>distIds[$('distance').value];
+const valid=(a,b)=>a&&b&&char(a.card)!==char(b.card)&&char(a.card)!==char(trainee())&&char(b.card)!==char(trainee())&&(a.id>0||b.id>0);
+function opts(id,options,current){
+ $(id).innerHTML=options.map(([k,label])=>`<option value="${esc(k)}">${esc(label)}</option>`).join('');
+ if(current!==undefined)$(id).value=current;
+}
+opts('trainee',Object.keys(data.apt).map(k=>[k,(cards[k]||k.toString()).split('] ').at(-1)+' · '+outfit({name:cards[k]||''})]).sort((a,b)=>a[1].localeCompare(b[1])));
+opts('event',[['','No event'],...events.map(e=>[e.key,e.name.replace('Champions Meeting ','CM ').replace('League of Heroes ','LoH ')])]);
+opts('preset',Object.keys(presets).map(k=>[k,k]));
+$('style').value='senko';
+
+function linkInfo(){
+ const linked=links[linkKey()]===$('preset').value;
+ $('linkState').textContent=linked?'Linked to event and style':event()?'Manual preset':'Generic setup';
+ $('link').disabled=!event();$('link').textContent=linked?'Unlink':'Link preset';
+
+}
+function syncEvent(){
+ const e=event();
+ $('type').disabled=$('distance').disabled=!!e;
+ if(e){$('type').value=e.key.split('-')[0];$('distance').value=e.distance}
+ const variants=[...new Set((e?.stats||[]).map(r=>r.label).filter(Boolean))];
+ opts('variant',[['','Base line'],...variants.map(x=>[x,x])]);$('variant').disabled=!variants.length;
+ $('course').innerHTML=e?`<b>${esc(e.track)} · ${e.length.toLocaleString('en-US')} m</b> <span class="muted"> · ${esc(e.surface)} · ${esc(e.condition||'')} · ${esc(e.direction||'')}-handed</span>`:'Generic run · Pick type and distance';
+ const linked=links[linkKey()];
+ if(Object.hasOwn(presets,linked))$('preset').value=linked;
+ linkInfo();render();
+}
+function save(extra={}){
+ if(!ready||data.phase!=='setup')return;
+ const choice=Object.fromEntries(['event','variant','type','distance','style','preset'].map(id=>[id,$(id).value]));
+ const body={...choice,trainee:trainee(),parents:live()?frame.parents:selected.map(v=>v?.id),seq:data.seq,...extra};
+ const ticket=++version;
+ $('staged').textContent='Saving…';
+ queue=queue.then(async()=>{
+  const r=await fetch('/api/career-setup',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),keepalive:true});
+  const answer=await r.json();
+  if(!r.ok)throw Error(answer.error||'Unable to save');
+  if(answer.links)links=answer.links;
+  if(ticket!==version)return;
+  linkInfo();
+  $('clear').hidden=!answer.pending;
+  $('staged').textContent=answer.pending?'Saved for this run · '+[$('event').selectedOptions[0].text,$('style').selectedOptions[0].text,choice.preset].join(' · '):'You can choose on turn 1.';
+ }).catch(e=>{$('staged').textContent='Not saved · '+e.message});
+}
+$('link').onclick=()=>save({link:links[linkKey()]!==$('preset').value});
+$('goal').onclick=()=>save();
+$('clear').onclick=()=>save({clear:true});
+$('refresh').onclick=()=>queue.then(()=>location.reload());
+function describe(v,c){
+ const k=spark(v,...colors[c]);return k?esc(names[k])+' '+('★'.repeat(v.own[k])):'—';
+}
+function evaluate(a,b){
+ const calc=combine(a,b,trainee()),p=preset();
+ if(!a.complete||!b.complete)return {a,b,total:null,hint:null,apt:null,hints:[],score:pairs?a.rating.score+b.rating.score:[a,b][slot].rating.score};
+ const hints=p.must.map(k=>probability(calc.sources,20000+k));
+ return {a,b,...calc,hints,hint:hints.reduce((a,b)=>a+b,0),apt:aptitude(calc.sources,trainee(),distance()).chance,
+  score:pairs?a.rating.score+b.rating.score:[a,b][slot].rating.score};
+}
+function repair(){
+ const pool=[...people].filter(v=>char(v.card)!==char(trainee())).sort((a,b)=>Number(b.rating.eligible)-Number(a.rating.eligible)||b.rating.score-a.rating.score);
+ const own=pool.filter(v=>v.id>0);
+ if(!selected[0]||char(selected[0].card)===char(trainee()))selected[0]=own.find(v=>valid(v,selected[1]))||own[0];
+ if(!valid(...selected))selected[1]=own.find(v=>valid(selected[0],v))||pool.find(v=>valid(selected[0],v));
+}
+function render(){
+ for(const v of people)v.rating=profile(v,preset());
+ repair();
+ updateInsights();
+ $('phase').textContent=(live()&&valid(...frame.parents.map(i=>lookup.get(i)))?'Detected parents · ':'Planned parents · ')+people.filter(v=>v.id>0).length+' owned · '+people.filter(v=>v.id<0).length+' rentals';
+ $('notice').textContent=live()?(valid(...frame.parents.map(i=>lookup.get(i)))?'Manual changes pause sync.':'Suggested pair below fills empty or unknown slots. Live forecasts use detected parents only.'):'Confirm your planned choices in game.';
+ if(!valid(...selected)||!data.apt[trainee()]){
+  $('family').innerHTML='';
+  $('forecast').textContent=data.warning||'Import veterans in Presets or wait for the next roster update.';
+  $('rankings').innerHTML='<p class="pad">No compatible pair available. Check the trainee and refresh the list.</p>';
+  $('caption').textContent='';
+  return;
+ }
+ const [a,b]=selected,r=evaluate(a,b),p=preset();
+ $('family').innerHTML=selected.map((v,i)=>`<article class="${!pairs&&slot===i?'focus':''}"><div class="between"><span class="label">Parent ${'AB'[i]} · ${v.id<0?'Rental':'Owned'}</span>
+ <select aria-label="Parent ${'AB'[i]}" id="parent${i}" ></select></div>
+ <div class="between"><h2>${esc(short(v))}</h2><b class="${v.rating.eligible?'mint':'gold'}">${v.rating.eligible?v.rating.score.toFixed(2):'Outside preset'}</b></div>
+ <small>${esc(outfit(v))} · ${v.rank.toLocaleString('en-US')}</small><div class="row" style="margin-top:10px"><span class="chip pink">${describe(v,'pink')}</span><span class="chip blue">${describe(v,'blue')}</span></div></article>`).join('')+
+ `<article class="pairScore"><div class="between"><span class="label">Pair forecast</span><small>Two inspirations</small></div>
+ ${r.total===null?'<p>Reimport veterans in Presets for full family and G1 win data.</p>':`<div class="metrics"><div><b class="mint">${r.total>150?'◎':r.total>50?'○':'△'} ${r.total}</b><small>Total affinity</small></div><div><b>${r.hint.toFixed(2)}</b><small>Expected hints</small></div><div><b class="pink">${pct(r.apt)}</b><small>${names[distance()]} S</small></div></div>
+ <small>${r.hints.filter(x=>x>0).length} of ${p.must.length} must-have hints available · ${pct(1-r.hints.reduce((n,x)=>n*(1-x),1))} for at least one</small>`}</article>`;
+ selected.forEach((v,i)=>{
+  const validPool=people.filter(x=>valid(x,selected[1-i])).sort((a,b)=>Number(a.id<0)-Number(b.id<0)||title(a).localeCompare(title(b)));
+  opts('parent'+i,validPool.map(x=>[x.id,title(x)]),v.id);
+  $('parent'+i).onchange=e=>{usePlan();selected[i]=lookup.get(+e.target.value);slot=1-i;render();save()};
+ });
+ if(r.total===null)$('forecast').textContent='The selected family is missing affinity data. Preset ratings are still available.';
+ else forecast(r);
+ rank();
+}
+function forecast(r){
+ const p=preset(),surface=event()?.surface==='dirt'?12:11;
+ const items=[distance(),surface,styleIds[$('style').value]].map(k=>{
+  const a=aptitude(r.sources,trainee(),k);
+  return `<div><small>${names[k]} S</small><b class="pink">${pct(a.chance)}</b><small>${grade[a.base]} → ${grade[a.start]} · ${a.stars}★</small></div>`;
+ });
+ const rows=(showNice?p.nice:p.must).map(k=>{
+  const hint=probability(r.sources,k+20000);
+  const copies=r.sources.filter(g=>g.s[k+20000]).length;
+  return [k,produce?hint*.2*1.1**copies:hint];
+ }).sort((a,b)=>b[1]-a[1]);
+ $('forecast').innerHTML=`<h2>Aptitudes to S</h2><div class="apt">${items.join('')}</div>
+ <p style="margin-top:8px">Base → starting grade · total pink stars. A dash means the starting grade is below A and odds are uncertain.</p><hr>
+ <div class="between"><h2>Preset sparks</h2><div class="switch"><button id="must" class="${showNice?'':'active'}">Must · ${p.must.length}</button><button id="nice" class="${showNice?'active':''}">Nice · ${p.nice.length}</button></div></div>
+ <div class="switch" style="margin-top:10px;width:fit-content"><button id="hintMode" class="${produce?'':'active'}">Inherit hint</button><button id="rollMode" class="${produce?'active':''}">Hint → white spark</button></div>
+ ${rows.map(([k,x])=>`<div class="spark ${x?'':'muted'}"><span>${esc(names[k+20000]||k)}</span><div class="track"><div style="width:${100*x}%"></div></div><b>${pct(x)}</b></div>`).join('')}
+ <p>${produce?'Loopa estimate assuming you learn each hinted skill at normal tier. Excludes skills obtained elsewhere.':'Estimated chance of at least one inherited hint per skill across both inspirations.'}</p>`;
+ $('hintMode').onclick=()=>{produce=false;forecast(r)};$('rollMode').onclick=()=>{produce=true;forecast(r)};
+ $('must').onclick=()=>{showNice=false;forecast(r)};$('nice').onclick=()=>{showNice=true;forecast(r)};
+}
+function rank(){
+ if(!valid(...selected)||!data.apt[trainee()])return;
+ const mode=$('pool').value,q=$('search').value.toLowerCase(),sort=$('sort').value;
+ $('side').style.display=pairs?'none':'flex';
+ for(const [id,on] of [['one',!pairs],['both',pairs],['slot0',!slot],['slot1',slot]])$(id).classList.toggle('active',on);
+ const pool=people.filter(v=>v.rating.eligible&&char(v.card)!==char(trainee())&&(mode!=='own'||v.id>0));
+ results=[];
+ const match=v=>[v.name,v.rank].join(' ').toLowerCase().includes(q);
+ if(pairs){
+  pool.forEach((a,i)=>{for(const b of pool.slice(i+1)){
+   if(valid(a,b)&&(mode!=='rent'||a.id<0||b.id<0)&&(match(a)||match(b)))results.push(evaluate(a,b));
+  }});
+ }else{
+  const fixed=selected[1-slot];
+  for(const v of pool)if(valid(v,fixed)&&match(v)&&(mode!=='rent'||v.id<0))
+   results.push(slot?evaluate(fixed,v):evaluate(v,fixed));
+ }
+ results.sort((a,b)=>(b[sort]??-1)-(a[sort]??-1)||b.hint-a.hint||b.total-a.total);
+ $('caption').textContent=results.length+' '+(pairs?'eligible pairs · Rating sums both parents.':'eligible candidates · '+title(selected[1-slot])+' fixed.')+' Hints = expected distinct must-haves. S changes in percentage points.';
+ const current=evaluate(...selected).apt;
+ $('rankings').innerHTML=results.length?`<table><thead><tr><th>${pairs?'Parent A + B':'Candidate'}</th><th>Rating</th><th>Affinity</th><th>Hints</th><th>${names[distance()]} S</th><th></th></tr></thead><tbody>${results.slice(0,40).map((r,i)=>{
+  const v=slot?r.b:r.a;
+  const chosen=pairs?selected.includes(r.a)&&selected.includes(r.b):v===selected[slot];
+  const delta=r.apt==null||current==null?0:100*(r.apt-current);
+  const lead=pairs?[r.a,r.b].map(x=>`<div>${esc(title(x))}</div>`).join(''):`<b>${esc(title(v))}</b><small><span class="pink">${describe(v,'pink')}</span> · <span class="blue">${describe(v,'blue')}</span></small>`;
+  return `<tr><td>${lead}</td><td class="mint"><b>${r.score.toFixed(2)}</b></td><td>${r.total??'—'}</td><td>${r.hint?.toFixed(2)??'—'}</td><td class="pink">${pct(r.apt)}${Math.abs(delta)>=.1?`<small class="${delta>0?'mint':'muted'}">${delta>0?'+':''}${delta.toFixed(1)} pp</small>`:''}</td><td><button data-index="${i}" class="${i===0&&!chosen?'primary':''}" ${chosen?'disabled':''}>${chosen?'Selected':'Use'}</button></td></tr>`;
+ }).join('')}</tbody></table>${results.length>40?'<p class="pad">Showing the top 40. Search to narrow the results.</p>':''}`:'<p class="pad">No eligible matches. Try another source, search or preset.</p>';
+}
+$('rankings').onclick=e=>{
+ const idx=e.target.dataset.index;if(idx==null)return;
+ usePlan();const r=results[idx];selected=[r.a,r.b];render();save();
+};
+$('one').onclick=()=>{pairs=false;render()};$('both').onclick=()=>{pairs=true;render()};
+for(const i of [0,1])$('slot'+i).onclick=()=>{slot=i;render()};
+$('pool').onchange=$('sort').onchange=$('search').oninput=rank;
+$('event').onchange=()=>{syncEvent();save()};
+$('style').onchange=()=>{const v=$('variant').value;syncEvent();$('variant').value=v;save()};
+for(const id of ['preset','distance','type','variant','trainee'])$(id).onchange=()=>{if(id==='trainee')usePlan();linkInfo();render();save()};
+const running=location.search.includes('training');
+let frame=null,auto=true,last='',ticket=0,report=null,tab=running?'priority':'parents',filter='gaps',requestKey='',retry;
+const live=()=>auto&&frame;
+const usePlan=()=>{auto=false;last='';tab='parents'};
+const tabs={parents:'Parents',must:'Must-have',nice:'Nice to have',priority:'Prioritized',calendar:'Calendar'};
+const chance=x=>Math.round(x*100)+'%';
+const shown=new Set();
+function paint(){
+ const d=report;
+ $('tabs').innerHTML=Object.entries(tabs).filter(([k])=>k==='parents'?!running:k==='priority'?running:k==='calendar'?true:d?.[k]?.length)
+ .map(([k,v])=>`<button data-tab="${k}" class="${k===tab?'active':''}">${v}${k!=='parents'&&Array.isArray(d?.[k])?' · '+d[k].length:''}</button>`).join('');
+ document.querySelector('.grid').hidden=tab!=='parents';
+ $('family').hidden=tab!=='parents';
+ $('phase').parentElement.hidden=tab!=='parents';
+ $('panel').innerHTML='';
+ if(!d)return;
+ if(d.error){$('panel').textContent=d.error;return}
+ $('evidence').textContent=d.loading?'Reading past runs…':d.size+' previous runs · '+(running?'Confirmed lineup':'Grandmasters estimate');
+ $('deck').innerHTML=d.deck.map((s,i)=>`<span class="chip ${d.friend&&i===d.deck.length-1?'pink':'blue'}">${d.friend&&i===d.deck.length-1?'Friend · ':''}${esc(s)}</span>`).join('');
+ const chained=d.steps.map((n,i)=>n?'<span class="chip">'+esc(d.deck[i].replace(/^\[[^\]]*\]\s*/,''))+' <b class="mint">'+(running?'?':'0')+'/'+n+'</b></span>':'').filter(Boolean);
+ $('deckChains').hidden=!d.deck.length;
+ $('deckChains').innerHTML='<b>Deck chains</b><div class="row">'+chained.join('')+'</div><small>'+(chained.length?(running?'Independent training does not report individual chain steps.':'Chain progress starts with the normal career.'):'No multi-step support chains found in this deck.')+'</small>';
+ if(tab==='parents')return;
+ if(tab==='calendar'){
+  const c=d.calendar;
+  if(!c){$('panel').textContent=running?'No confirmed agenda available.':'Open the agenda in game to compare scheduled G1s with both parents.';return}
+  const hit=c.rows.filter(r=>r[3].length).length;
+  const rows=c.rows.filter(([,a,b,y])=>filter==='all'||(filter==='gaps'?!y.length:y.length&&(a||b)));
+  $('panel').innerHTML=`<div class="between"><h2>${c.count} scheduled · ${hit} distinct G1s</h2><small>${c.updating?'Updating…':c.unknown?c.unknown+' unmapped':'Repeat wins count once'}</small></div>
+  <div class="metrics">${c.scores.map(([h,n],i)=>`<div><b class="${['mint','blue','pink'][i]}">${d.complete?h+'/'+n:'—'}</b><small>${['Shared targets','Parent A','Parent B'][i]}</small></div>`).join('')}</div>
+  <div class="switch">${[['gaps','Missing'],['hits','Hits'],['all','All G1s']].map(([k,v])=>`<button data-filter="${k}" class="${filter===k?'active':''}">${v}</button>`).join('')}</div>
+  <div class="race muted"><span>Race</span><span>A</span><span>B</span><span>Agenda</span></div>
+  ${rows.map(([name,a,b,y])=>`<div class="race"><span>${esc(name)}</span><b class="blue">${a?'✓':'–'}</b><b class="pink">${b?'✓':'–'}</b><b class="${y.length?a||b?'mint':'muted':'gold'}">${y.length?y.map(n=>['','Jr','Classic','Senior'][n]||n).join(' / '):'Missing'}</b></div>`).join('')||'<p>No races in this view.</p>'}
+  <p>${d.complete?'A and B mark parent wins. Shared targets are G1s won by both.':'Select two known parents to compare their wins.'}</p>`;
+  return;
+ }
+ const list=d[tab]||[];
+ const labels=['Parent A','A · GP 1','A · GP 2','Parent B','B · GP 1','B · GP 2'];
+ $('panel').innerHTML=`<div class="between"><h2>Skill forecast</h2><b class="mint">${list.reduce((s,r)=>s+r.total,0).toFixed(2)} / ${list.length} expected hints</b></div>
+ <p style="margin:5px 0 12px">${d.complete?'':'Incomplete family · inspiration excluded. '}${d.deck.length<6?'Partial deck · known cards only. ':''}Estimated chance of at least one hint. Select a skill for sources.</p>
+ <div class="line label"><span>Skill</span><span>Inspire</span><span>Event</span><span>Card</span><span>Any</span></div>
+ ${list.map(r=>`<details data-skill="${r.sid}" ${shown.has(r.sid)?'open':''}><summary class="line"><b>› ${esc(r.name)}</b>${r.parts.map((x,i)=>'<span class="'+['blue','pink','gold'][i]+'">'+(i===0&&!d.complete?'—':chance(x))+'</span>').join('')}<b class="mint">${chance(r.total)}</b></summary>
+ <div class="sources"><b class="blue">Inspirations</b> · ${r.carriers.map(([i,name,s,x])=>labels[i]+' · '+esc(name)+' '+s+'★ '+pct(x)).join(' / ')||'No known carrier'}<br>
+ <b class="pink">Events</b> · Seen in ${r.events} of ${d.size} runs. Weighted by trainee, deck and priority.<br>
+ <b class="gold">Support hints</b> · ${r.support.map(([name,h,n,x])=>esc(name)+' '+h+'/'+n+' runs · '+pct(x)).join(' / ')||'No matching card in known deck'}<br>
+ <small>Any source in ${r.seen} of ${d.size} previous runs</small></div></details>`).join('')||'<p>No skills selected.</p>'}
+ <p>Approximate independent rolls. Sparse events use a 10% prior and cards use one uniform hint draw, each weighted like two runs. Hint acquisition does not guarantee learning or a spark.${running?'':' In-game priorities become available at start.'}</p>`;
+}
+$('panel').addEventListener('toggle',e=>{const id=+e.target.dataset.skill;if(id)e.target.open?shown.add(id):shown.delete(id)},true);
+$('insights').onclick=e=>{
+ const b=e.target.dataset;
+ if(b.tab){tab=b.tab;paint()}
+ if(b.filter){filter=b.filter;paint()}
+};
+function updateInsights(force=false){
+ const f=live();
+ $('follow').hidden=running;
+ $('follow').textContent=auto?'Plan manually':'Follow game';
+ const labels=(f?.slots||[]).map((v,i)=>'AB'[i]+' · '+(v?short({name:cards[v[0]]||String(v[0])})+' '+v[1].toLocaleString()+(v[2]?' guest':'')+(f.parents[i]?'':' (unmatched)'):'Empty'));
+ $('signal').textContent=running?'Confirmed independent training':f?[f.preview?'Preview':f.step,...labels,f.number?'Deck '+f.number:''].filter(Boolean).join('  /  '):auto?'Manual plan · waiting for Hachimi':'Manual plan · sync paused'+(frame?.deck?.length?' · last observed deck':'');
+ const body=running?{}:{trainee:trainee(),parents:f?f.parents:selected.map(x=>x?.id),deck:frame?.deck||[],friend:frame?.friend,agenda:frame?.agenda,preset:$('preset').value};
+ const key=JSON.stringify(body);
+ if(!force&&key===requestKey){paint();return}
+ requestKey=key;
+ clearTimeout(retry);
+ const id=++ticket;
+ report=null;$('deck').innerHTML='';$('deckChains').hidden=true;$('evidence').textContent='Updating…';paint();
+ fetch('/api/setup-forecast',{method:'POST',headers:{'Content-Type':'application/json'},body:key}).then(r=>r.json()).then(d=>{
+  if(id!==ticket)return;
+  report=d;
+  if(d.error)$('evidence').textContent='';
+  if(running&&d.parents){
+   $('signal').textContent=d.parents.map((p,i)=>'AB'[i]+' · '+(p?p[0]+' '+p[1].toLocaleString():'Unavailable')).join('  /  ');
+   if(!d.priority.length&&tab==='priority'&&d.must.length)tab='must';
+  }
+  if(!running&&['must','nice'].includes(tab)&&!d[tab]?.length)tab='parents';
+  paint();
+  if(d.loading)retry=setTimeout(()=>updateInsights(true),1500);
+ }).catch(()=>{if(id===ticket)$('evidence').textContent='Forecast unavailable'});
+}
+function applyFrame(f){
+ if(!auto)return;
+ const key=JSON.stringify(f);
+ if(key===last)return;
+ last=key;
+ if(f?.agenda&&!frame?.agenda){tab='calendar';filter='gaps'}
+ else if(!f?.agenda&&tab==='calendar'&&frame?.agenda)tab=f?.deck?.length?'must':'parents';
+ else if(f?.step==='Support deck'&&frame?.step!==f.step&&!f.agenda)tab='must';
+ else if(f?.step==='Parents'&&frame?.step!=='Parents')tab='parents';
+ const autoFocus=f&&((f.agenda&&!frame?.agenda)||(f.step==='Support deck'&&frame?.step!=='Support deck'));
+ frame=f;
+ if(f){
+  if(data.apt[f.trainee])$('trainee').value=f.trainee;
+  selected=f.parents.map(i=>lookup.get(i));
+  if(!selected[0]&&selected[1])selected[0]=people.find(v=>valid(v,selected[1]));
+  slot=f.preview?f.preview-1:f.parents[0]&&!f.parents[1]?1:0;
+ }
+ render();
+ if(autoFocus)$('insights').scrollIntoView({block:'start'});
+}
+async function poll(){
+ try{
+  const a=await (await fetch('/api/setup-live',{cache:'no-store'})).json();
+  if(a.phase!=='setup'||a.seq!==data.seq){clearTimeout(retry);return}
+  applyFrame(a.frame);
+ }catch{applyFrame(null)}
+ setTimeout(poll,330);
+}
+$('follow').onclick=()=>{if(auto){usePlan();render()}else{auto=true;last='';render()}};
+if(running){
+ document.body.classList.add('running');
+ if(data.training){
+  $('runChoice').hidden=false;
+  opts('runPreset',[['','Choose a preset'],...Object.keys(presets).map(n=>[n,n])],data.training.plan?.preset||'');
+  $('runPreset').firstElementChild.disabled=true;
+  $('runPreset').onchange=async()=>{
+   $('runPreset').disabled=true;
+   try{
+    const r=await fetch('/api/training-preset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start:data.training.start,preset:$('runPreset').value})});
+    if(!r.ok)throw Error('Preset could not be saved.');
+    tab='must';updateInsights(true);
+   }catch(e){$('evidence').textContent=e.message}
+   finally{$('runPreset').disabled=false}
+  };
+ }
+ updateInsights();return;
+}
+
+
+const plan=data.pending;
+$('preset').value='Pace';
+if(plan){
+ const g=plan.goal;
+ for(const id of ['event','style','distance','type'])$(id).value=g[id]||'';
+ if(data.apt[plan.trainee])$('trainee').value=plan.trainee;
+ selected=(plan.parents||[]).map(id=>lookup.get(id));
+ syncEvent();$('variant').value=g.variant;
+ if(Object.hasOwn(presets,plan.preset))$('preset').value=plan.preset;
+ $('staged').textContent='Saved for this run · '+plan.preset;
+ $('clear').hidden=false;
+}else{
+ syncEvent();
+ $('staged').textContent='Change a setting to save automatically, or use these settings for this run.';
+}
+if(data.phase!=='setup'){
+ $('staged').textContent='Preview only · open career setup in game to save.';
+ $('clear').hidden=$('goal').hidden=$('link').hidden=true;
+}
+linkInfo();render();ready=true;
+if(data.phase==='setup')poll();
+}
+init().catch(e=>{document.getElementById('staged').textContent=e.message+' Refresh to retry.'});
+</script></html>

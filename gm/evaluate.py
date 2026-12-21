@@ -63,8 +63,8 @@ from .mechanics import (
 )
 from .plan import load_plan, status_lines
 from . import racelist
-from .state import Command, RunState, SupportOnFacility
-from .targets import StatModel, TargetStore, Targets, build_model, run_goal, stat_model
+from .state import STATS, Command, RunState, SupportOnFacility
+from .targets import StatModel, TargetStore, Targets, build_model, load_curve, race_gains, run_goal, stat_model
 
 TYPE_TO_STAT = {
     FragType.SPD: "speed", FragType.STA: "stamina", FragType.POW: "power",
@@ -110,7 +110,7 @@ class Advice:
     ancestors_pick: str | None = None
     stats: StatModel | None = None    # Milestone 4: targets, projection, pace per stat
     event: object | None = None       # Milestone 5: gm.events.EventAdvice when an event with choices is on screen
-    reminders: list = field(default_factory=list)   # VF checks: end-of-Junior pace, Ramonu shop
+    reminders: list = field(default_factory=list)   # Year-end checks, stat balance, Ramonu shop
     races: list = field(default_factory=list)       # Milestone 6: gm.racelist.RaceOption, best first
     race_result: object | None = None               # Milestone 6: (RaceResult, (retry?, why) | None)
     skills: object | None = None                    # Milestone 7: gm.skills.SkillAdvice
@@ -132,10 +132,13 @@ DEFAULTS: dict[str, dict] = {
                "red_hold_far_max": 6, "max_wait_turns": 2, "red_energy": 50, "red_race_bonus": 70,
                "blue_hint_value": 0.5, "yellow_gain_frac": 0.25, "yellow_sp_per_rainbow": 6},
     "pacing": {"junior_red": False, "buffer": 1, "junior_holds": False,
-               "junior_check": {"turn": 24, "bursts": 3, "shards": 4}},
+               "junior_check": {"turn": 24, "bursts": 3, "shards": 4},
+               "classic_check": {"turn": cal.WBC_TURN, "speed": 900, "power": 600, "wit": 600,
+                                 "stamina_guts": 1000},
+               "max_power_deficit": 50},
     "pure_passion": {"chance": {80: 0.46, 60: 0.12}, "value": 14, "turns": 4},
     "ramonu": {"max_skills": 5, "heads": 4, "rainbow_heads": 3, "min_hint": 4, "course_part_min_hint": 3},
-    "hints": {"irrelevant_mult": 0.1, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
+    "hints": {"irrelevant_mult": 0.0, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
     "bond": {"per_training": 7, "hint": 5, "turns_per_training": 4, "rainbow_turn_value": 1.5, "rainbow_at": 80},
     "mood": {"step_mult": 0.1, "horizon": 6, "train_share": 0.7, "fallback_turn_value": 30,
              "nominal": {"outing": 1, "outing:goddess": 1, "summer_outing": 1}},
@@ -208,9 +211,9 @@ def mood_change_value(delta: int, state: RunState, cfg: dict) -> float:
 
 def skill_relevance(tags, state: RunState, cfg: dict) -> float:
     """1 for a skill that works at the run's style / distance (or a general one), else
-    `hints.irrelevant_mult`: hints for other styles and distances are mostly worthless."""
+    `hints.irrelevant_mult` (zero by default)."""
     goal = stat_model(state, cfg).targets.goal or run_goal(state, cfg)   # the run's picked goal first
-    return goal.hint_relevance(tags, (cfg.get("hints") or {}).get("irrelevant_mult", 0.1))
+    return goal.hint_relevance(tags, _c(cfg, "hints", "irrelevant_mult"))
 
 
 def hint_share(sup: SupportOnFacility, state: RunState, cfg: dict) -> float:
@@ -655,10 +658,10 @@ def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, floa
         return bd, reasons
     from .racelist import rank_races
     try:
-        best = next(iter(rank_races(state, cfg)), None) if by_grade else None
+        best = next(iter(rank_races(state, cfg)), None)
     except Exception:          # noqa: BLE001  (no master.mdb)
         best = None
-    if best is not None and best.grade_id:
+    if best is not None and best.grade_id and by_grade:
         v, st, sp = race_reward_value(state, cfg, grade=best.grade_id)
         bd["race"] = v * best.fit
         reasons.append(f"{best.grade} {best.name}: ≈+{st * best.fit:.0f} stats, +{sp * best.fit:.0f} SP{rb}")
@@ -672,13 +675,27 @@ def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, floa
     if pen:
         bd["race_streak"] = -pen
         reasons.append(why)
+    if best is not None:
+        if not by_grade:
+            reasons.append(f"{best.grade} {best.name}")
+        bd.update(best.bonuses)
+        reasons.extend(best.reasons)
+        return bd, reasons
+    # No course data to rank. Keep the existing generic action estimates.
+    from . import characters as ch
+    sv, sr = ch.race_secret_value(cmd, state, cfg)
+    if sv:
+        bd["secret"] = sv
+        reasons += sr
     gv, gr = goal_objective_value(state, cfg)
     if gv:
         bd["objective_goal"] = gv
         reasons += gr
     short = fan_goal(state.turn, cfg) - state.fans
     if short > 0:
-        gain = min(rc.get("fans_per_race", 0), short)
+        p = (rc.get("entry") or {}).get("win_prob", racelist.DEFAULT_ENTRY["win_prob"])
+        expected, _ = racelist.expected_fans(state, {}, rc.get("fans_per_race", 0), p)
+        gain = min(expected, short)
         bd["fans"] = gain / 1000 * rc.get("fan_value_per_1000", 0)
         reasons.append(f"{short:,.0f} fans behind the curve")
     return bd, reasons
@@ -701,65 +718,50 @@ def goal_progress(goal: dict, state: RunState) -> int:
     return done
 
 
-def _exactly(k: int, n: int, p: float) -> float:
-    """P(exactly k successes in n tries)."""
-    from math import comb
-    return comb(n, k) * p ** k * (1 - p) ** (n - k) if 0 <= k <= n else 0.0
-
-
-def goal_objective_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
-    """Racing now toward the run's open non-race objectives. Missing one ends the career
-    (`races.goal_objectives.miss_value`). With k results still needed and n chances left
-    (this turn included), each a success with probability p, racing now raises the chance of
-    making it by p x P(exactly k-1 of the other n-1): next to nothing while chances are
-    plenty, most of miss_value once every chance is needed. Fans: k = races needed at
-    `fans_per_race`, a chance on every turn to the deadline and in each year-end race."""
+def goal_objective_values(state: RunState, cfg: dict) -> dict[int, tuple[float, list[str]]]:
+    """Value each program separately, sharing the future schedule across today's entries."""
     from .parse import default_master
+    from .raceplan import goal_chances
     rc = cfg.get("races") or {}
     g = {"enabled": True, "miss_value": 600, "place_prob": 0.85, "fans_prob": 0.9,
          **(rc.get("goal_objectives") or {})}
-    if not g["enabled"]:
-        return 0.0, []
+    if not g["enabled"] or not state.run_goals:
+        return {}
     m = default_master()
-    total, why = 0.0, []
+    calendar = m.career_calendar()
+    programs = state.races_on_offer or calendar.get(state.turn) or [0]
+    values = {}
     for goal in state.run_goals:
         if state.turn > goal["turn"]:
             continue
         if goal["kind"] == "fans":
-            short = goal["fans"] - state.fans
-            if short <= 0:
+            need = goal["fans"] - state.fans
+            label = f"{goal['fans']:,} fans ({need:,} short)"
+        else:
+            if state.turn <= goal["since"]:
                 continue
-            need = -(-short // max(rc.get("fans_per_race", 6000), 1))
-            # every turn to the deadline, plus the year-end races that run by themselves
-            left = goal["turn"] - state.turn + 1 + sum(1 for t in YEAR_END_TURNS if state.turn <= t <= goal["turn"])
-            v = g["miss_value"] * g["fans_prob"] * _exactly(need - 1, left - 1, g["fans_prob"])
-            if v >= 0.5:
-                total += v
-                why.append(f"objective: {goal['fans']:,} fans by {cal.label(goal['turn'])} "
-                           f"({short:,} short, {left} turn(s) left)")
-            continue
-        if state.turn <= goal["since"]:
-            continue                            # results only count after the objective before it
-        need = goal["count"] - goal_progress(goal, state)
+            done = goal_progress(goal, state)
+            need = goal["count"] - done
+            grade = GRADE_NAMES.get(goal["grade"], f"grade {goal['grade']}")
+            label = f"top {goal['place']} in {goal['count']} {grade} races ({done}/{goal['count']} done)"
         if need <= 0:
             continue
-        turns = m.race_turns_by_grade(goal["grade"])
-        if state.races_on_offer:
-            fits = any((i := m.career_program(p)) and 0 < i[3] <= goal["grade"] for p in state.races_on_offer)
-        else:
-            fits = state.turn in turns
-        if not fits:
-            continue
-        slots = max(sum(1 for t in turns if state.turn <= t <= goal["turn"]), 1)
-        p = g["place_prob"]
-        v = g["miss_value"] * p * _exactly(need - 1, slots - 1, p)
-        if v >= 0.5:
-            total += v
-            grade = GRADE_NAMES.get(goal["grade"], f"grade {goal['grade']}")
-            why.append(f"objective: top {goal['place']} in {goal['count']} {grade} races by "
-                       f"{cal.label(goal['turn'])} ({goal['count'] - need}/{goal['count']} done, "
-                       f"{slots} {grade} turn(s) left)")
-    return total, why
+        chances = goal_chances(state, m, calendar, programs, goal, need, g, rc.get("fans_per_race", 6000))
+        for pid, delta in chances.items():
+            value = g["miss_value"] * delta
+            if value < 0.5:
+                continue
+            total, why = values.get(pid, (0.0, []))
+            info = m.career_program(pid)
+            setup = goal["kind"] == "results" and info and info[3] > goal["grade"]
+            reason = "build fans for entry" if setup else "objective"
+            why.append(f"{reason}: {label} by {cal.label(goal['turn'])}")
+            values[pid] = total + value, why
+    return values
+
+
+def goal_objective_value(state: RunState, cfg: dict) -> tuple[float, list[str]]:
+    return max(goal_objective_values(state, cfg).values(), key=lambda item: item[0], default=(0.0, []))
 
 
 def facility_value(cmd: Command, state: RunState, cfg: dict) -> float:
@@ -871,7 +873,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
         bd.update(rbd)
         reasons += rr
 
-    if cmd.kind in ("race", "infirmary"):
+    if cmd.kind == "infirmary" or (cmd.kind == "race" and cmd.objective):
         from . import characters as ch
         sv, sr = (ch.race_secret_value if cmd.kind == "race" else ch.infirmary_secret_value)(cmd, state, cfg)
         if sv:
@@ -1181,7 +1183,7 @@ def absorb_text(state: RunState, ranked: list[Recommendation]) -> str | None:
     return f"Hold {name} and {best.command.id}{gap}: {why}."
 
 
-# ---------------------------------------------------------------- reminders (VF)
+# ---------------------------------------------------------------- reminders
 
 def junior_check(state: RunState, cfg: dict) -> str | None:
     """VF's restart benchmark at the end of Junior: 3 bursts + 4 shards (3.5 bursts)."""
@@ -1200,6 +1202,219 @@ def junior_check(state: RunState, cfg: dict) -> str | None:
                 "1/1/1 doesn't matter: 2/1/0 with 6-8 shards is better.")
     return (f"{head}, behind VF's benchmark of {jc.get('bursts', 3)} + {jc.get('shards', 4)}: "
             "he restarts runs here. Otherwise push for 4 bursts in Classic.")
+
+
+def classic_targets(cfg: dict):
+    check = _c(cfg, "pacing", "classic_check")
+    return ChainMap(check, DEFAULTS["pacing"]["classic_check"]) if check else None
+
+
+def classic_check(state: RunState, cfg: dict) -> str | None:
+    """Charles's end-of-Classic targets, with a flexible Stamina/Guts split."""
+    check = classic_targets(cfg)
+    if not check or state.turn not in (check["turn"], check["turn"] + 1):
+        return None
+    stats = state.stats
+    if not all(s in stats for s in STATS):
+        return None
+    fixed = ", ".join(f"{key.title()} {stats[key]}/{check[key]}" for key in ("speed", "power", "wit"))
+    combined = stats["stamina"] + stats["guts"]
+    return (f"End of Classic (Charles): {fixed}. "
+            f"Stamina + Guts {combined} (aim for ~{check['stamina_guts']} if needed).")
+
+
+def capped_gain(state, gains, stat):
+    return min(gains.get(stat, 0), max(0, state.cap(stat) - state.stats[stat]))
+
+
+def race_pace_factor(state, cfg, rec, race, deadline):
+    """Discount only the extra pace credit. The main score already prices energy and objectives."""
+    if rec.breakdown.get("objective_goal", 0) > 0:
+        return 1.0, "deadline"
+    settings = lookahead.settings(cfg)
+    energy = lookahead.energy_after(rec, state, cfg)
+    risk = max(0, settings["fail_zero"] - energy) * settings["fail_slope"]
+    factor = max(0, 1 - risk)
+    reasons = [f"{energy} energy after"] if risk else []
+    if state.objective_race_next_turn or state.turn + 1 in state.objective_turns:
+        return factor * 0.5, ", ".join(reasons + ["goal next turn"])
+
+    # Waiting is more attractive if we can already enter an equally suitable race
+    # with at least as many fans before the checkpoint. Avoid assuming today's win.
+    from .parse import default_master
+    master = default_master()
+    calendar = master.career_calendar()
+    for turn in range(state.turn + 1, min(deadline, state.turn + 2) + 1):
+        if turn in state.objective_turns:
+            continue
+        for pid in calendar.get(turn, ()):
+            course = master.program_course.get(pid)
+            info = master.career_program(pid)
+            if not course or not info or not 0 < info[3] <= race.grade_id:
+                continue
+            if master.required_fans(pid) > state.fans or master.winning_fans(pid) < master.winning_fans(race.program):
+                continue
+            fit, _ = racelist.course_fit(state, course[1], course[2], cfg)
+            if fit >= race.fit:
+                return factor * 0.5, ", ".join(reasons + [f"similar race T{turn}"])
+    return factor, ", ".join(reasons)
+
+
+def classic_shortfall(state, curve, check, key, progress):
+    stats = key.split("_")
+    start = sum(curve.start.get(s, 120) for s in stats)
+    target = min(check[key], sum(state.cap(s) for s in stats))
+    return start + progress * (target - start) - sum(state.stats[s] for s in stats)
+
+
+def apply_classic_pace(state, cfg, recs, races=()):
+    """Reward closing the next turn's shortfall, using the curve up to the WBC."""
+    check = classic_targets(cfg)
+    if not check or state.turn > check["turn"]:
+        return
+    curve = load_curve(cfg)
+    # Turn 49 is the first snapshot including the turn 48 action.
+    progress = curve.cum(state.turn + 1) / max(1, curve.cum(check["turn"] + 1))
+    needs = []
+    for key in ("speed", "power", "wit", "stamina_guts"):
+        stats = key.split("_")
+        if not all(s in state.stats for s in stats):
+            continue
+        short = classic_shortfall(state, curve, check, key, progress)
+        if short > 0:
+            needs.append((stats, short, 0.5 if key == "stamina_guts" else 1.0))
+    if not needs:
+        return
+    race = races[0] if races and _c(cfg, "pacing", "classic_races", True) else None
+    for r in recs:
+        cmd = r.command
+        note = ""
+        if cmd.kind == "train":
+            scale = 1 - cmd.fail_rate
+            gains = cmd.gains
+        elif cmd.kind == "race" and not cmd.objective and race and race.grade_id:
+            # Use only the optional entry, even on a turn with an automatic race.
+            stats, _ = race_gains(state, cfg, grade=race.grade_id)
+            gains = dict.fromkeys(STATS, stats * race.fit / len(STATS))
+            scale, note = race_pace_factor(state, cfg, r, race, check["turn"])
+        else:
+            continue
+        bonus = 0
+        labels = []
+        for stats, short, weight in needs:
+            gain = sum(capped_gain(state, gains, s) for s in stats)
+            if gain > 0:
+                bonus += weight * min(short, gain)
+                labels.append("+".join(stats))
+        bonus = round(bonus * scale * (0.5 + progress), 1)
+        if bonus:
+            r.breakdown["classic_pace"] = bonus
+            r.score = round(r.score + bonus, 1)
+            r.reasons.append(f"Classic pace +{bonus:g} ({', '.join(labels)})" + (f", {note}" if note else ""))
+
+
+def prefer_late_wit(state, cfg, ranked):
+    """Compare trainings within each Wisdom decision, leaving higher-ranked races and recovery alone."""
+    check = classic_targets(cfg)
+    if not check or not _c(cfg, "pacing", "late_wit", False):
+        return
+    end = check["turn"]
+    if not end - 12 < state.turn <= end or not all(k in state.stats for k in ("speed", "power", "wit")):
+        return
+    curve = load_curve(cfg)
+
+    def short(stat, ahead):
+        progress = curve.cum(min(end + 1, state.turn + 1 + ahead)) / max(1, curve.cum(end + 1))
+        return classic_shortfall(state, curve, check, stat, progress)
+
+    need = short("wit", 3)
+    if need <= 0:
+        return
+    for wit in [r for r in ranked if r.command.kind == "train" and r.command.id == "wit"]:
+        best = next(r for r in ranked if r.absorb == wit.absorb and r.command.kind in ("train", "race"))
+        a, b = wit.command, best.command
+        if best is wit or b.kind != "train" or a.fail_rate > b.fail_rate:
+            continue
+        # Protect the primary training over the same window and any secondary
+        # Speed/Power gain needed immediately, even when Wit is safer.
+        if any(short(k, 3 if k == b.id else 0) > 0 and a.gains.get(k, 0) < b.gains.get(k, 0)
+               for k in ("speed", "power")):
+            continue
+        lost_sp = max(0, b.sp * (1 - b.fail_rate) - a.sp * (1 - a.fail_rate))
+        if lost_sp > 5:
+            continue
+        gain = min(need, capped_gain(state, a.gains, "wit"))
+        bonus = round(0.6 * gain * (1 - a.fail_rate) - 2 * lost_sp, 1)
+        if wit.score + bonus <= best.score:
+            continue
+        # Stop at the next higher score so a race, recovery or different Wisdom
+        # decision cannot be displaced. Stable sorting preserves earlier ties.
+        index = ranked.index(best)
+        if index:
+            bonus = min(bonus, ranked[index - 1].score - wit.score)
+        if bonus <= 0:
+            continue
+        wit.breakdown["late_wit"] = round(bonus, 6)
+        wit.score = round(wit.score + bonus, 6)
+        wit.reasons.insert(0, f"Classic Wit pace: {need:.0f} needed over the next {min(4, end-state.turn+1)} turns")
+        ranked.sort(key=lambda r: r.score, reverse=True)
+
+
+def apply_power_limit(state, cfg, ranked):
+    """After all other scoring, keep unsafe previews below alternatives, even on burst turns."""
+    limit = _c(cfg, "pacing", "max_power_deficit")
+    if limit is None or not {"power", "guts"} <= state.stats.keys():
+        return
+    gap = state.stats["guts"] - state.stats["power"]
+    unsafe = []
+    allowed = []
+    for r in ranked:
+        cmd = r.command
+        if cmd.kind == "train":
+            after = gap + capped_gain(state, cmd.gains, "guts") - capped_gain(state, cmd.gains, "power")
+            if after > limit:
+                unsafe.append((r, after))
+                continue
+            if gap > limit:
+                r.reasons.insert(0, "Restores Power within the Guts limit")
+        allowed.append(r)
+    if not unsafe:
+        return
+    # If already behind and no training fixes it, prefer the smallest remaining gap.
+    if not any(r.command.kind == "train" for r in allowed):
+        # A rest cannot repair an existing deficit. Let the best recovery compete normally.
+        best_gap = min(after for _, after in unsafe)
+        if best_gap < gap:
+            for r, after in unsafe:
+                if after == best_gap:
+                    bonus = round((gap - after) * (1 - r.command.fail_rate), 1)
+                    r.breakdown["power_recovery"] = bonus
+                    r.score += bonus
+                    r.reasons.insert(0, f"Narrows Power deficit to {after} (limit {limit})")
+                    allowed.append(r)
+            unsafe = [(r, after) for r, after in unsafe if after != best_gap]
+    ceiling = min((r.score for r in allowed), default=None)
+    for gap_after in sorted({gap for _, gap in unsafe}):
+        group = [r for r, after in unsafe if after == gap_after]
+        penalty = 0 if ceiling is None else max(0, max(r.score for r in group) - ceiling + 1)
+        for r in group:
+            r.reasons.insert(0, f"Power would trail Guts by {gap_after} (limit {limit})")
+            if penalty:
+                r.breakdown["power_limit"] = -round(penalty, 6)
+                r.score = round(r.score - penalty, 6)
+        ceiling = min(r.score for r in group)
+    ranked.sort(key=lambda r: r.score, reverse=True)
+
+
+def power_balance(state: RunState, cfg: dict) -> str | None:
+    limit = _c(cfg, "pacing", "max_power_deficit")
+    if not {"guts", "power"} <= state.stats.keys():
+        return None
+    gap = state.stats["guts"] - state.stats["power"]
+    if limit is None or gap <= limit:
+        return None
+    return (f"Power is {gap} below Guts. Gain {gap - limit} Power to get within "
+            f"{limit} of Guts (Charles).")
 
 
 def ramonu_reminder(state: RunState, cfg: dict) -> str | None:
@@ -1256,7 +1471,8 @@ def race_list(state: RunState, cfg: dict) -> list:
 
 
 def reminders(state: RunState, cfg: dict) -> list[str]:
-    return [r for r in (junior_check(state, cfg), ramonu_reminder(state, cfg)) if r]
+    checks = (junior_check, classic_check, power_balance, ramonu_reminder)
+    return [message for check in checks if (message := check(state, cfg))]
 
 
 # ---------------------------------------------------------------- entry point
@@ -1270,6 +1486,16 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
     best = dates.best_date(state, cfg) if state.goddess_dates_done is not None else None
     if best and best[0] in dates.GODDESSES:
         state.goddess_outing_pick = Color((dates.table().get(best[0]) or {}).get("colour", "red"))
+    if state.races_on_offer:
+        from .parse import default_master
+        master = default_master()
+        eligible = frozenset(pid for pid in state.races_on_offer if master.required_fans(pid) <= state.fans)
+        if eligible != state.races_on_offer:
+            # Keep forced races and the original packet intact for re-evaluation.
+            state = copy.copy(state)
+            state.races_on_offer = eligible
+            if not eligible:
+                state.commands = [c for c in state.commands if c.kind != "race" or c.objective]
     p = pacing.pace(state.turn, len(state.tree), state.wisdom_ready, state.total_bursts,
                     include_junior_red=_c(cfg, "pacing", "junior_red"), buffer=_c(cfg, "pacing", "buffer"))
     press = pacing.pressure(p)
@@ -1286,10 +1512,14 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         recs = [score_command(c, state, cfg, target, press, wv, cv) for c in state.commands if c.enabled]
     if lookahead.enabled(cfg) and recs:
         lookahead.apply(state, cfg, recs)
+    races = race_list(state, cfg)
+    apply_classic_pace(state, cfg, recs, races)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
     if cfg.get("advisor") == "experimental" and ranked:
         from .wisdom_trial import rerank
         rerank(state, ranked)
+    prefer_late_wit(state, cfg, ranked)
+    apply_power_limit(state, cfg, ranked)
     from .events import advise_event, shard_value   # local: gm.events uses this module's value functions
     from .parse import default_master
     fill = state.turn + pacing.min_collect_turns(len(state.tree))
@@ -1326,7 +1556,7 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         stats=state.stat_model,
         event=event,
         reminders=reminders(state, cfg),
-        races=race_list(state, cfg),
+        races=races,
         race_result=(state.race_result, racelist.continue_advice(state, state.race_result, cfg))
         if state.race_result is not None else None,
         skills=skill_advice(state, cfg),

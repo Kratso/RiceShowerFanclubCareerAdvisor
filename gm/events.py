@@ -28,7 +28,8 @@ types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
 | 6 | skill hint | skill id / hint level |
 | 9, 37 | condition gained (37 seen once: Slow Metabolism) | condition id (text_data 142; 1-6, 12, 19-21 are bad) |
 | 24 | goddess shard (Change of Pace) | 9040 Red / 9041 Blue / 9042 Yellow |
-| 8, 10, 12, 13, 21 | not decoded | shown as "other", valued 0 |
+| 12 | ends the support chain (text_data 394) | |
+| 8, 10, 13, 21 | not decoded | shown as "other", valued 0 |
 """
 from __future__ import annotations
 
@@ -93,6 +94,8 @@ def decode_gain(g: dict) -> EventEffect:
         return EventEffect("bond", str(v0), v1, raw)
     if d == 6:
         return EventEffect("hint", str(v0), v1, raw)
+    if d == 12:
+        return EventEffect("drop", raw=raw)
     if d in (9, 37):            # 37: seen once with Slow Metabolism (4) next to Speed -5 / Power +5
         return EventEffect("status", str(v0), 1, raw)
     if d == 24 and v0 in GODDESS_COLOR:
@@ -174,17 +177,71 @@ def fill_choices(ev: PendingEvent, preview=None, table: EventTable | None = None
     return ev
 
 
+def deck_chains(st: RunState, master: Master) -> list[dict]:
+    rows = []
+    for cid in st.deck_cards:
+        stories = master.support_chains.get(cid)
+        if not stories:
+            continue
+        name = re.sub(r"^\[[^\]]*\]\s*", "", clean(master.card_names.get(cid, "")))
+        step, total = stories.get(st.event.story_id if st.event else None, (0, next(iter(stories.values()))[1]))
+        rows.append(dict(card=cid, name=name or str(cid), total=total,
+                         step=step, status="now" if step else "waiting", turn=st.turn if step else None))
+    return rows
+
+
+def _chain_result(before: RunState, after: RunState, choice: int | None) -> str:
+    from .eventdb import which_outcome
+    ev = before.event
+    if not ev.is_choice:
+        return "active"
+    choices = ev.choices or fill_choices(copy.copy(ev)).choices
+    flags = []
+    for option in choices:
+        if choice and option.number != choice:
+            continue
+        outcomes = option.outcomes
+        if choice and len(outcomes) > 1:
+            result = which_outcome(option, before, after)
+            if result is not None:
+                outcomes = [outcomes[result]]
+        flags.extend(any(e.kind == "drop" for e in outcome) for outcome in outcomes)
+    if flags and all(flags):
+        return "dropped"
+    return "check" if any(flags) else "active"
+
+
 class EventTracker:
     """Live glue: a preview response (`choice_reward_array`, nothing else) belongs to the event
     on screen in the last parsed state. `observe` returns that state with exact outcomes."""
 
     def __init__(self):
         self.last: RunState | None = None
+        self.choice = None
+
+    def request(self, data: dict) -> None:
+        ev = self.last.event if self.last else None
+        if ev and isinstance(data, dict) and data.get("event_id") == ev.event_id and "choice_number" in data:
+            self.choice = data["choice_number"]
 
     def state(self, st: RunState) -> None:
         prev = self.last
         if prev and (prev.run_id, prev.start_time) == (st.run_id, st.start_time) and prev.turn <= st.turn:
             st.inspirations = prev.inspirations | st.inspirations
+            old = {r["card"]: r for r in prev.chains}
+            for row in st.chains:
+                prior = old.get(row["card"])
+                if not prior or row["step"] > prior["step"] or row["status"] == "now":
+                    continue
+                row.update(prior)
+                if prior["status"] == "now":
+                    row["status"] = ("complete" if row["step"] == row["total"] else
+                                     _chain_result(prev, st, self.choice))
+        elif st.turn > 1:
+            for row in st.chains:
+                if not row["step"]:
+                    row["status"] = "unknown"
+        self.choice = None
         self.last = st
 
     def preview(self, data: dict) -> RunState | None:
@@ -211,6 +268,7 @@ class ChoiceAdvice:
     breakdown: dict[str, float] = field(default_factory=dict)
     source: str = ""
     variants: int = 1
+    drop_probability: float = 0.0
 
 
 @dataclass
@@ -236,6 +294,8 @@ def position(number: int, n: int) -> str:
 
 
 def effect_label(e: EventEffect, master: Master | None) -> str:
+    if e.kind == "drop":
+        return "Ends chain"
     if e.kind in ("stat", "sp", "energy", "max_energy", "mood"):
         return f"{STAT_LABEL[e.target]} {e.amount:+d}"
     if e.kind == "bond":
@@ -296,7 +356,8 @@ def _bond_target(state: RunState, tid: int) -> tuple[int | None, str, bool]:
             bool(info and info.is_ancestors))
 
 
-def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict) -> tuple[str, float]:
+def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict,
+                 master: Master | None = None) -> tuple[str, float]:
     """(breakdown key, value) of one effect, in the scorer's weighted-stat units."""
     from . import evaluate as ev
     from .targets import stat_value
@@ -328,7 +389,7 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
         rel = 1.0
         if e.target.isdigit():
             from .parse import default_master          # lazy: parse imports this module's peers
-            tags = default_master().skill_tags.get(int(e.target))
+            tags = (master or default_master()).skill_tags.get(int(e.target))
             rel = ev.skill_relevance(tags, state, cfg) if tags else 1.0
         return "hints", e.amount * ec["hint_value"] * rel
     if e.kind == "status":
@@ -353,7 +414,8 @@ def shard_value(color: Color, state: RunState, cfg: dict, ctx: dict) -> float:
 
 
 def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master: Master | None,
-                 odds: tuple[list[float], str] | None = None) -> ChoiceAdvice:
+                 odds: tuple[list[float], str] | None = None,
+                 chain_cost: tuple[float, float] | None = None) -> ChoiceAdvice:
     """`odds`: (the odds of each outcome, where they come from) from gm.eventdb; None = equally likely."""
     weights, odds_src = odds if odds else (None, "")
     ec = _ev_cfg(cfg)
@@ -363,15 +425,21 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
     w = weights if weights and len(weights) == n else [1.0 / n] * n
     totals: list[float] = []
     bd: dict[str, float] = {}
+    per = []
     for outcome, wi in zip(ch.outcomes, w):
         t = 0.0
+        outcome_labels = []
         for e in outcome:
-            k, v = effect_value(e, state, cfg, ctx, ec)
+            k, v = effect_value(e, state, cfg, ctx, ec, master)
+            label = effect_label(e, master)
+            if e.kind == "hint" and v == 0 and e.amount and ec["hint_value"]:
+                label += " (off-goal, +0)"
+            outcome_labels.append(label)
             t += v
             bd[k] = bd.get(k, 0.0) + v * wi
+        per.append(outcome_labels)
         totals.append(t)
     # Effects common to every outcome first, then "or: ..." per outcome that adds something.
-    per = [[effect_label(e, master) for e in o] for o in ch.outcomes]
     labels = [lb for lb in per[0] if all(lb in o for o in per[1:])]
     if len(per) > 1:
         labels += ["or: " + ", ".join(x for x in o if x not in labels) for o in per if any(x not in labels for x in o)]
@@ -400,11 +468,17 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
     elif n > 1:
         reasons.append(f"{n} possible outcomes (averaged)")
     score = sum(t * wi for t, wi in zip(totals, w))
-    top = sorted(((k, v) for k, v in bd.items() if abs(v) >= 0.5), key=lambda kv: -abs(kv[1]))[:3]
+    risk = sum(wi for outcome, wi in zip(ch.outcomes, w) if any(e.kind == "drop" for e in outcome))
+    if risk and chain_cost is not None:
+        lost, freed = chain_cost
+        bd["chain"] = risk * (freed - lost)
+        score += bd["chain"]
+        reasons.append(f'Chain {bd["chain"]:+.1f} (lost {risk * lost:.1f}, other chains {risk * freed:+.1f})')
+    top = sorted(((k, v) for k, v in bd.items() if k != "chain" and abs(v) >= 0.5), key=lambda kv: -abs(kv[1]))[:3]
     if top:
         reasons.insert(0, ", ".join(f"{k} {v:+.0f}" for k, v in top))
     return ChoiceAdvice(ch.number, round(score, 1), labels, reasons, {k: round(v, 1) for k, v in bd.items()},
-                        ch.source, len(ch.outcomes))
+                        ch.source, len(ch.outcomes), risk)
 
 
 def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = None) -> EventAdvice | None:
@@ -416,7 +490,11 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
     if not ev.name and master is not None:
         ev.name = clean(master.story_names.get(ev.story_id, ""))
     db = default_table().db
-    ranked = [score_choice(c, state, cfg, ctx, master, db.weights(ev.story_id, c)) for c in ev.choices]
+    cost = None
+    if any(e.kind == "drop" for c in ev.choices for o in c.outcomes for e in o):
+        from .chain_value import drop_cost
+        cost = drop_cost(state, cfg, master)
+    ranked = [score_choice(c, state, cfg, ctx, master, db.weights(ev.story_id, c), cost) for c in ev.choices]
     from .characters import choice_bonus
     for r in ranked:
         bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg, ev.story_id)
@@ -455,6 +533,7 @@ def event_dict(adv: EventAdvice) -> dict:
         "known": best is not None and best.score is not None,
         "choices": [{"number": r.number, "position": position(r.number, ev.n_choices), "rank": i,
                      "score": r.score, "effects": list(r.effects), "reasons": list(r.reasons),
+                     "drop_probability": r.drop_probability,
                      "breakdown": dict(r.breakdown), "source": r.source, "variants": r.variants}
                     for i, r in enumerate(adv.ranked, 1)],
     }

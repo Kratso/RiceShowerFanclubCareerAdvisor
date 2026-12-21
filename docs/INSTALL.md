@@ -16,6 +16,10 @@ skip this.
 
 ## 2. GM Advisor and CarrotBlender
 
+The installer also asks separately about [Rice Setup Probe](RiceSetupProbe.md) for live
+trainee, parent, deck and agenda detection. Select No to keep manual planning. The release
+includes the standalone DLL and manual instructions.
+
 1. Close the game.
 2. Download `GM-Advisor-Setup.exe` from the release page and run it. It installs for your
    user only, with no admin rights needed.

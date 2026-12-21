@@ -250,9 +250,10 @@ def main(argv: list[str] | None = None) -> None:
     if argv[:1] == ["--tool"] and len(argv) >= 2:
         return run_tool(argv[1], argv[2:])
     if argv[:1] == ["--setup-game"]:                   # Start menu: Rice Shower Advisor - set up CarrotBlender
-        from gm.gamesetup import interactive
+        from gm.gamesetup import interactive, setup_probe
         from gm.install import message
         interactive(message, quiet_if_ready=False)
+        setup_probe(message, quiet_if_ready=False)
         return
     if argv[:1] == ["--uninstall"]:                    # Settings > Apps > Rice Shower Advisor > Uninstall
         from gm.install import uninstall

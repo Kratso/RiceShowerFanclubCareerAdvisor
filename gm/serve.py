@@ -39,19 +39,22 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
         return []
     from pathlib import Path
     import msgpack
-    from capture.source import SourceEvent, parse_packet
+    from capture.source import SourceEvent, observe_choice, parse_packet
     def ns(p):
         try:
             return int(p.stem[:-1])
         except ValueError:
             return 0
-    files = sorted(Path(folder).glob("*R.msgpack"), key=ns)
-    # Find this career's start. An inspiration can begin far earlier than the last
+    files = sorted(Path(folder).glob("*[RQ].msgpack"), key=ns)
+    # Find this career's start. A chain can begin far earlier than the last
     # 60 responses. Stop at a different career or the end of the search window.
     run = None
     history = []
     responses = 0
     for f in reversed(files):
+        if f.stem.endswith("Q"):
+            history.append((f, None))
+            continue
         if run is None and responses >= last:
             break
         responses += 1
@@ -76,17 +79,40 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
         history.append((f, packet))
     found = None
     lineage = None
+    career_id = ''
     for f, packet in reversed(history):
         try:
+            if packet is None:
+                observe_choice(f.read_bytes())
+                continue
             ev = parse_packet(packet, f.name)
         except Exception:       # noqa: BLE001  (a damaged file: skip it)
             continue
+        if ev.career_id:
+            career_id = ev.career_id
         if ev.lineage:
             lineage = ev.lineage
-        if ev.kind == "state":
-            found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime, lineage=lineage)
+        if ev.offers or ev.training:
+            ev.lineage = lineage
+            ev.career_id = career_id
+            ev.at = f.stat().st_mtime
+            found = ev
+        elif ev.phase == "idle" and ev.kind != "finish":
+            found = None
+            lineage = None
+        elif ev.phase == "career" and ev.kind != "state":
+            ev.at = f.stat().st_mtime
+            found = ev
+        elif ev.phase == "setup":
+            lineage = None
+            career_id = ""
+            found = SourceEvent("skip", f.name, message="Career setup", at=f.stat().st_mtime,
+                                phase="setup", rentals=ev.rentals)
+        elif ev.kind == "state":
+            found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime,
+                                lineage=lineage)
         elif ev.kind == "finish":           # a career that just ended: show its end screen again
-            found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish)
+            found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish, veterans=ev.veterans)
     if found is None or time.time() - found.at > max_age_h * 3600:
         return []
     if found.kind == "state" and found.state.turn >= 78:

@@ -220,3 +220,47 @@ def interactive(message, src: Path | None = None, quiet_if_ready: bool = True) -
         message("CarrotBlender is set up:\n\n" + "\n".join(f"• {d}" for d in done)
                 + "\n\nStart the game: Rice Shower Advisor picks up the next career screen.", 0x40)
     return "CarrotBlender: set up (" + "; ".join(done) + ")."
+
+
+def setup_probe(message, src=None, quiet_if_ready=True):
+    """Offer the optional reader independently, including on CarrotBlender upgrades."""
+    from plugins.setup_probe.install import DLL as reader, ENTRY, change
+
+    game = find_game()
+    if not game or not (game / "hachimi" / "config.json").is_file():
+        return "Rice Setup Probe skipped. Install Hachimi Edge first."
+    source = (src or bundled()) / reader
+    dest = game / "hachimi" / reader
+    try:
+        config = json.loads((dest.parent / "config.json").read_text(encoding="utf-8-sig"))
+        libraries = config.get("load_libraries", [])
+        if not isinstance(libraries, list) or not all(isinstance(s, str) for s in libraries):
+            raise ValueError("Invalid load_libraries in Hachimi config.json")
+        entries = [s for s in libraries if _listed([s], reader)]
+        if entries and (len(entries) != 1 or entries[0].replace("/", "\\").casefold() != ENTRY.casefold()):
+            raise ValueError("A custom RiceSetupProbe.dll entry exists. Check its location before installing manually.")
+        upgrade = dest.exists() and sha256(dest) != sha256(source)
+        if upgrade and not entries:
+            raise ValueError("An unregistered RiceSetupProbe.dll already exists. Check it before installing manually.")
+        if entries and dest.is_file() and not upgrade:
+            if not quiet_if_ready:
+                message("Rice Setup Probe is already installed.", 0x40)
+            return "Rice Setup Probe is already installed."
+        action = "Update" if upgrade else "Install"
+        changes = ("The existing DLL will be backed up and replaced." if upgrade else
+                   "Setup will add the DLL to Hachimi’s startup list if needed and back up the config before editing it.")
+        if message(f"{action} the optional Rice Setup Probe for live career setup?\n\n"
+                   "It reads the trainee, parents, support cards and agenda inside the game and writes a local snapshot "
+                   "for the advisor. You can still plan manually if you skip this.\n\n"
+                   f"{dest}\n\n{changes}\n\nGame mods can cause crashes or account penalties.", 0x134) != 6:
+            return "Rice Setup Probe skipped. Manual planning remains available."
+        while game_running():
+            if message("Close Umamusume before installing Rice Setup Probe. Retry when the game is closed.", 0x35) != 4:
+                return "Rice Setup Probe skipped while the game was running."
+        change(game, source, upgrade=upgrade)
+    except (OSError, ValueError, RuntimeError, AttributeError) as exc:
+        message(f"Rice Setup Probe could not be installed.\n\n{exc}", 0x10)
+        return "Rice Setup Probe setup failed."
+    if not quiet_if_ready:
+        message("Rice Setup Probe is ready. Start the game normally.", 0x40)
+    return "Rice Setup Probe is ready."

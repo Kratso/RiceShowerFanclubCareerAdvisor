@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spark presets · Rice Shower Advisor</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--base:#0d1018;--panel:#171c28;--line:#303747;--ink:#f3f5ff;--muted:#a3afc6;--mint:#69ebc7;--pink:#ff94c7;--blue:#8abaff}
+body{margin:0;background:var(--base);color:var(--ink);font:14px/1.5 "Segoe UI",sans-serif}
+main{width:min(1360px,95%);margin:auto;padding-bottom:32px}
+header,nav,.row,.between,.split,.tabs,.tags{display:flex;align-items:center;gap:10px}
+header,.between{justify-content:space-between}
+header{height:74px}header b{font-size:17px}header i{font-size:28px;color:var(--mint);font-style:normal}
+small,.dim,p{color:var(--muted)}small{font-size:12px}p{margin:6px 0 14px}
+button,input,select{font:inherit;color:inherit;background:#202736;border:1px solid var(--line);border-radius:8px;padding:8px 13px;min-width:0}
+button,select{cursor:pointer}button{font-weight:600}button:hover,select:hover{border-color:var(--mint)}
+button.active,.primary{background:var(--mint);border-color:var(--mint);color:#082920}
+button:disabled{opacity:.45;cursor:default}
+nav{flex-wrap:wrap;border-block:1px solid var(--line);padding:14px 0;margin-bottom:20px}
+nav button{padding:7px 18px;border-radius:22px}
+label,.label{font-size:11px;letter-spacing:1.35px;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.split{display:grid;grid-template-columns:1.22fr 1fr;align-items:start;gap:20px}
+section,dialog{background:var(--panel);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pad{padding:22px}h1,h2,h3{margin:0;letter-spacing:-.4px}h1{font-size:26px}h2{font-size:20px}h3{font-size:16px}
+.tabs{border-bottom:1px solid var(--line);padding:0 22px;gap:26px}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 0 14px;border-radius:0}
+.tabs button.active{border-color:var(--mint);color:var(--mint)}
+.group{padding:18px 0;border-bottom:1px solid var(--line)}
+.tags{flex-wrap:wrap;gap:8px;margin:12px 0}
+.chip{display:inline-flex;align-items:center;background:#222b3c;border:1px solid #6f9d99;border-radius:8px;overflow:hidden}
+.chip.nice{border:1px dashed #778099;background:#1b2230}
+.chip button{border:0;background:none;font-weight:500;padding:7px 9px;font-size:13px}
+.chip button:hover{background:#364256}.chip button+button{padding-left:4px;color:var(--muted)}
+.mint{color:var(--mint)}.pink{color:var(--pink)}.blue{color:var(--blue)}
+button.pink.active{background:#522e47;color:var(--pink);border-color:var(--pink)}
+button.blue.active{background:#243d61;color:var(--blue);border-color:var(--blue)}
+.tags button small{margin-left:7px}.num{font-variant-numeric:tabular-nums}
+.result{display:grid;grid-template-columns:24px minmax(0,1fr) 126px 60px;align-items:center;gap:10px;padding:13px 20px;border-top:1px solid var(--line)}
+details:first-child .result{background:linear-gradient(90deg,#1d3639,transparent)}
+.result strong{font-size:18px;color:var(--mint);text-align:right}
+.result small{display:block}.result b{font-size:15px}
+.bar{margin-top:7px;height:3px;background:#303749;border-radius:4px;overflow:hidden}
+.bar div{background:var(--mint);height:100%}
+.stars{font-size:12px;white-space:nowrap}
+.empty{text-align:center;padding:35px 20px;border-top:1px solid var(--line)}
+dialog{padding:0;width:min(860px,96%);color:inherit;max-height:92vh}
+dialog::backdrop{background:#050814bf;backdrop-filter:blur(4px)}
+#list{height:50vh;overflow-y:auto}
+.skill{padding:13px 22px;border-top:1px solid var(--line)}
+.skill button{font-size:12px;padding:6px 9px;white-space:nowrap}
+.skill small{display:block;max-width:510px}
+#search{width:100%;margin:12px 0}
+.wrap{flex-wrap:wrap}.flex{flex:1}
+input[type=range]{accent-color:var(--mint);width:125px;padding:0}
+footer{padding:16px 22px;background:#131824;font-size:13px;color:var(--muted)}
+@media(max-width:980px){.split{grid-template-columns:1fr}}
+@media(max-width:560px){.pad{padding:15px}.result{grid-template-columns:18px 1fr 54px;padding:10px}.stars{grid-column:2}.result strong{grid-row:1;grid-column:3}.between,.row{flex-wrap:wrap}header small{display:none}nav{gap:5px}nav button{padding:6px 10px}.skill{padding:10px}.tabs{gap:16px}}
+[hidden]{display:none!important}
+#links a{color:var(--ink);text-decoration:none;padding:6px 12px;border-radius:7px;background:#202736}
+#links a.sel{background:#203659;border:1px solid var(--blue)}
+#tools{margin:12px 0;flex-wrap:wrap}
+#notice{color:#ffd09a}
+#rename{padding:18px;width:min(410px,94%)}
+@media(max-width:650px){header{height:auto;flex-wrap:wrap;padding-top:8px}#tools button{padding:5px 9px}.group .between{flex-wrap:wrap}.tabs{gap:12px;padding:0 12px}.tabs button{font-size:13px}}
+#transfer{padding:18px;width:min(620px,96%);overflow:auto}
+#transfer textarea{display:block;width:100%;margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:8px;resize:vertical;overflow-wrap:anywhere}
+#shareNote{white-space:pre-line;overflow-wrap:anywhere}
+#rolls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin:12px 0}
+#rolls .best{border-color:var(--mint)}
+#rolls .chip{padding:4px 7px;font-size:12px;border-color:var(--line)}
+#rolls .must{border-color:var(--mint)}
+#rolls .nice{border:1px dashed var(--muted)}
+#rolls strong{font-size:19px}
+#matrix{width:100%;text-align:right;border-collapse:collapse}
+#matrix :is(th,td){padding:8px;border-bottom:1px solid var(--line)}
+#matrix :is(th,td):first-child{text-align:left}
+#matrix button{padding:5px 8px;overflow-wrap:anywhere}
+#matrix small{display:block}
+#offerPreset{max-width:100%}
+@media(max-height:200px){#offerInfo,#offerName,#rolls .tags,#rolls details,#offerLegend{display:none}#rolls{display:flex}#rolls section{padding:4px;flex:1}#rolls strong{font-size:13px}}
+</style>
+<main>
+<header><div class="row"><i>✦</i><b>Rice Shower</b><span class="dim">/</span> Spark presets</div><div class="row" id="links"><a href="/?live=1">Live</a><a href="/presets" class="sel">Presets</a><a href="/reports">Reports</a></div></header>
+<div id="offerPage" hidden>
+<div class="between"><div><h2>Spark selection</h2><small id="offerName"></small></div><select id="offerPreset" aria-label="Compare preset"></select></div>
+<p id="offerInfo"></p><div id="rolls"></div><p id="offerLegend">Solid outlines mark must-have skills. Dashed outlines mark nice-to-haves.</p>
+<section><div style="overflow:auto"><table id="matrix"></table></div></section>
+</div>
+<dialog id="transfer"><div class="between"><h2 id="transferTitle"></h2><button onclick="this.closest('dialog').close()">Close</button></div>
+<div class="row wrap" id="exportOptions"><select id="format" aria-label="Export format"><option value="RSP1">Advisor · all settings</option><option value="UMASP1">UmaLadder · skills</option></select><label class="row"><input type="checkbox" id="whole">All saved presets</label></div>
+<textarea id="transferText" aria-label="Preset codes" rows="6" placeholder="Paste UMASP1 or RSP1 codes here"></textarea><p id="shareNote" role="status"></p><button id="transferAction" class="primary">Import</button></dialog>
+<div id="tools" class="between"><small id="source">Loading game data…</small><div class="row">
+<button id="reloadDB">Refresh DB</button><button id="import">Import veterans</button>
+<input type="file" id="file" accept=".json,application/json" hidden></div></div>
+<p id="notice" role="status"></p>
+<dialog id="rename"><form method="dialog"><h3>Save preset</h3><div class="row wrap"><input required maxlength="80" placeholder="Preset name" id="newName"><button class="primary" value="save">Save</button><button formnovalidate value="cancel">Cancel</button></div></form></dialog>
+<nav id="presets"></nav>
+<div class="split">
+<section>
+<div class="pad between"><div><label id="category"></label><h1 id="title"></h1></div>
+<div class="row"><button id="shareIn">Import presets</button><button id="shareOut">Export</button><button id="reset">Reset</button><button id="save">Save copy</button></div></div>
+<div class="tabs"><button id="white">Skill targets</button><button id="colors">Parent</button><button id="gp">Grandparents</button></div>
+<div class="pad" id="editor"></div>
+<footer id="note"></footer>
+</section>
+<section>
+<div class="pad between"><div><label>Live preview</label><h2 id="count"></h2></div>
+<select id="limit" aria-label="Ranking size"><option value="5">Top 5</option><option value="10">Top 10</option><option value="99999">All eligible</option></select></div>
+<div id="results" class="num"></div>
+<footer id="formula"></footer>
+</section>
+</div>
+</main>
+<dialog id="library">
+<div class="pad">
+<div class="between"><h2>Skill library</h2><button id="close">Done</button></div>
+<input type="search" placeholder="Search skill names, spark names or effect descriptions" id="search" aria-label="Search skills">
+<div class="row wrap"><select id="scope" aria-label="Availability"><option value="all">All skills</option><option value="spark">Skill sparks</option><option value="owned">In collection</option><option value="selected">Selected</option></select>
+<select id="kind" aria-label="Rarity"></select><select id="style" aria-label="Style"></select><select id="distance" aria-label="Distance"></select>
+<small id="total"></small></div>
+</div><div id="list"></div></dialog>
+<script>
+const embedded=window.parent!==window;
+if(embedded)document.querySelector('header').hidden=true;
+async function start(){
+const data=await request('/api/sparks');
+const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+let {people,names,skills}=data;
+function preset([must,nice]){
+ return {must,nice,pinkMin:1,blueMin:1,gpPink:[],gpBlue:[],gpPinkMode:'Prefer',gpBlueMode:'Prefer',
+         gpPinkMin:1,gpBlueMin:1,gpPinkWeight:0,gpBlueWeight:0,watch:[],green:[],pink:[],blue:[],pinkMode:'Prefer',blueMode:'Prefer',pinkWeight:0,blueWeight:0,greenWeight:0};
+}
+const defaults=Object.fromEntries(Object.entries(data.loopas).map(([k,v])=>[k,preset(v)]));
+for(const [title,targets] of Object.entries(data.examples)){
+ defaults[title]={...preset(targets),gpPink:[34,11],gpBlue:[2,3],gpPinkMin:2,gpBlueMin:2,
+ gpPinkWeight:15,gpBlueWeight:10,pink:[34,11],blue:[2,3],pinkMode:'Require',blueMode:'Require',pinkWeight:30,blueWeight:20,greenWeight:5};
+}
+let saved=data.saved||{};
+let key='Pace',p,tab='white',dirty=false;
+const offerMode=new URLSearchParams(location.search).has('offers');
+const allPresets=()=>({...defaults,...saved});
+let offerData, pendingImports;
+function encode(code,value){
+ const bytes=new TextEncoder().encode(JSON.stringify(value));
+ let raw='';for(const b of bytes)raw+=String.fromCharCode(b);
+ return code+'.'+btoa(raw).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
+}
+function decode(text){
+ const match=text.trim().match(/^(?:[^:]+:\s*)?(UMASP1|RSP1)\.([A-Za-z0-9_+\/-]+={0,2})$/);
+ if(!match)throw Error('Paste a UMASP1 or RSP1 code, one per line.');
+ let value;
+ try{
+  const raw=atob(match[2].replaceAll('-','+').replaceAll('_','/'));
+  value=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(raw,c=>c.charCodeAt(0))));
+ }catch{throw Error('Damaged code. Copy the full string and try again.')}
+ if(typeof value?.n!=='string'||!value.n.trim())throw Error('Missing preset name.');
+ if(match[1]==='RSP1'){
+  if(!Array.isArray(value.p?.must)||!Array.isArray(value.p?.nice))throw Error('Invalid advisor preset.');
+  return [value.n,value.p,'All advisor settings'];
+ }
+ const byId=new Map(skills.map(s=>[s.id,s.spark]));
+ function targets(ids){
+  if(!Array.isArray(ids))throw Error('Missing UmaLadder target list.');
+  return [...new Set(ids.map(id=>{
+   const k=byId.get(id);
+   if(!k)throw Error('No matching white spark for skill '+id+'. Refresh the game database and retry.');
+   return k;
+  }))];
+ }
+ const required=targets(value.s),nice=targets(value.i).filter(k=>!required.includes(k));
+ return [value.n,preset([required,nice]),'UmaLadder · skill targets only'+
+   (value.a?.length||JSON.stringify(value.u)!=='[1,0]'?' · additional UmaLadder settings omitted':'')];
+}
+function exportCode(name,config,format){
+ if(format==='RSP1')return encode(format,{n:name,p:config});
+ const ids=new Map(skills.filter(s=>s.direct&&s.spark&&s.id>0).map(s=>[s.spark,s.id]));
+ const convert=keys=>keys.map(k=>{
+  if(!ids.has(k))throw Error(sparkName(k)+' has no standard UmaLadder skill ID. Use Advisor format.');
+  return ids.get(k);
+ });
+ return encode(format,{n:name,s:convert(config.must),i:convert(config.nice),a:[],u:[1,0]});
+}
+function prepareExport(){
+ const fmt=$('format').value;
+ const configs=$('whole').checked?Object.entries(saved):[[key,p]];
+ $('transferText').value='';
+ try{
+  if(!configs.length)throw Error('Save a custom preset first.');
+  $('transferText').value=configs.map(([name,config])=>exportCode(name,config,fmt)).join('\n');
+  $('shareNote').textContent=fmt==='UMASP1'?'UmaLadder includes must-have and nice-to-have skills only. Color rules and checklist entries are omitted.':'Includes skill priorities, all color rules, star minimums, bonuses and checklist entries.';
+ }catch(e){$('shareNote').textContent=e.message}
+ $('transferAction').disabled=!$('transferText').value;
+}
+function previewImport(){
+ pendingImports=null;$('transferAction').disabled=true;
+ try{
+  const lines=$('transferText').value.split(/\r?\n/).filter(s=>s.trim());
+  if(!lines.length||lines.length>100)throw Error('Paste up to 100 codes, one per line.');
+  const entries=Object.create(null),used=new Set([...Object.keys(allPresets()),'Untitled','＋ New preset'].map(x=>x.toLowerCase()));
+  const notes=[];
+  for(const line of lines){
+   const [label,config,note]=decode(line);
+   let name=label.trim(),i=1;
+   while(used.has(name.toLowerCase())||name in Object.prototype)name=label.trim()+' ('+(++i)+')';
+   used.add(name.toLowerCase());entries[name]=config;
+   notes.push(name+' · '+config.must.length+' must · '+config.nice.length+' nice · '+note);
+  }
+  $('shareNote').textContent=notes.join('\n');
+  pendingImports=entries;$('transferAction').disabled=false;
+ }catch(e){$('shareNote').textContent=e.message}
+}
+function transfer(importing){
+ const box=$('transferText');
+ $('transferTitle').textContent=importing?'Import presets':'Export presets';
+ $('exportOptions').hidden=importing;box.readOnly=!importing;
+ $('transferAction').textContent=importing?'Import':'Copy codes';
+ box.value='';$('whole').checked=false;
+ if(importing)previewImport();else prepareExport();
+ box.oninput=importing?previewImport:null;
+ $('transfer').showModal();box.focus();box.select();
+ $('transferAction').onclick=async()=>{
+  if(!importing){
+   box.select();
+   try{await navigator.clipboard.writeText(box.value);$('shareNote').textContent='Copied.'}
+   catch{$('shareNote').textContent='Press Ctrl+C to copy the selected codes.'}
+   return;
+  }
+  if(!pendingImports||dirty&&!confirm('Discard unsaved edits and open the imported preset?'))return;
+  const batch=pendingImports;
+  try{
+   await post('/api/sparks/import',batch);
+   saved={...saved,...batch};dirty=false;choose(Object.keys(batch)[0]);$('transfer').close();
+  }catch(e){$('shareNote').textContent=e.message}
+ };
+}
+$('shareIn').onclick=()=>transfer(true);$('shareOut').onclick=()=>transfer(false);
+$('format').onchange=$('whole').onchange=prepareExport;
+
+function choose(k){
+ if(dirty&&!confirm('Discard unsaved edits?'))return;
+ key=k;p={...preset([[],[]]),...structuredClone(defaults[k]||saved[k]||{})};dirty=false;
+ if(Object.hasOwn(allPresets(),k))try{localStorage.setItem('spark-active',k)}catch{}
+ tab=k in data.examples?'gp':'white';draw();
+}
+function draw(){
+ window.p=p;
+ if(offerMode){compareOffers();return}
+ $('presets').innerHTML='<label>Loopas</label>'+[...Object.keys(defaults),...Object.keys(saved)].map(k=>'<button class="'+(k===key?'active':'')+'">'+esc(k)+'</button>').join('')+'<button>＋ New preset</button>';
+ $('category').textContent=(key in data.loopas?'Loopa preset':key in data.examples?'PvP · test weights':'Custom preset')+(dirty?' · unsaved':'');
+ $('title').textContent=key;
+ $('save').textContent=Object.hasOwn(saved,key)?'Save changes':'Save copy';
+ for(const id of ['white','colors','gp'])$(id).classList.toggle('active',tab===id);
+ renderEditor();rank();
+}
+$('presets').onclick=e=>{if(e.target.tagName==='BUTTON')choose(e.target.textContent==='＋ New preset'?'Untitled':e.target.textContent)};
+$('reset').onclick=()=>choose(key);
+function askName(){
+ const d=$('rename');d.returnValue='';$('newName').value=key==='Untitled'?'':key+' copy';
+ d.showModal();$('newName').select();
+ return new Promise(resolve=>d.onclose=()=>resolve(d.returnValue==='save'?$('newName').value.trim():''));
+}
+$('save').onclick=async()=>{
+ const name=Object.hasOwn(saved,key)?key:await askName();
+ if(!name)return;
+ if(name in defaults||['Untitled','＋ New preset'].includes(name)||name!==key&&Object.hasOwn(saved,name))return alert('Choose a different name.');
+ const next={...saved,[name]:structuredClone(p)};
+ try{
+  await post('/api/sparks/presets',{name,preset:p,previous:saved[name]});
+ }catch(e){return alert(e.message)}
+ saved=next;dirty=false;choose(name);
+};
+for(const id of ['colors','white','gp'])$(id).onclick=()=>{tab=id;draw()};
+function changed(){dirty=true;draw()}
+const sparkName=k=>names[20000+k]||('Unknown spark '+k);
+const owned=k=>people.filter(v=>v.own[20000+k]).length;
+function setPriority(k,mode){
+ for(const group of ['must','nice'])p[group]=p[group].filter(x=>x!==k);
+ if(mode)p[mode].push(k);
+ changed();
+}
+function targetGroup(id,title,weight){
+ return '<div class="group"><div class="between"><h3>'+title+' · '+p[id].length+'</h3><small>'+weight+'</small></div><div class="tags">'+
+ p[id].map(k=>'<span class="chip '+id+'"><button title="Switch priority" onclick="setPriority('+k+',\''+(id==='must'?'nice':'must')+'\')">'+esc(sparkName(k))+' <small>'+owned(k)+'</small></button><button aria-label="Remove '+esc(sparkName(k))+'" onclick="setPriority('+k+')">×</button></span>').join('')+
+ (p[id].length?'':'<small>No targets selected</small>')+'</div></div>';
+}
+const colors={pink:[11,12,31,32,33,34,21,22,23,24],blue:[1,2,3,4,5]};
+function renderEditor(){
+ $('note').textContent=tab==='white'?'Click a target to switch priority. Numbers show how many veterans carry it directly.':'Match any selected option within each color. All required rules must pass. Grandparent rules are checked separately for each color.';
+ if(tab==='white'){
+  $('editor').innerHTML='<div class="between"><div><h2>White sparks</h2><small>Weighted by inheritance chance</small></div><button class="primary" onclick="openLibrary()">＋ Add skills</button></div>'+
+  targetGroup('must','Must-have','Full weight · 1×')+targetGroup('nice','Nice-to-have','Half weight · 0.5×')+
+  (p.watch.length?'<div class="group"><h3>Checklist · unscored</h3><div class="tags">'+p.watch.map(i=>'<button onclick="toggle(\'watch\','+i+')">'+esc(skills.find(s=>s.id===i)?.name||'Unknown skill '+i)+' ×</button>').join('')+'</div></div>':'')+
+  '<p style="margin-top:16px">Missing skill targets earn zero points. Only required pinks and blues exclude veterans.</p>';
+  return;
+ }
+ const gp=tab==='gp';
+ const other=gp?'Parent':'Grandparents';
+ $('editor').innerHTML=`<div class="between"><h2>${gp?'Grandparents':'Parent'}</h2><small>${other} · ${summary(!gp)}</small></div>
+ <p>${gp?'Each grandparent earns a separate bonus. Choose whether one or both must qualify.':'These rules apply to the candidate herself.'} Below the minimum, a spark earns zero. Each star earns a third of the 3★ bonus.</p>`+
+ (gp?['pink','blue']:['pink','blue','green']).map(c=>{
+  const id=field(c,gp),green=c==='green';
+  const modes=gp?['Prefer','Require one','Require both']:['Prefer','Require'];
+  return `<div class="group">
+  <div class="between"><h3 class="${green?'mint':c}">${{pink:'Pink · Aptitude',blue:'Blue · Stats',green:'Green · Unique'}[c]}</h3>
+  ${green?'<button onclick="openLibrary(true)">Choose uniques</button>':`<select aria-label="${id} match rule" onchange="p.${id}Mode=this.value;changed()">${modes.map(m=>`<option ${p[id+'Mode']===m?'selected':''}>${m}</option>`).join('')}</select>`}</div>
+  <div class="tags">${(colors[c]||p.green).map(k=>`<button class="${c} ${p[id].includes(k)?'active':''}" aria-pressed="${p[id].includes(k)}" onclick="toggle('${id}',${k})">${esc(names[k])}${green?' ×':''}</button>`).join('')}</div>
+  ${green?'<small>'+(p.green.length?'Only selected unique sparks earn this bonus.':'Any unique spark earns this bonus.')+'</small>':p[id+'Mode']!=='Prefer'&&!p[id].length?'<p class="pink">Select an option to allow matches.</p>':''}
+  <div class="between"><div>${green?'':`<small>Minimum </small><select aria-label="${id} minimum" onchange="p.${id}Min=+this.value;changed()">${[1,2,3].map(n=>`<option value="${n}" ${n===p[id+'Min']?'selected':''}>${n}★</option>`).join('')}</select>`}</div>
+  <div class="row"><small>3★ bonus</small><input type="range" min="0" max="100" step="1" aria-label="${id} bonus" value="${p[id+'Weight']}" oninput="p.${id}Weight=+this.value;this.nextElementSibling.textContent=(this.value/100).toFixed(2);dirty=true;rank()" onchange="changed()"><b>${(p[id+'Weight']/100).toFixed(2)}</b></div></div></div>`;
+ }).join('');
+}
+function field(c,gp){return gp?'gp'+c[0].toUpperCase()+c.slice(1):c}
+function summary(gp){
+ return ['pink','blue'].map(c=>{
+  const id=field(c,gp);
+  return `<span class="${c}">${p[id].map(k=>esc(names[k])).join(' / ')||'Any'} ${p[id+'Min']}★+</span>`;
+ }).join(' · ');
+}
+function toggle(c,k){
+ if(!p[c].length && p[c+'Weight']===0 && c!=='watch')p[c+'Weight']={pink:30,blue:20,green:5,gpPink:15,gpBlue:10}[c];
+ p[c]=p[c].includes(k)?p[c].filter(x=>x!==k):[...p[c],k];changed();
+}
+function contribution(member,c,gp,p){
+ const id=field(c,gp);
+ const k=c==='green'?Object.keys(member).map(Number).find(x=>x>=100000):colors[c].find(x=>member[x]);
+ const stars=member[k]||0;
+ const hit=stars>=(p[id+'Min']||1)&&(p[id].includes(k)||(c==='green'&&!p.green.length));
+ return {k,stars,hit,value:hit?stars*p[id+'Weight']/300:0};
+}
+function rate(v,config){
+ const p=config;
+ let white=0;
+ for(const k of p.must)white+=v.points[k]||0;
+ for(const k of p.nice)white+=(v.points[k]||0)/2;
+ const rows=[v.own,...v.grandparents].map((member,i)=>({
+  pink:contribution(member,'pink',i>0,p),blue:contribution(member,'blue',i>0,p)
+ }));
+ for(const c of ['pink','blue']){
+  if(p[c+'Mode']==='Require'&&!rows[0][c].hit)return null;
+  const mode=p[field(c,true)+'Mode'];
+  const required=mode==='Require both'?2:mode==='Require one'?1:0;
+  if(rows.slice(1).filter(row=>row[c].hit).length<required)return null;
+ }
+ const green=contribution(v.own,'green',false,p);
+ const bonus=rows.reduce((sum,row)=>sum+row.pink.value+row.blue.value,green.value);
+ return {...v,rows,white,bonus,score:white+bonus,pink:rows[0].pink.k,blue:rows[0].blue.k,green:green.k,uniqueBonus:green.value};
+}
+function compareOffers(){
+ const {offers,complete}=offerData, configs=allPresets();
+ if(!offers.length){$('rolls').textContent='Waiting for the next spark selection…';return}
+ const ordered=[...offers].sort((a,b)=>a.id-b.id);
+ const options=Object.keys(configs);
+ $('offerPreset').innerHTML=options.map(n=>`<option ${n===key?'selected':''}>${esc(n)}</option>`).join('');
+ $('offerPreset').onchange=e=>choose(e.target.value);
+ $('offerName').textContent=[offers[0].name,offerData.plan?.eventName].filter(Boolean).join(' · ');
+ $('offerInfo').textContent=complete?'Each roll is ranked separately against eligible veterans. A smaller rank is better.':'Cannot verify both parents or the catalog. Full rankings are unavailable.';
+ const matrix=options.map(name=>{
+  const config=configs[name];
+  const roster=complete?people.map(v=>rate(v,config)).filter(Boolean):[];
+  const cells=ordered.map(o=>{
+   const r=complete?rate(o,config):null;
+   return {roll:o,r,rank:r?1+roster.filter(x=>x.score>r.score).length:null};
+  });
+  const best=Math.max(...cells.map(c=>c.r?.score??-1));
+  return {name,cells,size:roster.length+1,best};
+ });
+ const active=matrix.find(m=>m.name===key)||matrix[0];
+ function badge(c,m){
+  if(!complete)return 'Unranked';
+  if(!c.r)return 'Excluded';
+  return '#'+c.rank+' / '+m.size;
+ }
+ $('rolls').innerHTML=active.cells.map(c=>{
+  const v=c.roll,top=c.r&&c.r.score===active.best;
+  const factors=Object.entries(v.own).map(([id,n])=>{
+   const k=Number(id),target=k-20000;
+   const color=k<10?'blue':k<100?'pink':k>=100000?'mint':p.must.includes(target)?'must':p.nice.includes(target)?'nice':'';
+   const label=names[k]||'Spark '+k;
+   return {order:color==='must'?1:color==='nice'?2:color?0:3,html:`<span class="chip ${color}">${esc(label)} ${'★'.repeat(n)}</span>`};
+  }).sort((a,b)=>a.order-b.order);
+  return `<section class="pad ${top?'best':''}"><div class="between"><b>Roll ${v.id}</b><strong class="${top?'mint':''}">${badge(c,active)}</strong></div>
+  <div class="between"><small>${c.r?'Rating '+c.r.score.toFixed(3):complete?'Required colors or stars missing':'Parent data incomplete'}</small><small class="mint">${top&&ordered.length>1?(active.cells.filter(x=>x.r?.score===active.best).length>1?'Tied':'Best fit'):''}</small></div>
+  <div class="tags">${factors.filter(x=>x.order<3).map(x=>x.html).join('')}</div>
+  <details><summary>All ${factors.length} sparks</summary><div class="tags">${factors.map(x=>x.html).join('')}</div>${c.r?lineage(c.r):''}</details></section>`;
+ }).join('');
+ $('matrix').innerHTML='<thead><tr><th>Preset</th>'+ordered.map(v=>'<th>Roll '+v.id+'</th>').join('')+'</tr></thead><tbody>'+
+ matrix.map(m=>`<tr><td><button class="${m.name===key?'active':''}">${esc(m.name)}</button></td>${m.cells.map(c=>`<td class="${c.r&&c.r.score===m.best?'mint':''}">${badge(c,m)}${c.r?'<small>'+c.r.score.toFixed(3)+'</small>':''}</td>`).join('')}</tr>`).join('')+'</tbody>';
+ $('matrix').onclick=e=>{if(e.target.tagName==='BUTTON')choose(e.target.textContent)};
+}
+function lineage(v){
+ return v.rows.map((r,i)=>`<div class="between"><small>${['Parent','Grandparent 1','Grandparent 2'][i]}</small>
+ ${['pink','blue'].map(c=>`<span class="${c}">${esc(names[r[c].k]||'—')} ${'★'.repeat(r[c].stars)} +${r[c].value.toFixed(3)}</span>`).join('')}</div>`).join('');
+}
+function rank(){
+ const eligible=people.map(v=>rate(v,p)).filter(Boolean).sort((a,b)=>b.score-a.score);
+ $('count').textContent=eligible.length+' of '+people.length+' eligible';
+ $('formula').textContent='Rating = skills + parent and grandparent bonuses. Select a row for the family breakdown.';
+ const limit=+$('limit').value;
+ if(!people.length){$('results').innerHTML='<div class="empty">Import your veteran JSON or wait for the next roster from the game.</div>';return}
+ $('results').innerHTML=eligible.slice(0,limit).map((v,i)=>{
+ const [outfit,name]=v.name.slice(1).split('] ');
+ const star=c=>v[c]?esc(names[v[c]])+' '+'★'.repeat(v.own[v[c]]):'—';
+ return `<details><summary class="result" style="cursor:pointer"><span class="dim">${i+1}</span><div><b>${esc(name||v.name)}</b><small>${esc(outfit)} · ${v.rank.toLocaleString('en-US')}</small><div class="bar"><div style="width:${100*v.score/(eligible[0].score||1)}%"></div></div></div>
+ <div class="stars"><div class="pink">${star('pink')}</div><div class="blue">${star('blue')}</div></div><strong>${v.score.toFixed(2)}</strong></summary>
+ <footer>#${v.id} · Skills ${v.white.toFixed(4)} + bonuses ${v.bonus.toFixed(4)}${lineage(v)}<span class="mint">${star('green')} +${v.uniqueBonus.toFixed(3)}</span><br>${[...p.must,...p.nice].filter(k=>v.points[k]).map(k=>esc(sparkName(k))+' '+(v.points[k]*(p.must.includes(k)?1:.5)).toFixed(3)).join(' · ')}</footer></details>`;
+ }).join('')||'<div class="empty"><h2>No matches</h2><p>No veteran meets every required color.</p><button onclick="reviewRules()">Review requirements</button></div>';
+}
+$('limit').onchange=rank;
+const filters={kind:'All types',style:'All styles',distance:'All distances'};
+function loadFilters(){
+for(const [id,title] of Object.entries(filters)){
+ $(id).innerHTML='<option value="">'+title+'</option>'+[...new Set(skills.map(s=>s[id]))].filter(Boolean).sort().map(x=>'<option>'+esc(x)+'</option>').join('');
+ $(id).onchange=refresh;
+}
+}
+function openLibrary(green=false){
+ $('search').value='';$('scope').value='all';
+ for(const id in filters)$(id).value='';
+ if(green)$('kind').value='Inherited';
+ refresh();$('library').showModal();$('search').focus();
+}
+function refresh(){
+ const q=$('search').value.toLowerCase().trim(),scope=$('scope').value;
+ const found=skills.filter(s=>{
+ if(Object.keys(filters).some(k=>$(k).value&&$(k).value!==s[k]))return false;
+ if(scope==='spark'&&!(s.direct&&s.spark))return false;
+ if(scope==='owned'&&!people.some(v=>v.own[s.spark?20000+s.spark:s.green]))return false;
+ if(scope==='selected'&&!(p.must.includes(s.spark)||p.nice.includes(s.spark)||p.green.includes(s.green)||p.watch.includes(s.id)))return false;
+ return (s.name+' '+s.sparkName+' '+s.description).toLowerCase().includes(q);
+ }).sort((a,b)=>Number(b.name.toLowerCase().includes(q))-Number(a.name.toLowerCase().includes(q))||Number(b.direct)-Number(a.direct)||a.name.localeCompare(b.name));
+ $('total').textContent=found.length+' results';
+ $('list').innerHTML=found.map(s=>{
+ const k=s.spark;
+ const action=(c,id,label)=>`<button data-group="${c}" data-id="${id}" class="${p[c].includes(id)?'active':''}">${p[c].includes(id)?'✓ ':''}${label}</button>`;
+ return `<div class="skill between"><div><b>${esc(s.name)}</b> <small style="display:inline">${esc(s.kind)}</small><small>${esc(s.description)}</small>
+ <small class="mint">${k?'Spark · '+esc(s.sparkName):s.green?'Green · '+esc(names[s.green]):'No mapped spark · checklist only'}</small></div>
+ <div class="row">${k?action('must',k,'Must')+action('nice',k,'Nice'):s.green?action('green',s.green,'Unique'):action('watch',s.id,'Track')}</div></div>`;
+ }).join('')||'<p class="pad">No skills match these filters.</p>';
+ $('list').scrollTop=0;
+}
+$('list').onclick=e=>{
+ const b=e.target.closest('button');if(!b)return;
+ const c=b.dataset.group,k=+b.dataset.id,scroll=$('list').scrollTop;
+ if(c==='must'||c==='nice')setPriority(k,p[c].includes(k)?null:c);else toggle(c,k);
+ refresh();$('list').scrollTop=scroll;
+};
+$('scope').onchange=refresh;$('search').oninput=refresh;$('close').onclick=()=>$('library').close();
+function showSource(){
+ $('source').textContent=people.length+' veterans · '+skills.length.toLocaleString('en-US')+' library entries · Game DB '+data.masterDate;
+ $('notice').textContent=data.warning||'';
+}
+async function sync(force=false){
+ try{
+  const fresh=await request('/api/sparks?revision='+(force?-1:data.revision));
+  if(!fresh){showSource();return}
+  if(offerMode)offerData=await request('/api/sparks/offers');
+  Object.assign(data,fresh);
+  ({people,names,skills}=fresh);
+  if(!dirty){
+   saved=fresh.saved;
+   if(Object.hasOwn(saved,key))p={...preset([[],[]]),...structuredClone(saved[key])};
+  }
+  if(dirty){const baseline=saved[key];saved={...fresh.saved};if(baseline)saved[key]=baseline;}
+  loadFilters();draw();showSource();
+  if($('library').open)refresh();
+ }catch(e){$('notice').textContent=e.message}
+}
+$('reloadDB').onclick=async()=>{
+ $('reloadDB').disabled=true;
+ try{await post('/api/sparks/refresh',{});await sync(true)}
+ catch(e){$('notice').textContent=e.message}
+ finally{$('reloadDB').disabled=false}
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+  const rows=JSON.parse(await file.text());
+  if(!Array.isArray(rows))throw Error('Choose a JSON array of veterans.');
+  if(people.length&&!confirm('Replace the current roster with '+rows.length+' veterans?'))return;
+  await post('/api/sparks/roster',rows);await sync(true);
+ }catch(e){$('notice').textContent=e.message}
+ finally{e.target.value=''}
+};
+Object.assign(window,{reviewRules:()=>{if(tab==='white')tab='colors';draw()},openLibrary,setPriority,toggle,changed,rank,p});
+if(offerMode){
+ $('offerPage').hidden=false;
+ for(const el of document.querySelectorAll('#tools,#presets,.split'))el.hidden=true;
+ offerData=await request('/api/sparks/offers');
+}
+let initial='Pace';
+try{const remembered=localStorage.getItem('spark-active');if(Object.hasOwn(allPresets(),remembered))initial=remembered}catch{}
+if(offerMode&&Object.hasOwn(allPresets(),offerData.plan?.preset))initial=offerData.plan.preset;
+loadFilters();showSource();choose(initial);
+ setInterval(()=>sync(),5000);
+ window.addEventListener('focus',()=>sync());
+ window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
+}
+async function request(path,options){
+ const r=await fetch(path,{cache:'no-store',...options});
+ if(r.status===204)return null;
+ if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Could not update presets. Please retry.');
+ return r.json();
+}
+function post(path,body){
+ return request(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+}
+start().catch(e=>{document.getElementById('notice').textContent=e.message+' Reload to retry.'});
+</script></html>

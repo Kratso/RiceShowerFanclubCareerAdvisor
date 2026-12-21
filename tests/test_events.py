@@ -13,10 +13,12 @@ from pathlib import Path
 from capture.source import parse_packet
 from gm.evaluate import advise
 from gm.events import (
-    TABLE_PATH, EventTable, EventTracker, choices_from_rewards, decode_gain, fill_choices, shard_value,
+    TABLE_PATH, EventTable, EventTracker, choices_from_rewards, decode_gain, fill_choices, score_choice, shard_value,
 )
 from gm.io import load_config
-from gm.master import no_master
+from gm.master import no_master, skill_tags_of
+from gm.state import EventChoice, EventEffect, RunState
+from gm.targets import build_model, targets_from_entry
 from gm.mechanics import Color
 from gm.parse import parse_response
 from gm.serialize import advice_to_dict
@@ -37,6 +39,40 @@ def with_preview(name: str):
     t = EventTracker()
     t.state(parse(name))
     return t.preview(load(f"{name}_preview")["data"])
+
+
+class GoalHints(unittest.TestCase):
+    def setUp(self):
+        self.master = no_master()
+        self.master.skill_tags = {
+            201072: skill_tags_of("distance_type==2"),
+            202092: skill_tags_of("distance_type==3"),
+            201322: skill_tags_of("running_style==2"),
+        }
+
+    def score(self, choice, distance, style="oikomi", cfg=CFG):
+        state = RunState(turn=20, stats={}, energy=50)
+        entry = {"goal": {"type": "cm", "distance": distance, "style": style}}
+        targets = targets_from_entry(state, cfg, entry, "override", "test", None)
+        state.stat_model = build_model(state, cfg, targets)
+        return score_choice(choice, state, cfg, {}, self.master)
+
+    def test_ramonu_middle_choice_keeps_sp_and_only_matching_hints(self):
+        row = EventTable().lookup(830134001)
+        middle = choices_from_rewards(row["choices"], 3, "table")[1]
+        for distance, matches in (("long", 0), ("short", 0), ("mile", 1), ("middle", 1)):
+            with self.subTest(distance=distance):
+                result = self.score(middle, distance)
+                self.assertEqual(result.breakdown["hints"], 15 * matches)
+                self.assertGreater(result.breakdown["skill_pts"], 0)
+                self.assertEqual(sum("off-goal" in label for label in result.effects), 2 - matches)
+
+    def test_pace_chaser_hint_cannot_beat_sp_for_end_closer(self):
+        hint = EventChoice(1, [[EventEffect("hint", "201322", 3)]])
+        sp = EventChoice(2, [[EventEffect("sp", "sp", 5)]])
+        self.assertLess(self.score(hint, "long").score, self.score(sp, "long").score)
+        self.assertEqual(self.score(hint, "long", "senko").score, 45)
+        self.assertEqual(self.score(hint, "long", cfg={}).score, 0)
 
 
 class GoldenParse(unittest.TestCase):

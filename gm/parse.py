@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 from . import calendar as cal
-from .events import parse_event
+from .events import deck_chains, parse_event
 from .master import GODDESS_COLOR, Master, get_master, RAMONU_WIT
 from .mechanics import Color, Crystal, Fragment, FragType
 from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
@@ -290,7 +290,9 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
     bonds = {e.get("training_partner_id"): e.get("evaluation", 0) for e in chara.get("evaluation_info_array") or ()}
     cards = {s.get("position"): s.get("support_card_id") for s in chara.get("support_card_array") or ()}
     state.race_bonus = master.race_bonus(chara.get("support_card_array"))
+    state.fan_bonus = master.fan_bonus(chara.get("support_card_array"))
     state.deck_cards = {cid: bonds.get(pos, 0) for pos, cid in cards.items() if cid}
+    state.chains = deck_chains(state, master)
     if master.cards:
         state.deck_charas = {master.cards[cid].chara_id: b for cid, b in state.deck_cards.items()
                              if cid in master.cards and master.cards[cid].chara_id}

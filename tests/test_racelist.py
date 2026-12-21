@@ -93,11 +93,33 @@ class Entry(unittest.TestCase):
         self.cfg = copy.deepcopy(load_config(ROOT / "config.yaml"))
         self.s = load_state(ROOT / "examples" / "turn_classic_june.json")
         self.s.turn, self.s.objective_turns, self.s.card_id = 57, [], 0
+        self.s.fans = 50000
         self.s.aptitudes = {"short": 7, "mile": 7, "middle": 7, "long": 7, "turf": 7, "dirt": 7}
 
     def test_g1_beats_g3(self):
         self.s.races_on_offer = frozenset({73, 23})                         # Yasuda Kinen G1, Tokyo Shimbun Hai G3
         self.assertEqual([r.program for r in racelist.rank_races(self.s, self.cfg)], [73, 23])
+
+    def test_junior_fans_unlock_december_g1(self):
+        from gm.evaluate import goal_objective_value
+        self.s.turn, self.s.fans = 22, 700
+        self.s.run_goals = [dict(kind="results", grade=100, place=5, count=1, since=12, turn=23)]
+        self.s.races_on_offer = frozenset({635})  # Tokyo Sports Hai, 350 required
+        self.assertGreater(goal_objective_value(self.s, self.cfg)[0], 400)
+        self.s.turn = 23
+        self.s.races_on_offer = frozenset({623})  # Hanshin Juvenile Fillies, 1,000 required
+        self.assertEqual(racelist.rank_races(self.s, self.cfg), [])
+        self.s.fans = 1000
+        self.assertEqual(racelist.rank_races(self.s, self.cfg)[0].program, 623)
+
+    def test_packet_deck_fan_bonus_is_separate_from_race_bonus(self):
+        import json
+        from gm.parse import default_master, parse_response
+        raw = json.loads((ROOT / "tests/fixtures/t19_mid_tree.json").read_text(encoding="utf-8"))
+        state = parse_response(raw, default_master())
+        self.assertEqual(state.race_bonus, 30)
+        self.assertEqual(state.fan_bonus, 55)  # 10 + 20 + 0 + 0 + 10 + 15
+        self.assertEqual(state.projected_fans(2900), 4495)
 
     def test_bad_aptitude_sinks_a_race(self):
         self.s.races_on_offer = frozenset({73, 23})

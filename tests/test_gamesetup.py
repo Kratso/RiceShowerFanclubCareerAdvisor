@@ -107,5 +107,49 @@ class Fake(unittest.TestCase):
         self.assertTrue(gs.status(self.game).ready)
 
 
+    def probe(self, answers, running=False):
+        calls = []
+        def message(text, flags):
+            calls.append(flags)
+            return answers.pop(0)
+        with mock.patch.object(gs, "find_game", return_value=self.game), \
+                mock.patch.object(gs, "game_running", return_value=running):
+            gs.setup_probe(message, self.src)
+        return calls
+
+    def test_probe_independent_consent_and_upgrade(self):
+        gs.apply(self.game, self.src)
+        before = self.cfg.read_bytes()
+        source = self.src / "RiceSetupProbe.dll"
+        dest = self.cfg.parent / source.name
+        source.write_bytes(b"first")
+        self.assertEqual(self.probe([7]), [0x134])
+        self.assertEqual(self.probe([6,2], True), [0x134,0x35])
+        self.assertFalse(dest.exists())
+        self.assertEqual(self.cfg.read_bytes(), before)
+        self.assertEqual(self.probe([6]), [0x134])
+        self.assertEqual(dest.read_bytes(), b"first")
+        self.assertEqual(self.probe([]), [])
+        backup, = self.cfg.parent.glob("config.json.before-setup-probe*.bak")
+        self.assertEqual(backup.read_bytes(), before)
+        loaded = json.loads(self.cfg.read_bytes())
+        self.assertEqual(loaded["load_libraries"], json.loads(before)["load_libraries"]+[r"hachimi\RiceSetupProbe.dll"])
+        source.write_bytes(b"second")
+        self.probe([7])
+        self.assertEqual(dest.read_bytes(), b"first")
+        self.probe([6])
+        self.assertEqual(dest.read_bytes(), b"second")
+        backup, = self.cfg.parent.glob("RiceSetupProbe.dll.*.bak")
+        self.assertEqual(backup.read_bytes(), b"first")
+        self.assertEqual(json.loads(self.cfg.read_bytes()), loaded)
+
+    def test_probe_keeps_custom_registration(self):
+        self.write_cfg(["custom/RiceSetupProbe.dll"])
+        before = self.cfg.read_bytes()
+        self.assertEqual(self.probe([1]), [0x10])
+        self.assertEqual(before, self.cfg.read_bytes())
+        self.assertFalse((self.cfg.parent / "RiceSetupProbe.dll").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

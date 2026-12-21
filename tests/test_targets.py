@@ -413,6 +413,27 @@ class StatPressure(unittest.TestCase):
         self.cfg["goal"]["type"] = "tt"
         self.assertEqual(self.model().targets.sp, self.cfg["goal"]["sp"]["tt"])
 
+    def test_tt_line(self):
+        """TT: Speed 1450, Stamina 400/600/800/1000 (-50 backliners), Power 1300 (1150 long),
+        Guts 600 (900 short), Wit 1300, SP 3500; Power / Guts thresholds move with them."""
+        self.cfg["goal"].update(type="tt", style="senko")
+        want = {"short": (400, 1300, 900), "mile": (600, 1300, 600), "middle": (800, 1300, 600),
+                "long": (1000, 1150, 600)}
+        for dist, (sta, pow_, guts) in want.items():
+            self.cfg["goal"]["distance"] = dist
+            m = self.model()
+            st = m.targets.stats
+            self.assertEqual((st["speed"], st["stamina"], st["power"], st["guts"], st["wit"]),
+                             (1450, sta, pow_, guts, 1300), dist)
+            self.assertEqual(m.targets.sp, 3500)
+            self.assertEqual(m.targets.bands["power"][0][0], pow_)
+            self.assertEqual(m.targets.bands["guts"][0][0], guts)
+            self.assertLess(m.weight_at("guts", guts + 100), m.weight_at("guts", guts - 100))
+        self.cfg["goal"]["style"] = "oikomi"
+        self.assertEqual(self.model().targets.stats["stamina"], 1000 - 50)
+        self.cfg["goal"]["type"] = "cm"
+        self.assertEqual(self.model().targets.stats["speed"], 1500 - 60)   # CM unchanged
+
     def test_event_line(self):
         """A picked PvP event's line: Stamina = its requirement, Power / Wit / Guts thresholds move."""
         from gm.targets import event_line, pvp_events, targets_from_entry

@@ -373,6 +373,19 @@ def targets_from_entry(state: RunState, cfg: dict, entry: dict, source: str, rea
         sp_by = (cfg.get("goal") or {}).get("sp") or {}
         if goal.kind in sp_by:
             base["sp"] = sp_by[goal.kind]
+        tt = (cfg.get("goal") or {}).get("tt") or {}
+        if goal.kind == "tt" and tt:
+            # Team Trials line: Speed near its cap, Stamina min-maxed for the distance (less for
+            # backliners), Power / Wit / Guts thresholds moved to the TT values.
+            for k in STATS:
+                v = _per_distance(tt.get(k), goal.distance)
+                if v is None:
+                    continue
+                if k == "stamina" and goal.style in ("sashi", "oikomi"):
+                    v -= int(tt.get("backliner_stamina_cut", pc.get("backliner_stamina_cut", 75)))
+                base[k] = v
+                if k in ("power", "wit", "guts"):
+                    bands[k] = _rethreshold(pc.get(k), v, {**pc, "guts_over": tt.get("guts_over", pc.get("guts_over", 0.3))})
         event = pvp_events(cfg).get(goal.event or "")
         if event:
             # The event guide's line for this style / variant: its Stamina is the requirement
@@ -395,6 +408,13 @@ def targets_from_entry(state: RunState, cfg: dict, entry: dict, source: str, rea
         stats[s] = max(v, 0)
     sp = int(entry.get("sp", base.get("sp", DEFAULT_SP_TARGET)) or 0)
     return Targets(stats, max(sp, 0), name, source, reason, suggestion, clamped, goal, bands)
+
+
+def _per_distance(v, distance: str) -> int | None:
+    """A config value that is a number or {distance: number, default: number}."""
+    if isinstance(v, dict):
+        v = v.get(distance, v.get("default"))
+    return int(v) if isinstance(v, (int, float)) else None
 
 
 def _first_threshold(bands, default: int) -> int:

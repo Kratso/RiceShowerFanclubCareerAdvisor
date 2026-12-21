@@ -63,8 +63,13 @@ class SourceEvent:
     at: float = 0.0
     finish: dict | None = None     # kind "finish": gm.finish.parse_finish (the career's end screen)
 
+    phase: str = ""
     veterans: list | None = None
     lineage: tuple[int, int, int] | None = None  # trainee card and selected veteran IDs
+    offers: list | None = None
+    training: dict | None = None
+    career_id: str = ""
+    rentals: list | None = None
 
     def __post_init__(self):
         if not self.at:
@@ -183,6 +188,20 @@ EVENTS = EventTracker()
 RACES = RaceLog()          # turns raced this run (consecutive-race penalty)
 
 
+def observe_choice(raw: bytes) -> None:
+    """CarrotBlender saves bare msgpack, older request dumps have a header."""
+    if b"choice_number" not in raw:
+        return
+    for header in (False, True):
+        try:
+            data = load_msgpack(raw=raw, request=header)
+        except (ValueError, TypeError):
+            continue
+        if isinstance(data, dict):
+            EVENTS.request(data)
+            return
+
+
 def race_result_state(body, last: RunState | None) -> RunState | None:
     """Milestone 6: a response with a race replay (result / continue screen) shows the last
     parsed state with the trainee's finish, for the continue advice."""
@@ -201,12 +220,51 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
     event = _parse_career(data, origin, tracker)
     body = data.get("data", data) if isinstance(data, dict) else None
     if isinstance(body, dict):
-        info = body.get("chara_info")
+        auto = body.get("progress_info") or body.get("idle_single_mode_load_info") or {}
+        context = body.get("single_mode_start_common") or body.get("end_info") or auto or body
+        info = context.get("chara_info") if isinstance(context, dict) else None
+        if isinstance(auto, dict) and auto.get("start_time") and auto.get("end_time"):
+            from datetime import datetime, timezone
+            info = auto.get("chara_info") or auto.get("single_mode_chara_light")
+            if isinstance(info, dict) and info.get("card_id"):
+                try:
+                    start, end = [datetime.strptime(auto[key], "%Y-%m-%d %H:%M:%S").replace(
+                        tzinfo=timezone.utc).timestamp() for key in ("start_time", "end_time")]
+                    if end > start:
+                        event.training = dict(card=info["card_id"], start=start, end=end)
+                except (ValueError, TypeError, OverflowError):
+                    pass
+        if isinstance(info, dict) and info.get("single_mode_chara_id"):
+            event.career_id = str(info["single_mode_chara_id"])
         if isinstance(info, dict) and "succession_trained_chara_id_1" in info:
             event.lineage = (info.get("card_id"), info.get("succession_trained_chara_id_1"),
                              info.get("succession_trained_chara_id_2"))
-        if "single_mode_finish_common" in body or "user_info" in body:
+        if event.training:
+            event.phase = "training"
             event.veterans = body.get("trained_chara")
+            return event
+        selection = body.get("single_mode_factor_select_common") or body.get("single_mode_factor_lottery_common")
+        if isinstance(selection, dict) and selection.get("factor_select_info_array"):
+            event.phase = "selection"
+            event.offers = selection["factor_select_info_array"]
+            return event
+        finish = body.get("single_mode_finish_common")
+        if isinstance(finish, dict):
+            event.phase = "idle"
+            event.veterans = finish.get("trained_chara")
+        elif "friend_support_card_data" in body and "succession_trained_chara_data" in body:
+            event.phase = "setup"
+            pool = body.get("succession_trained_chara_data")
+            if isinstance(pool, dict):
+                event.rentals = pool.get("succession_trained_chara_array") or []
+        elif any(k in body for k in ("single_mode_start_common", "single_mode_factor_select_common",
+                                     "single_mode_factor_lottery_common", "progress_info", "end_info")):
+            event.phase = "career"
+        elif "trained_chara" in body and "user_info" in body:
+            event.veterans = body["trained_chara"]
+            auto = body.get("idle_single_mode_load_info") or {}
+            active = body.get("single_mode_chara_light") or auto.get("single_mode_chara_light")
+            event.phase = "career" if active else "idle"
     return event
 
 
@@ -256,27 +314,32 @@ class DumpDirWatcher(StateSource):
     def describe(self) -> str:
         return f"dump:{self.folder}"
 
-    def _responses(self) -> list[Path]:
+    def _packets(self) -> list[Path]:
         if not self.folder.is_dir():
             return []
         files = []
-        for p in self.folder.glob("*R.msgpack"):
+        for p in self.folder.glob("*[RQ].msgpack"):
             sig = _signature(p)
             if sig:
                 files.append((sig[0], p.name, p))
         return [p for _, _, p in sorted(files)]
 
     def poll(self) -> list[SourceEvent]:
-        files = self._responses()
+        files = self._packets()
         if not self._primed:
             self._primed = True
-            keep = files[-self.backlog:] if self.backlog else []
-            self._seen.update(p.name for p in files if p not in keep)
+            responses = [i for i, p in enumerate(files) if p.stem.endswith("R")]
+            start = responses[-min(self.backlog, len(responses))] if responses and self.backlog else len(files)
+            self._seen.update(p.name for p in files[:start])
         out = []
         for p in files:
             if p.name in self._seen:
                 continue
             try:
+                if p.stem.endswith("Q"):
+                    observe_choice(p.read_bytes())
+                    self._seen.add(p.name)
+                    continue
                 data = load_msgpack(p)
             except Exception as e:      # noqa: BLE001 – maybe still being written; retry a few times
                 n = self._retries[p.name] = self._retries.get(p.name, 0) + 1
@@ -332,6 +395,7 @@ class Relay(StateSource):
             except OSError as e:
                 self._log(f"forward failed: {e}")
         if not is_response:
+            observe_choice(body)
             return
         try:
             data = load_msgpack(raw=body, request=False)
@@ -456,6 +520,8 @@ class CarrotBlenderUdp(StateSource):
             if m.kind == "response":
                 self.last_response = time.monotonic()
                 self._q.put(parse_packet(m.data, name))
+            elif m.kind == "request":
+                EVENTS.request(m.data)
 
     def _run(self) -> None:
         while not self._stop.is_set():

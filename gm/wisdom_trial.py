@@ -1,9 +1,36 @@
-"""Experimental ranking adjustments for low energy and Wisdom timing around races."""
+"""Experimental ranking adjustments for recovery, outings and Wisdom timing."""
 from .state import Color
 
 
 def rerank(state, ranked):
     """Apply deltas after lookahead, retaining baseline order on ties."""
+    adjust_energy_and_wisdom(state, ranked)
+    if state.turn == 77 and state.goddess_outings_done == 4:
+        for r in ranked:
+            if r.command.id != "outing:goddess":
+                continue
+            bonus = r.breakdown.get("outings", 0)
+            if bonus > 75:
+                r.breakdown["outings"] = 75
+                r.score = round(r.score + 75 - bonus, 6)
+                r.reasons[:] = [s.replace(" (must go now)", " (completion bonus capped at +75)")
+                                for s in r.reasons]
+    elif state.turn < 77 and state.energy >= 50 and not any(
+            c.enabled and c.objective for c in state.commands):
+        for r in ranked:
+            if r.absorb == Color.RED or r.command.kind not in ("rest", "outing"):
+                continue
+            # The base contribution already accounts for overflow and camp timing.
+            delta = .5 * r.breakdown.get("energy", 0)
+            if delta > 0:
+                r.breakdown["recovery"] = round(delta, 6)
+                r.score = round(r.score + delta, 6)
+                r.reasons.append(f"Energy recovery +{delta:.1f}")
+    ranked.sort(key=lambda r: r.score, reverse=True)
+
+
+def adjust_energy_and_wisdom(state, ranked):
+    """Apply the original Experimental adjustments without changing tie order."""
     t = state.turn
     if t >= 77:
         return
@@ -40,4 +67,3 @@ def rerank(state, ranked):
                 r.breakdown["race_wait"] = delta
                 r.score = round(r.score + delta, 6)
                 r.reasons[:1] = [f"Race schedule adjusts waiting value by {delta:+.1f}"]
-    ranked.sort(key=lambda r: r.score, reverse=True)

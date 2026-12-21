@@ -26,8 +26,12 @@ def main() -> None:
         cb = gamesetup.interactive(message, here / "thirdparty")
     except Exception as e:      # noqa: BLE001 – the app is installed either way
         cb = f"CarrotBlender: not set up ({type(e).__name__}: {e})."
+    try:
+        probe = gamesetup.setup_probe(message, here / "thirdparty")
+    except Exception as e:
+        probe = f"Rice Setup Probe could not be installed. {e}"
     launch(exe)
-    message(f"{NAME} {version} is installed and starting.\n\n{cb}\n\nIt opens on top of the game. Ctrl+Shift+G hides "
+    message(f"{NAME} {version} is installed and starting.\n\n{cb}\n{probe}\n\nIt opens on top of the game. Ctrl+Shift+G hides "
             "and shows it. Start it again from the Start menu or the desktop shortcut.")
 
 

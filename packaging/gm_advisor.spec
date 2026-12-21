@@ -7,7 +7,8 @@ datas = [(str(p), "web") for p in (ROOT / "web").glob("*.html")]
 for group, pattern in (("rank", "*.png"), ("mood", "*.png"), ("grandmasters", "*.webp"), ("grandmasters", "*.png")):
     datas += [(str(p), f"web/img/{group}") for p in (ROOT / "web" / "img" / group).glob(pattern)]
 datas += [(str(p), "data") for p in (ROOT / "data").iterdir() if p.is_file()]
-datas += [(str(p), "tools") for p in (ROOT / "tools").glob("*.py")]
+# Ship only the two runtime report commands. Local experiments can contain personal data.
+datas += [(str(ROOT / "tools" / name), "tools") for name in ("build_event_db.py", "report.py")]
 datas += [(str(ROOT / "packaging/gm_advisor.ico"), "packaging")]
 datas += [(str(ROOT / "config.yaml"), ".")]
 datas += [(str(p), "thirdparty") for p in (ROOT / "build" / "thirdparty").iterdir()]   # CarrotBlender (build.ps1)

@@ -1,12 +1,42 @@
 import unittest
+from pathlib import Path
 from types import SimpleNamespace as Obj
 
-from gm.evaluate import Recommendation
+from gm.evaluate import Recommendation, advise
+from gm.io import load_config, load_state
 from gm.mechanics import Color
+from gm.state import Command
 from gm.wisdom_trial import rerank
 
 
 class TrialTests(unittest.TestCase):
+    def test_switch_preserves_stable_recovery_and_completion(self):
+        root = Path(__file__).resolve().parents[1]
+        cfg = load_config(root / "config.yaml")
+        state = load_state(root / "examples/turn_classic_june.json")
+        state.commands = [Command("rest", "rest"), Command("outing", "outing"),
+                          Command("outing:goddess", "outing"), Command("wit", "train", energy=5)]
+        state.energy = state.max_energy - 6  # recovery is clipped to the available space
+        for turn, done in ((36, 4), (77, 3), (77, 4)):
+            state.turn, state.goddess_outings_done = turn, done
+            stable = advise(state, dict(cfg, advisor="stable")).ranked
+            trial = {r.command.id: r for r in advise(state, dict(cfg, advisor="experimental")).ranked}
+            self.assertEqual(stable, advise(state, cfg).ranked)
+            for old in stable:
+                new = trial[old.command.id]
+                if turn == 36 and old.command.kind in ("rest", "outing"):
+                    delta = old.breakdown["energy"] / 2
+                    self.assertGreater(delta, 0)
+                    self.assertEqual(new.breakdown["recovery"], delta)
+                    self.assertAlmostEqual(new.score, old.score + delta)
+                elif turn == 77 and done == 4 and old.command.id == "outing:goddess":
+                    self.assertEqual(old.breakdown["outings"], 150)
+                    self.assertEqual(new.breakdown["outings"], 75)
+                    self.assertAlmostEqual(new.score, old.score - 75)
+                    self.assertNotIn("must go now", str(new.reasons))
+                else:
+                    self.assertEqual(new, old)
+
     def test_race_credit(self):
         cmd = Obj(enabled=True, objective=True, kind="race")
         state = Obj(turn=60, commands=[cmd], objective_turns=[60], wisdom_ready=True,
@@ -35,6 +65,7 @@ class TrialTests(unittest.TestCase):
         rerank(state, choices)
         self.assertEqual(choices[0].score, 51)
         state.turn = 77
+        state.goddess_outings_done = None
         choices[0].absorb = Color.YELLOW
         rerank(state, choices)
         self.assertEqual(choices[0].score, 51)

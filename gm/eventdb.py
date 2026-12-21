@@ -72,6 +72,8 @@ create table if not exists secret_events (
 
 def effect_key(e: EventEffect) -> str:
     """kind:target:sign for numbers, kind:target for conditions and undecoded effects."""
+    if e.kind == "drop":
+        return "other:12:0"  # preserve keys stored before display 12 was decoded
     if e.kind in ("status", "other", "hint", "shard", "bond"):
         return f"{e.kind}:{e.target}"
     return f"{e.kind}:{e.target}:{'+' if e.amount > 0 else '-'}"

@@ -130,6 +130,10 @@ class GoalObjectives(Base):
     """Fan-count and race-result objectives (Oguri: top 3 in 2 G1s, turns 49-60)."""
     OGURI_G1 = {"kind": "results", "turn": 60, "grade": 100, "place": 3, "count": 2, "since": 48}
 
+    def setUp(self):
+        super().setUp()
+        self.st.fans = 50000
+
     def value(self, turn, results=(), offer=(3,), goals=None):
         from gm.evaluate import goal_objective_value
         st = self.at(OGURI, turn, race_results=list(results), races_on_offer=frozenset(offer),

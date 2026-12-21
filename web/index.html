@@ -148,6 +148,9 @@ body { padding: 12px 16px 24px; }
 #pick .ch.best { outline: 2px solid var(--good); }
 #pick .ch .n { font-weight: 700; } #pick .ch .sc { text-align: right; font-family: var(--mono); color: var(--dim); }
 #pick .ch .r { color: var(--dim); }
+#pick .dropwarn { color: #ff7777; font-weight: 700; }
+#pick .ch .dropwarn { display: block; margin-bottom: 2px; }
+#pick .chip.dropwarn { background: #401f29; border: 1px solid #883842; }
 #pick .src { font-size: 11px; color: var(--faint); }
 
 /* absorb */
@@ -160,6 +163,19 @@ body { padding: 12px 16px 24px; }
 #reminders { margin-top: 6px; font-size: 13px; color: var(--fg, inherit); }
 #reminders:empty { display: none; }
 #reminders div { margin-top: 4px; }
+#chains { margin-top: 8px; padding: 8px 10px; font-size: 13px; }
+#chains summary { cursor: pointer; color: var(--dim); }
+#chains summary strong { color: var(--text); margin-right: 8px; }
+#chains .cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,210px),1fr)); gap: 4px 12px; margin-top: 6px; }
+#chains button { display: flex; align-items: center; justify-content: space-between; gap: 5px;
+  background: var(--panel2); color: var(--text); border: 1px solid transparent; border-radius: 5px;
+  padding: 4px 7px; font: inherit; text-align: left; }
+#chains button:enabled { cursor: pointer; }
+#chains button:enabled:hover { border-color: var(--dim); }
+#chains b { color: var(--dim); white-space: nowrap; font-size: 12px; }
+#chains .complete { color: var(--good); }
+#chains .now, #chains .check { color: var(--warn); }
+#chains .dropped { color: var(--bad); }
 #races { margin-top: 10px; padding: 10px 14px; }
 #races .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
 #races .rc { display: grid; grid-template-columns: 1fr 64px 120px 48px; gap: 10px; align-items: baseline; font-size: 13px;
@@ -286,6 +302,26 @@ tr.r1 .score { color: var(--gold); }
   border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 #tabs a:hover { color: var(--text); border-color: var(--blue); }
 #tabs a.sel { color: var(--text); background: var(--panel2); border-color: var(--blue); }
+#trainingPage { text-align:center; max-width:980px; margin:8px auto; padding:14px 12px; }
+#trainingRing{display:grid;place-items:center;margin:auto;width:155px;height:155px;border-radius:50%;background:conic-gradient(#69ebc7 var(--fill,0%),#304357 0)}
+#trainingRing>div{border-radius:50%;background:#151c27;width:140px;height:140px;display:grid;align-content:center}
+#trainingFrame{display:block;width:100%;border:0;height:calc(100vh - 380px);min-height:320px}
+html.overlay.compact :is(#trainingRing,#trainingRing>div){width:auto;height:auto;background:none}
+html.overlay.compact #trainingFrame{display:none}
+#trainingPage h2 { margin:10px 0; font-size:18px }
+#trainingClock { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; color:#69ebc7 }
+#trainingPage progress { width:82%; height:9px; accent-color:#69ebc7; margin:14px 0 }
+#trainingNote { color:var(--dim); margin:8px 0; font-size:13px }
+html.overlay.compact #trainingPage { margin:0;padding:4px }
+html.overlay.compact #trainingPage :is(h2,progress,#trainingNote) {display:none}
+html.overlay.compact #trainingClock {font-size:20px}
+html.overlay.compact #careerFrame {height:270px}
+html.overlay.compact #offerFrame {height:155px}
+#careerFrame,#offerFrame,#sparkFrame { border:0;width:100%;height:calc(100vh - 90px);display:block; }
+#showSummary { padding:6px 12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;cursor:pointer }
+html.spark-home :is(#advisorBar,#waiting,#finish,#app) { display:none!important }
+html.overlay.compact #sparkHome { display:none }
+html.overlay #ovbar .ovtitle { min-width:0;overflow:hidden;text-overflow:ellipsis }
 #waiting { text-align: center; color: var(--dim); padding: 80px 0; font-size: 18px; }
 .flash { animation: flash .6s ease-out; }
 @keyframes flash { from { box-shadow: 0 0 0 2px var(--text); } to { box-shadow: 0 0 0 2px transparent; } }
@@ -531,13 +567,14 @@ html.overlay.chibi:not(.compact) #chibi {
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
   <button id="ovchibi" aria-label="Chibi Rice Shower when unfolded" aria-pressed="false"><canvas width="30" height="30" aria-hidden="true"></canvas></button>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
+  <button id="ovpresets" title="Open spark presets">Presets</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <div id="chibi" aria-hidden="true">
   <div class="runner"><canvas width="36" height="46"></canvas></div>
 </div>
-<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/" class="sel">Live</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
@@ -550,6 +587,18 @@ html.overlay.chibi:not(.compact) #chibi {
   <strong></strong><div></div>
 </div>
 <div id="update" class="card" hidden></div>
+<div id="trainingPage" class="card" hidden>
+  <div class="label">Independent training</div><h2 id="trainingName"></h2>
+  <div id="trainingRing"><div><small>Remaining</small><div id="trainingClock"></div><small id="duration"></small></div></div><progress hidden id="trainingProgress" max="1"></progress>
+  <div id="trainingNote"></div>
+</div>
+<iframe id="trainingFrame" title="Training lineup and forecasts" hidden></iframe>
+<iframe id="careerFrame" title="Career setup" hidden></iframe>
+<iframe id="offerFrame" title="Spark selection" hidden></iframe>
+<div id="sparkHome" hidden>
+<button id="showSummary" hidden>View career summary</button>
+<iframe id="sparkFrame" title="Spark presets"></iframe>
+</div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
 <div id="app" hidden>
@@ -571,6 +620,10 @@ html.overlay.chibi:not(.compact) #chibi {
 
   <div id="final" class="card" hidden></div>
   <div id="pick" class="card"></div>
+  <details id="chains" class="card" open hidden>
+    <summary></summary>
+    <div class="cards"></div>
+  </details>
   <div id="absorb"><span class="tag">Absorb?</span><span id="absorbtxt"></span></div>
   <div id="ancestors"></div>
   <div id="reminders"></div>
@@ -778,12 +831,13 @@ function renderEvent(d) {
   el.classList.add("event");
   const what = e.known ? `Choice ${best.number} <span style="font-size:16px;color:var(--dim)">(${esc(best.position)} option)</span>` : "pick by hand";
   const nxt = e.choices.find((c, i) => i > 0 && c.score != null);
-  const alt = e.known && nxt ? `next: choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
-  const chips = e.known ? best.effects.map(x => `<span class="chip ${/[-−]\d/.test(x) || /^bad /.test(x) ? "neg" : ""}">${esc(x)}</span>`) : [];
+  const alt = e.known && nxt ? `${best.score - nxt.score < 3 ? "Near tie ·" : "Next ·"} choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
+  const warning = c => c.drop_probability >= 1 ? "Ends chain" : `~${Math.round(c.drop_probability * 100)}% chance to end chain`;
+  const chips = e.known ? best.effects.map(x => `<span class="chip ${x.includes("Ends chain") ? "dropwarn" : /[-−]\d/.test(x) || /^bad /.test(x) ? "neg" : ""}">${esc(x)}</span>`) : [];
   const src = { preview: "server preview", table: "outcome table (data/events.sqlite)", "": "no data" };
   const rows = e.choices.slice().sort((x, y) => x.number - y.number).map(c => `<div class="ch${c.rank === 1 && e.known ? " best" : ""}">
       <span class="n">${c.number} · ${esc(c.position)}</span><span class="sc">${c.score == null ? "?" : c.score.toFixed(1)}</span>
-      <span>${esc(c.effects.join(", ") || "unknown")}${c.reasons.length ? ` <span class="r">— ${esc(c.reasons.join(" · "))}</span>` : ""}</span></div>`);
+      <span>${c.drop_probability ? `<strong class="dropwarn">${warning(c)}</strong>` : ""}${esc(c.effects.join(", ") || "unknown").replaceAll("Ends chain", '<strong style="color:#ff7777">Ends chain</strong>')}${c.reasons.length ? ` <span class="r">— ${esc(c.reasons.join(" · "))}</span>` : ""}</span></div>`);
   el.innerHTML = `<div class="tag">Event</div>
     <div class="what">${what}</div>
     <div class="alt">${esc(alt)}</div>
@@ -1012,7 +1066,7 @@ function renderTargets(d) {
   const apt = Object.entries(T.aptitudes || {}).map(([k, g]) => `<span class="chip g-${g}">${esc(k)} <b>${g}</b></span>`).join("");
   $("thead").innerHTML = `<span class="label">Targets</span><span class="build">${esc(T.build)}</span>
     <span class="pill">${esc(SOURCE[T.source] || T.source)}</span><span class="why">${esc(T.reason)}</span>
-    ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}${goalChip(T)}<span class="apt">${apt}</span>
+    ${T.chara_name ? `<span class="why">· ${esc(T.chara_name)}</span>` : ""}${goalChip(T)}${d.careerPlan?.preset ? '<span class="pill">Preset · '+esc(d.careerPlan.preset)+'</span>' : ''}<span class="apt">${apt}</span>
     <button class="btn" id="tedit">${$("editor").classList.contains("show") ? "Close editor" : "Edit targets"}</button>`;
   $("tedit").onclick = toggleEditor;
   if ($("gchip")) $("gchip").onclick = () => { setupOpen = true; renderSetup(d); $("setup").scrollIntoView({block:"nearest"}); $("g-event").focus(); };
@@ -1129,11 +1183,12 @@ function renderSetup(d) {
   const evOpts = `<option value="">No event (generic)</option>` + evs.map(e =>
     `<option value="${esc(e.key)}"${e.key === g.event ? " selected" : ""}>${esc(e.name)} · ${esc(e.length || "")}m</option>`).join("");
   el.innerHTML = `<div class="label">Run setup${T.chara_name ? " · " + esc(T.chara_name) : ""}</div>
-    <div class="hint">Event sets stat targets. Distance and style guide hint choices. Type sets the SP budget.</div>
+    <div class="hint">Team Trials sets stat targets by distance and style. Events supply their own targets. Type sets the SP budget.</div>
     <div class="fields"><div class="row"><label>event<select id="g-event">${evOpts}</select></label>
       <label>variant<select id="g-variant"></select></label></div>
     <div class="row">${sel("type", g.type)}${sel("distance", g.distance)}${sel("style", g.style)}
-      <button class="btn primary" id="gsave">Start run</button>
+      <label>Spark preset<select id="g-preset"><option value="">No preset</option>${(d.sparkPresets||[]).map(name=>`<option value="${esc(name)}"${name===d.careerPlan?.preset?" selected":""}>${esc(name)}</option>`).join("")}</select></label>
+      <button class="btn primary" id="gsave">${g.picked?"Save setup":"Start run"}</button>
       ${g.picked ? '<button class="btn" id="gcancel">Cancel</button>' : ""}</div></div>
     <div class="hint" id="g-rank"></div><div id="gmsg" class="hint" role="status"></div>`;
   const syncEvent = () => {
@@ -1152,7 +1207,7 @@ function renderSetup(d) {
     $("gmsg").textContent = "saving…";
     try {
       const r = await fetch("/api/targets", {method: "POST", headers: {"Content-Type": "application/json"},
-                                             body: JSON.stringify({scope: "run", goal})});
+                                             body: JSON.stringify({scope: "run", goal, spark_preset:$("g-preset").value})});
       const j = await r.json();
       if (!r.ok || !j.ok) throw new Error(j.error || r.statusText);
       setupOpen = false; el.hidden = true;
@@ -1289,6 +1344,38 @@ loadUpdate();
 setInterval(loadUpdate, 60000);
 
 let lastAdvice = null, reactToAdvice;
+
+function renderChains(d) {
+  const el = $("chains");
+  el.hidden = !d.chains?.length;
+  if (el.hidden) return;
+  const key = "chainDrops." + d.chain_run;
+  let marks = {};
+  try { marks = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+  const rows = d.chains.map(r => marks[r.card] === r.step && r.status !== "complete"
+    ? {...r, status:"dropped", manual:true} : r);
+  const done = rows.filter(r => r.status === "complete").length;
+  const notices = rows.filter(r => ["now","dropped","check"].includes(r.status)).map(r =>
+    `<b class="${r.status}">${esc(r.name)} ${{now:"now",dropped:"dropped",check:"· check outcome"}[r.status]}</b>`);
+  el.querySelector("summary").innerHTML = `<strong>Deck chains</strong>${done}/${rows.length} complete` +
+    (notices.length ? " · " + notices.join(" · ") : "");
+  const labels = {waiting:"Waiting", unknown:"Unknown", active:"Active", now:"Now", complete:"Done", dropped:"Dropped", check:"Check"};
+  el.querySelector(".cards").replaceChildren(...rows.map(r => {
+    const btn = document.createElement("button");
+    const canMark = r.manual || ["active","check","unknown","waiting"].includes(r.status);
+    btn.disabled = !canMark;
+    btn.title = [r.turn && `Turn ${r.turn}`, r.status === "unknown" && "Earlier events unavailable",
+      canMark && (r.manual ? "Undo manual drop" : "Click to mark as dropped")].filter(Boolean).join(" · ");
+    btn.innerHTML = `<span>${esc(r.name)}</span><b class="${r.status}">${labels[r.status]} ${r.status === "unknown" || !r.step && r.manual ? "?" : r.step}/${r.total}</b>`;
+    btn.onclick = () => {
+      if (r.manual) delete marks[r.card]; else marks[r.card] = r.step;
+      localStorage.setItem(key, JSON.stringify(marks));
+      renderChains(d);
+    };
+    return btn;
+  }));
+}
+
 let rollKey, selectedRoll, rollView;
 function renderInspiration(d) {
   const panel = $("inspiration"), info = d.inspiration;
@@ -1304,7 +1391,7 @@ function renderInspiration(d) {
     button.setAttribute("aria-pressed", i === selectedRoll);
     button.onclick = () => { selectedRoll = i; renderInspiration(d); };
   });
-  const view = JSON.stringify([key, selectedRoll, info.rolls, info.sparks, info.total, info.eligible]);
+  const view = JSON.stringify([key, selectedRoll, info.rolls, info.sparks, info.total, info.eligible, d.careerPlan]);
   if (view === rollView) return;
   rollView = view;
   const roll = info.rolls[selectedRoll], hits = new Set(roll.hits.map(pair => pair.join("/")));
@@ -1321,7 +1408,8 @@ function renderInspiration(d) {
   const groups = new Map();
   for (const s of info.sparks) {
     const id = Math.floor(s.id/100);
-    if (!groups.has(id)) groups.set(id, {name:s.name, color:s.color, copies:[], count:0});
+    const priority = d.careerPlan?.must?.includes(id-20000) ? "Must" : d.careerPlan?.nice?.includes(id-20000) ? "Nice" : "";
+    if (!groups.has(id)) groups.set(id, {name:s.name, color:s.color, copies:[], count:0, priority});
     const group = groups.get(id);
     for (const pos of s.positions) {
       const hit = hits.has(pos + "/" + s.id);
@@ -1332,13 +1420,14 @@ function renderInspiration(d) {
     }
   }
   $("rollList").innerHTML = Array.from(groups.values()).sort((a,b) => b.count-a.count)
-    .map(g => `<div class="${g.color}">${esc(g.name)}<span>${g.copies.join("")}</span></div>`).join("");
+    .map(g => `<div class="${g.color}">${g.priority ? "<b>"+g.priority+" · </b>" : ""}${esc(g.name)}<span>${g.copies.join("")}</span></div>`).join("");
   $("rollList").scrollTop = 0;
 }
 
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
+  renderChains(d);
   renderInspiration(d);
   renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
@@ -1400,6 +1489,78 @@ async function checkConnection() {
 }
 checkConnection();
 
+let pinnedLive = q.get("live") === "1", currentPhase = null;
+let timerInfo=null, lastOffer=-1;
+function tickTraining(){
+  if(!timerInfo)return;
+  const {start,end}=timerInfo,now=Date.now()/1000,remain=Math.max(0,Math.ceil(end-now));
+  const digits=n=>String(n).padStart(2,"0");
+  $("trainingClock").textContent=remain? (remain>=3600?digits(Math.floor(remain/3600))+":":"")+digits(Math.floor(remain/60)%60)+":"+digits(remain%60):"Ready";
+  $("trainingProgress").value=Math.max(0,Math.min(1,(now-start)/(end-start)));
+  $("trainingRing").style.setProperty("--fill",100*$("trainingProgress").value+"%");
+  $("duration").textContent=Math.round((end-start)/60)+" min total";
+  $("trainingNote").textContent=remain?"Finishes at "+new Date(end*1000).toLocaleTimeString()+" · Spark choices will appear here.":"Collect the results in game to see your spark choices.";
+}
+setInterval(tickTraining,1000);
+function routePhase(phase) {
+  timerInfo=lastMeta?.training;
+  $("trainingFrame").hidden=phase!=="training";
+  if(phase==="training"&&timerInfo){
+    if($("trainingFrame").dataset.run!==String(timerInfo.start)){
+      $("trainingFrame").dataset.run=timerInfo.start;
+      $("trainingFrame").src="/career-setup?training";
+    }
+    $("trainingName").textContent=[timerInfo.name,timerInfo.plan?.eventName,timerInfo.plan?.preset].filter(Boolean).join(" · ");
+    tickTraining();
+  }
+  if(phase!=="selection"&&lastOffer!==-1){
+    lastOffer=-1;
+    $("offerFrame").removeAttribute("src");
+  }
+  if(phase==="selection"&&lastOffer!==lastMeta.offer_seq){
+    lastOffer=lastMeta.offer_seq;
+    $("offerFrame").src="/presets?offers="+lastOffer;
+  }
+  if(phase!=="setup" && $("careerFrame").dataset.seq){
+    delete $("careerFrame").dataset.seq;
+    $("careerFrame").removeAttribute("src");
+  }
+  if(phase==="setup" && $("careerFrame").dataset.seq!==String(lastMeta.setup_seq)){
+    $("careerFrame").dataset.seq=String(lastMeta.setup_seq);
+    $("careerFrame").src="/career-setup";
+  }
+  $("careerFrame").hidden=phase!=="setup";
+  $("chibi").hidden=phase==="selection"||phase==="training"||phase==="setup";
+  $("trainingPage").hidden=phase!=="training";
+  $("offerFrame").hidden=phase!=="selection";
+  if (!phase) return;
+  if (phase === currentPhase) {
+    if (phase === "idle") $("showSummary").hidden = !finishData;
+    return;
+  }
+  if (currentPhase && phase === "idle") pinnedLive = false;
+  currentPhase = phase;
+  const home = phase === "idle" && !pinnedLive;
+  document.documentElement.classList.toggle("spark-home", home || phase==="selection" || phase==="training" || phase==="setup");
+  if (phase==="training" || phase==="selection") {
+    document.title=(phase==="training"?"Independent training":"Spark selection")+" · Rice Shower Advisor";
+    if(phase==="training") {lastAdvice=null;finishData=null;$("app").hidden=$("finish").hidden=true;}
+  }
+  $("sparkHome").hidden = !home;
+  $("liveTab").classList.toggle("sel", !home);
+  $("presetsTab").classList.toggle("sel", home);
+  $("showSummary").hidden = !finishData;
+  if (home) {
+    if (!$("sparkFrame").src) $("sparkFrame").src = "/presets";
+    document.title = "Spark presets · Rice Shower Advisor";
+  } else if (phase === "setup" || (phase === "career" && !lastAdvice)) {
+    finishData = null; lastAdvice = null;
+    $("finish").hidden = $("app").hidden = true;
+    $("waiting").hidden = false;
+    document.title = "Career setup · Rice Shower Advisor";
+  }
+}
+$("showSummary").onclick = () => {pinnedLive = true; currentPhase = null; routePhase("idle");};
 let delay = 500, lastMeta = null;
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
@@ -1409,7 +1570,8 @@ function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.type === "advice") { lastAdvice = msg; render(msg); if (finishData && !$("finish").hidden && msg.meta && msg.meta.at > finishData.at) { finishData = null; showFinish(false); } }
     else if (msg.type === "finish") onFinish(msg);
-    else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); }
+    else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); routePhase(msg.meta.phase);
+    }
   };
   ws.onclose = () => { clearInterval(ping); setStatus(null, false); setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };
   ws.onerror = () => ws.close();
@@ -2016,6 +2178,7 @@ if (document.documentElement.classList.contains("overlay")) {
     root.classList.toggle("compact"); foldLabel();
     if (api()) { await api().set_compact(compact()); fit(); }
   };
+  $("ovpresets").onclick = () => api() ? api().open_external("/presets") : window.open("/presets");
   $("ovrep").onclick = () => api() ? api().open_external("/reports") : window.open("/reports");
   $("ovhide").onclick = () => api() && api().hide();
   $("ovclose").onclick = () => api() && api().quit();

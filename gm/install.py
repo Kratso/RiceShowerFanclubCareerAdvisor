@@ -72,7 +72,7 @@ def install(app_zip: Path, version: str, dest: Path = DEST, shortcuts: bool = Tr
             lnk.Save()
         lnk = sh.CreateShortcut(str(folders()[0] / SETUP_LNK))           # Start menu only (gm/gamesetup.py)
         lnk.TargetPath, lnk.Arguments, lnk.WorkingDirectory = str(exe), "--setup-game", str(dest)
-        lnk.IconLocation, lnk.Description = f"{exe},0", "Set up CarrotBlender in the game's Hachimi folder"
+        lnk.IconLocation, lnk.Description = f"{exe},0", "Set up CarrotBlender and the optional Rice Setup Probe in Hachimi"
         lnk.Save()
         if dest == DEST:
             for folder in folders():

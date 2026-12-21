@@ -5,6 +5,9 @@ state each turn and ranks what to click, with reasons. It never clicks for you.
 
 Choose **Stable** (default) or **Experimental** in the Advisor bar on the Live page or
 desktop overlay. Experimental adjusts low-energy scores and Wisdom timing around races.
+Before turn 77, at 50 energy or more, it adds 50% of the usable energy value for rest
+and outings, except on objective races or when absorbing Red. On turn 77 it caps the
+fifth Goddess outing's completion bonus at 75 points.
 Switching immediately reranks the current turn for all connected panels. The app remembers
 the choice across restarts in `runs/config.yaml.advisor`. Reports rescore the whole career
 using the advisor selected when the rebuild starts.
@@ -53,6 +56,58 @@ pip install -r requirements.txt
 py -m unittest
 py -m gm.cli examples\turn_classic_june.json
 ```
+
+## Spark presets
+
+The panel opens Presets between careers. The overlay toolbar and Reports page also
+link to `/presets` for editing during a run. Use **View career summary** after a
+finish to see the last run. When the game sends the career setup list, the panel opens
+the parent planner with owned veterans and available rentals. Select the trainee
+and parents manually for a preview. The game confirms the lineup only at career
+start. Affinity and inheritance chances are estimates. If family data is missing,
+refresh the veteran roster or import it again.
+
+Choose an event, style and spark preset during setup. Changes save automatically.
+Click **Use for this run** to accept unchanged defaults. The advisor applies the
+plan to the next career before turn one and uses the same preset for spark
+selection. Event and style links are reusable. **Choose on turn 1** clears the
+pending plan. Open the live goal editor to change the active run's preset.
+
+Use **Import veterans** for a JSON array of trained characters, or let the next
+account load or career finish supply the roster. The app keeps ranking inputs
+and saved presets in `runs/sparks/` beside the active config. The desktop app and
+its browser share this folder. Copies saved in the standalone mock stay in that
+browser's local storage.
+
+The four Loopa presets use weighted skill targets. CM24 Pace and CM24 End are
+editable examples with inheritance bonuses. Save a copy to keep changes. Required
+colors must all pass, with any selected spark allowed within a color. For each
+grandparent color independently, **Require one** accepts either grandparent and
+**Require both** checks each. Below-minimum stars never earn a bonus. Expand a
+ranked veteran to inspect each contribution.
+
+The server checks the local game database on startup and checks for file changes
+every 30 seconds. It also checks the content fingerprint every ten minutes.
+**Refresh DB** forces a check immediately. A failed extraction keeps the last
+verified catalog, shows a warning, and retries automatically. Set `master_mdb`
+in config.yaml or `GM_MASTER_MDB` in the environment for a nonstandard path.
+
+### Sharing presets and comparing spark rolls
+
+**Import presets** accepts one code per line, optionally prefixed by a name and a
+colon. Review the decoded names and counts before importing. Duplicate names get
+numbered copies. **Export** copies the current configuration or all saved presets.
+Use RSP1 for full advisor settings. UMASP1 shares UmaLadder skill priorities
+only. The importer resolves game skill IDs to white spark targets and warns about
+additional settings it cannot represent. An unknown skill blocks the import.
+
+During independent training the live page shows the time remaining and local
+finish time. The game must send the results before the advisor can compare rolls.
+The comparison lists every offered set, including earlier choices on a reroll.
+Each rank is the position the new veteran would occupy if added alone to the
+eligible roster. Ties share a rank. A failed color requirement shows Excluded.
+Without both parent records or a usable catalog the advisor shows the sparks
+without claiming a rank. The comparison never submits an in-game choice.
 
 ## Milestone 1 / live panel
 
@@ -150,7 +205,10 @@ SP budget. The pick is saved with the run's targets; the chip on the Targets str
 skills it can still hint, at 1 + its Hint Lv Up levels, or its stat hint (e.g. Wit +6, SP +5);
 a card with no skill left always gives the stats. A skill hint is worth the SP it takes off the
 skill's cost (10% per level for 1-3, 5% for 4-5), more for a skill's first hint, scaled by
-style / distance relevance. All of it comes from master.mdb, the same data GameTora shows.
+style / distance relevance. By default, hints that conflict with the run's style, distance,
+ground or track score zero (`hints.irrelevant_mult`). Event choices mark these hints
+as “off-goal, +0” and still count other rewards such as skill points. Skill restrictions
+come from master.mdb. Unknown restrictions leave a hint at full value.
 
 **Trainees.** `data/characters.json` (from GameTora) holds per-trainee tuning, now for Mr. C.B.,
 Narita Taishin (Steampunk), Oguri Cap (Christmas) and Daitaku Helios (TT, Front Runner; her secret
@@ -170,6 +228,11 @@ top 3 in 2 G1s by Senior Late June) come from master.mdb with the run's route. A
 counts is worth the drop in the risk of missing the objective, which ends the career
 (`races.goal_objectives`). It's small while chances are plenty and large when every chance is
 needed. Results count after the objective before it, and year-end races count as fan chances.
+Both advisors check the fan minimum before each projected entry. An earlier race can earn
+credit for unlocking a later qualifying race. The planner uses one career race per turn and
+models a success as earning the first-place fans with the deck's Fan Bonus and a miss as
+earning zero. The bonus includes the borrowed support and applies to projected gains only.
+When a career payout is missing, `races.fans_per_race` supplies the base before Fan Bonus.
 
 **Goddess dates.** The Progenitors outing is valued as the best of the five dates on offer
 (`data/goddess_dates.json`, from GameTora): dates 1-3 with Darley Arabian, Godolphin Barb and
@@ -186,7 +249,50 @@ deck and fewer than 5 speed skills learned, a training where she has 4+ heads (o
 lists the speed skills worth buying first: hint 4-5, or corner / straight skills at hint 3, for
 the run's style and distance (`ramonu`).
 
+**Charles's benchmark (Twitter).** On turns 48–49 the panel compares current stats with
+900 Speed, 600 Power and 600 Wit. Split roughly 1000 between Stamina and Guts if needed
+(`pacing.classic_check`). Through turn 48, training earns a bonus for closing gaps against
+the recorded growth curve scaled to these targets. The bonus increases toward December,
+accounts for failure risk and gives the combined Stamina/Guts target half weight.
+
+With `pacing.classic_races` enabled, the top eligible optional race also earns credit for
+closing those gaps. The advisor spreads grade rewards across the five stats, adjusts for
+Race Bonus and course aptitude, and discounts the credit for low energy after racing
+or a nearby alternative. Entries that improve the chance of meeting a career deadline
+keep the full bonus.
+
+From turns 37–48, `pacing.late_wit` lets Wit win close training decisions based on the
+next four turns of growth. It protects higher-ranked races and recovery, checks Speed
+and Power needs, and limits expected SP costs.
+
+Throughout the run, trainings that would leave Power more than 50 below Guts
+(`pacing.max_power_deficit`) rank below safe options. If the gap is already too large
+and no training can fix it in one turn, the training that closes the most of it can
+still compete with rest, races and outings. This uses the game's preview and stat caps.
+
 ## Milestone 5 / events
+
+**Deck chains** shows the current step for each support with a numbered chain, including
+the borrowed card. Group outings are tracked separately. The panel marks the event on
+screen, finished chains and dropped chains. **Ends chain** in a choice's rewards warns
+you before picking. A possible drop with an ambiguous result shows **Check**.
+Click an unfinished chain to mark it dropped manually, then click again to undo.
+Manual marks are local to the browser and career. A later step clears the mark.
+Tracking uses the game's master.mdb and observed events. A missing preview and unknown
+rewards can hide a drop. Joining mid-career without earlier captures shows ? for unseen cards.
+
+The event scorer multiplies the drop probability by the change in expected future
+deck rewards. It compares keeping the chain with removing it from the pool. Each
+remaining non-summer turn through turn 71 has an estimated `events.chain_rate` chance
+of advancing one unfinished card, chosen uniformly (252 deck events in 1,200 recorded
+turns). This is an approximation. When few opportunities remain, freeing one for a
+more valuable card can make ending a chain worthwhile.
+
+`python -m tools.build_chain_rewards captures` rebuilds `data/chain_rewards.json`
+from matched in-deck events and their immediate results. Future steps use mean stat,
+energy, SP and hint gains valued for the current build. Unseen steps use 15 points
+or 30 for a finale. Future choices and further drops are not simulated. Manual marks
+in the browser only change the display.
 
 On an event screen with options, the top card turns into **Event**: the option to pick (and its
 position, "top" / "bottom"), every option's outcomes and score, and where the numbers come from.
@@ -217,10 +323,14 @@ Coverage, decoding and the comparison: [docs/events_report.md](docs/events_repor
 ## Milestone 6 / races and continues
 
 The race list opens without a packet, so the races on offer come with the main turn. On a turn
-where racing is allowed (and not an objective race), the **If you race** card ranks them. Each
-race is valued by grade x course fit (the worse of the distance and ground aptitudes), plus fans
-for 1st while the run is behind its fan curve, plus the trainee's secret events and the run's
-result objectives. Weights are under `races.entry` in `config.yaml`.
+where racing is allowed (and not an objective race), the **If you race** card ranks races
+whose fan minimum you meet. If all listed races are locked, the advisor skips racing. Each
+race is valued by grade and course fit, expected fans while behind the fan curve, secret
+events and career objectives. The fan estimate weights first place by course fit times
+`races.entry.win_prob` and other places by their frequency among 15 recorded non-wins.
+Both payouts include the deck's Fan Bonus and a 1.07 multiplier from the recorded wins.
+If finish data is missing, a non-win is estimated at 23.46% of first place. These empirical
+adjustments apply only to expected rewards. Career deadlines and entry checks stay conservative.
 
 After a race the client gets the replay, and the panel reads the trainee's finish from it. On a
 loss the top card says **Retry** or **Accept** and why:
@@ -347,7 +457,11 @@ and checked by `build.ps1`) unless one is already there, and adds it to `load_li
 `hachimi\config.json`, keeping every other plugin, after a backup
 (`config.json.gm-advisor.bak`). It never installs Hachimi itself, and asks first. The game must
 be closed. The Start menu's **Rice Shower Advisor - set up CarrotBlender** (`"Rice Shower Advisor.exe"
---setup-game`) runs the same step later.
+--setup-game`) runs both plugin prompts later.
+
+**Live setup** uses the optional [Rice Setup Probe](docs/RiceSetupProbe.md).
+The installer asks separately, including when CarrotBlender is already installed.
+Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
 
 **Using it:**
 
@@ -443,7 +557,9 @@ the [releases page](https://github.com/Kratso/RiceShowerFanclubCareerAdvisor/rel
 `GM-Advisor-Setup.exe`, tagged `v<version>`. Each release also carries the latest CarrotBlender
 release at the time (`CarrotBlender.dll`, unchanged from
 [qwcan/CarrotBlender](https://github.com/qwcan/CarrotBlender/releases), MIT, with its license
-as `CarrotBlender-LICENSE.txt`), so testers find both in one place.
+as `CarrotBlender-LICENSE.txt`). Publish all five assets staged in `build/release-<version>`,
+including `RiceSetupProbe.dll` and `RiceSetupProbe.md`. A full build requires Visual Studio
+C++ x64 build tools and runs the native probe tests before packaging.
 
 **Update notice.** On start and every 6 hours the app asks GitHub for the latest release
 (`gm/update.py`, one unauthenticated request). When it is newer, a banner names the version
