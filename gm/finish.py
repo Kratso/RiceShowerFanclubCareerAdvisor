@@ -30,7 +30,7 @@ def grade(rank: int) -> str:
     return "U" + "GFEDCBA"[min(tier, 6)] + (str(step) if step else "")
 
 
-def _sparks(factors, master: Master) -> list[dict]:
+def describe_sparks(factors, master: Master) -> list[dict]:
     ids = [int(f.get("factor_id") or 0) for f in factors or () if isinstance(f, dict)]
     info: dict[int, tuple[int, str]] = {}
     if ids and master.available and master.path:
@@ -89,7 +89,7 @@ def parse_finish(data: dict, master: Master | None = None) -> dict | None:
         "wins": int(tc.get("wins") or 0),
         "races": races,
         "skills": [{"id": s, "name": master.skill_names.get(s, f"skill {s}")} for s in skills],
-        "sparks": _sparks(tc.get("factor_info_array"), master),
+        "sparks": describe_sparks(tc.get("factor_info_array"), master),
         "at": time.time(),
     }
 

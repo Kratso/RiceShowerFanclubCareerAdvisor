@@ -168,6 +168,22 @@ body { padding: 12px 16px 24px; }
 #races .rc .nm { font-weight: 600; } #races .rc .sc { text-align: right; font-family: var(--mono); color: var(--dim); }
 #races .rc .r { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
 #pick.race { border-left-color: var(--warn); }
+#inspiration { margin-top: 10px; font-size: 13px; }
+html.compact #inspiration:not(.active) { display:none; }
+#inspiration .rolls, #rollStats { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+#inspiration button { background:var(--panel2); color:var(--dim); border:1px solid var(--line);
+  font:inherit; border-radius:6px; padding:4px 9px; cursor:pointer; }
+#inspiration button[aria-pressed=true] { border-color:var(--gold); color:var(--text); }
+#rollStats { margin:8px 0; color:var(--dim); justify-content:space-between; }
+#rollStats strong { color:var(--good); }
+#rollList { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));
+  gap:4px 12px; max-height:32vh; overflow:auto; }
+#rollList > div { display:flex; align-items:center; justify-content:space-between; gap:6px;
+  padding:4px 6px; border-radius:5px; background:var(--panel2); }
+#rollList .blue { color:#7fb0ff; } #rollList .pink { color:#ff8fc8; } #rollList .green { color:var(--good); }
+#rollList span { display:flex; flex-wrap:wrap; justify-content:end; gap:3px; }
+#rollList small { color:var(--dim); white-space:nowrap; }
+#rollList .hit { color:var(--good); font-weight:700; }
 #skills { margin-top: 10px; padding: 10px 14px; font-size: 13px; }
 #skills .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
 #skillnow { margin-top: 6px; font-size: 13px; }
@@ -597,6 +613,13 @@ html.overlay.chibi:not(.compact) #chibi {
     </div>
   </div>
   <div id="skills" class="card" hidden></div>
+  <section id="inspiration" class="card" hidden aria-label="Inspiration sparks">
+    <div class="rolls" role="group" aria-label="Choose inspiration">
+      <button>Classic · Inspiration 1</button><button>Senior · Inspiration 2</button>
+    </div>
+    <div id="rollStats" aria-live="polite"></div>
+    <div id="rollList"></div>
+  </section>
 </div>
 <div id="status" role="status"><span class="conn"></span><span class="msg">connecting…</span></div>
 
@@ -1266,9 +1289,57 @@ loadUpdate();
 setInterval(loadUpdate, 60000);
 
 let lastAdvice = null, reactToAdvice;
+let rollKey, selectedRoll, rollView;
+function renderInspiration(d) {
+  const panel = $("inspiration"), info = d.inspiration;
+  panel.hidden = !info;
+  if (!info) { rollKey = rollView = null; return; }
+  const key = d.chain_run + "/" + info.latest;
+  if (key !== rollKey) { selectedRoll = info.latest; rollKey = key; }
+  panel.classList.toggle("active", info.active);
+  const anchor = $(info.active ? "top" : "skills");
+  if (panel.previousElementSibling !== anchor) anchor.after(panel);
+  const buttons = panel.querySelectorAll("button");
+  buttons.forEach((button, i) => {
+    button.setAttribute("aria-pressed", i === selectedRoll);
+    button.onclick = () => { selectedRoll = i; renderInspiration(d); };
+  });
+  const view = JSON.stringify([key, selectedRoll, info.rolls, info.sparks, info.total, info.eligible]);
+  if (view === rollView) return;
+  rollView = view;
+  const roll = info.rolls[selectedRoll], hits = new Set(roll.hits.map(pair => pair.join("/")));
+  const confirmed = info.rolls.filter(r => r.status === "confirmed");
+  const rate = (n, total) => total ? `${n}/${total} hit · ${(100*n/total).toFixed(1)}%` :
+    total === 0 ? "No non-blue sparks" : `${n} non-blue hits`;
+  const status = {pending:"Rolling…", upcoming:"Upcoming", unrecorded:"Result unavailable",
+                  confirmed:rate(roll.counted, info.eligible)}[roll.status];
+  const combined = confirmed.length === 2 && info.eligible ? "Both · " + rate(confirmed[0].counted + confirmed[1].counted, 2*info.eligible) : "";
+  $("rollStats").innerHTML = `<strong>${status}</strong>` +
+    (!info.total ? "<span>Incomplete family · hit rate unavailable</span>" :
+      `<span>Rates exclude blue sparks</span>${combined ? `<span>${combined}</span>` :
+        roll.status === "confirmed" ? "" : `<span>${info.total} available sparks</span>`}`);
+  const groups = new Map();
+  for (const s of info.sparks) {
+    const id = Math.floor(s.id/100);
+    if (!groups.has(id)) groups.set(id, {name:s.name, color:s.color, copies:[], count:0});
+    const group = groups.get(id);
+    for (const pos of s.positions) {
+      const hit = hits.has(pos + "/" + s.id);
+      const source = "Parent " + Math.floor(pos/10) + (pos%10 ? " · Grandparent " + pos%10 : "");
+      const outcome = roll.status === "confirmed" ? (hit ? "Hit" : "Miss") : status;
+      group.count += Number(hit);
+      group.copies.push(`<small class="${hit ? "hit" : ""}" title="${source} · ${outcome}">${hit ? "✓" : ""}${s.stars}★</small>`);
+    }
+  }
+  $("rollList").innerHTML = Array.from(groups.values()).sort((a,b) => b.count-a.count)
+    .map(g => `<div class="${g.color}">${esc(g.name)}<span>${g.copies.join("")}</span></div>`).join("");
+  $("rollList").scrollTop = 0;
+}
+
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
+  renderInspiration(d);
   renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");

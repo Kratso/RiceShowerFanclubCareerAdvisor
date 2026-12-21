@@ -243,6 +243,16 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
         state.run_id = str(chara["single_mode_chara_id"])
     state.start_time = str(chara.get("start_time") or "")
     state.event = parse_event(data, master)     # Milestone 5: outcomes are attached by gm.events
+    if turn in (31, 55):
+        effects = data.get("event_effected_factor_array")
+        if effects:
+            state.inspirations[turn] = frozenset(
+                (row["position"], f["factor_id"]) for row in effects
+                for f in row.get("factor_info_array") or ())
+        elif any(e.get("succession_event_info") is not None
+                 for e in data.get("unchecked_event_array") or ()):
+            state.inspirations[turn] = None
+        state.inspiration_active = bool(state.inspirations)
     result = data.get("command_result")
     # In captured runs 2 is a success and 1 is a failure. Rest and outings
     # also return 2, so only accept known training and summer camp IDs.

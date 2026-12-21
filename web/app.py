@@ -32,6 +32,8 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
+from gm.sparks import SparkStore
+from gm.inspiration import inspiration_panel
 from gm.io import ROOT, load_config
 from gm.mechanics import Color, FragType
 from gm.serialize import MOOD_LABELS, advice_to_dict
@@ -69,6 +71,8 @@ class Hub:
         self.last_state: RunState | None = None
         self.last_origin = ""
         self.latest: dict | None = None        # last "advice" message
+        self.sparks = None
+        self.lineage = None
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
         self.count = 0
@@ -91,6 +95,8 @@ class Hub:
 
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
+        if ev.lineage:
+            self.lineage = ev.lineage
         if ev.kind == "finish" and ev.finish:
             return self.handle_finish(ev)
         if ev.kind != "state":
@@ -102,6 +108,9 @@ class Hub:
         self.last_state, self.last_origin = ev.state, ev.origin
         try:
             data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
+            if ev.state.inspirations:
+                roster = self.sparks.roster.get("rows", []) if self.sparks else []
+                data["inspiration"] = inspiration_panel(ev.state, self.lineage, roster)
         except Exception as e:      # noqa: BLE001 – a bad hand-made state must not kill the server
             self.status = self._status("error", f"advise failed: {type(e).__name__}: {e}", ev.origin)
             return [self.status]
@@ -239,6 +248,12 @@ class Hub:
 
     async def process(self, events: list[SourceEvent]) -> None:
         for ev in events:
+            if self.sparks and ev.veterans:
+                try:
+                    await asyncio.to_thread(self.sparks.ingest, ev.veterans, ev.at)
+                except (KeyError, ValueError, TypeError, OSError):
+                    import logging
+                    logging.getLogger(__name__).exception("Invalid veteran snapshot, keeping previous list")
             await self.broadcast(self.handle(ev))
 
     async def pump(self) -> None:
@@ -476,6 +491,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     `resume`: events shown before the source sends anything (the last saved state).
     `captures`: the folder the reports are rebuilt from (None = no rebuild button)."""
     hub = Hub(source, config_path, store_path)
+    hub.sparks = SparkStore(hub.config_path.parent / "runs" / "sparks", lambda: hub.cfg)
     hub._load_cfg()   # fail fast on a broken config at startup
 
     @contextlib.asynccontextmanager

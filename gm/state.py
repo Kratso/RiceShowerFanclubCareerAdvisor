@@ -110,6 +110,8 @@ class RunState:
     conditions: frozenset = frozenset()                   # condition ids on the trainee (chara_effect_id_array)
     run_goals: list = field(default_factory=list)         # fan / race-result objectives (master.run_goals)
     deck_cards: dict = field(default_factory=dict)     # support card id -> bond, the deck (incl. the borrowed card)
+    inspirations: dict = field(default_factory=dict)  # turn -> position/factor pairs, None while rolling
+    inspiration_active: bool = False
     deck_charas: Optional[dict] = None                 # chara id -> bond for the deck's cards; None = unknown (no master.mdb)
     race_bonus: Optional[int] = None   # deck total Race Bonus % (master.mdb; None = unknown)
     goddess_levels: dict[Color, int] = field(default_factory=lambda: {c: 0 for c in Color})

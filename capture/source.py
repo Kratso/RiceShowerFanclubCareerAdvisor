@@ -63,6 +63,9 @@ class SourceEvent:
     at: float = 0.0
     finish: dict | None = None     # kind "finish": gm.finish.parse_finish (the career's end screen)
 
+    veterans: list | None = None
+    lineage: tuple[int, int, int] | None = None  # trainee card and selected veteran IDs
+
     def __post_init__(self):
         if not self.at:
             self.at = time.time()
@@ -195,6 +198,19 @@ def race_result_state(body, last: RunState | None) -> RunState | None:
 
 
 def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> SourceEvent:
+    event = _parse_career(data, origin, tracker)
+    body = data.get("data", data) if isinstance(data, dict) else None
+    if isinstance(body, dict):
+        info = body.get("chara_info")
+        if isinstance(info, dict) and "succession_trained_chara_id_1" in info:
+            event.lineage = (info.get("card_id"), info.get("succession_trained_chara_id_1"),
+                             info.get("succession_trained_chara_id_2"))
+        if "single_mode_finish_common" in body or "user_info" in body:
+            event.veterans = body.get("trained_chara")
+    return event
+
+
+def _parse_career(data, origin, tracker):
     tracker = tracker or EVENTS
     try:
         if isinstance(data, dict) and isinstance(data.get("data"), dict) and "single_mode_finish_common" in data["data"]:

@@ -182,6 +182,9 @@ class EventTracker:
         self.last: RunState | None = None
 
     def state(self, st: RunState) -> None:
+        prev = self.last
+        if prev and (prev.run_id, prev.start_time) == (st.run_id, st.start_time) and prev.turn <= st.turn:
+            st.inspirations = prev.inspirations | st.inspirations
         self.last = st
 
     def preview(self, data: dict) -> RunState | None:

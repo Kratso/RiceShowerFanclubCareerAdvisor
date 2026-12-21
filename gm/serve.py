@@ -45,15 +45,46 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
             return int(p.stem[:-1])
         except ValueError:
             return 0
-    files = sorted(Path(folder).glob("*R.msgpack"), key=ns)[-last:]
-    found = None
-    for f in files:
+    files = sorted(Path(folder).glob("*R.msgpack"), key=ns)
+    # Find this career's start. An inspiration can begin far earlier than the last
+    # 60 responses. Stop at a different career or the end of the search window.
+    run = None
+    history = []
+    responses = 0
+    for f in reversed(files):
+        if run is None and responses >= last:
+            break
+        responses += 1
         try:
-            ev = parse_packet(msgpack.unpackb(f.read_bytes(), raw=False, strict_map_key=False), f.name)
+            if time.time() - f.stat().st_mtime > max_age_h * 3600 and run is None:
+                break
+            packet = msgpack.unpackb(f.read_bytes(), raw=False, strict_map_key=False)
+            body = packet.get("data", packet)
+            chara = body.get("chara_info") or {}
+        except Exception:
+            continue
+        if "single_mode_finish_common" in body:
+            if run is None:
+                history.append((f, packet))
+            break
+        if chara:
+            current = (chara.get("single_mode_chara_id"), chara.get("start_time"))
+            if run is not None and current != run:
+                break
+            if any(current):
+                run = current
+        history.append((f, packet))
+    found = None
+    lineage = None
+    for f, packet in reversed(history):
+        try:
+            ev = parse_packet(packet, f.name)
         except Exception:       # noqa: BLE001  (a damaged file: skip it)
             continue
+        if ev.lineage:
+            lineage = ev.lineage
         if ev.kind == "state":
-            found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime)
+            found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime, lineage=lineage)
         elif ev.kind == "finish":           # a career that just ended: show its end screen again
             found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish)
     if found is None or time.time() - found.at > max_age_h * 3600:
