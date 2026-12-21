@@ -32,6 +32,14 @@ class RaceLog:
         self.ending_seen = False                        # an ending event has come up since
         self.pending: int = 0                           # the event waiting for a choice on the last packet
 
+    def complete_independent_training(self) -> None:
+        # Two successive independent careers can both first appear at turn 78.
+        self.turns.clear()
+        self.results.clear()
+        self.won = False
+        self.last_turn = None
+        self.final = self.ending_seen = True
+
     def feed(self, resp) -> None:
         data = resp.get("data", resp) if isinstance(resp, dict) else None
         if not isinstance(data, dict):

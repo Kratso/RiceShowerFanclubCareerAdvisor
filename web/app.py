@@ -36,7 +36,7 @@ from gm.evaluate import advise
 from gm.io import ROOT, load_config
 from gm.sparks import SparkStore
 from gm.career import CareerSetup, planner_data
-from gm.live_setup import LiveSetup, read_probe, restore_roster, BAD
+from gm.live_setup import LiveSetup, read_probe, restore_roster, skill_selection, BAD
 from gm.inspiration import inspiration_panel
 from gm.mechanics import Color, FragType
 from gm.serialize import MOOD_LABELS, advice_to_dict
@@ -77,6 +77,7 @@ class Hub:
         self.last_origin = ""
         self.latest: dict | None = None        # last "advice" message
         self.phase = "idle"
+        self.skill_selection = False
         self.sparks = None
         self.planner = None
         self.lineage = None
@@ -90,7 +91,10 @@ class Hub:
         self.on_finish = None                  # callback(run_id): write that career's report and decision log
 
     def _status(self, level: str, message: str, origin: str = "") -> dict:
+        if self.phase != "career":
+            self.skill_selection = False
         return {"type": "status", "meta": {"phase": self.phase, "setup_seq": self.planner.seq if self.planner else 0, "training": self.training, "offer_seq": self.offer_seq, "advisor": self.advisor, "level": level, "message": message, "origin": origin,
+                                           "skill_selection": self.skill_selection,
                                            "source": self.source.describe(), "at": time.time()}}
 
     def _load_cfg(self) -> str | None:
@@ -592,7 +596,13 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
             else:
                 observed = False
                 hub.probe = None
-            await asyncio.sleep(.25 if hub.phase == "setup" else .85)
+            if hub.phase == "career" and (captures or getattr(source, "name", "") in ("carrotblender", "relay", "dump")):
+                active = await asyncio.to_thread(skill_selection, live.probe)
+                if hub.phase == "career" and active != hub.skill_selection:
+                    hub.skill_selection = active
+                    hub.status = {**hub.status, "meta": {**hub.status["meta"], "skill_selection": active}}
+                    await hub.broadcast([hub.status])
+            await asyncio.sleep(.25 if hub.phase in ("setup", "career") else .85)
 
     async def watch_master():
         while True:
@@ -771,8 +781,12 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         return {"preset":name}
 
     @app.get("/api/setup-live")
-    async def setup_live():
+    async def setup_live(agenda_revision: int = -1):
+        planner = hub.planner
         return JSONResponse(dict(frame=hub.probe if hub.phase=="setup" else None,
+                                 agendaRevision=planner.agenda_revision,
+                                 agendas=planner.agendas if hub.phase=="setup" and
+                                 agenda_revision != planner.agenda_revision else None,
                                  phase=hub.phase, seq=hub.planner.seq), headers={"Cache-Control":"no-store"})
 
     @app.post("/api/setup-forecast")

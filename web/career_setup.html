@@ -65,6 +65,11 @@ body.running main>:not(#insights){display:none}
 #signal{font-size:12px;flex:1}
 #insights .switch{margin:12px 0;flex-wrap:wrap}
 #insights section{padding:14px}
+#agendaTools{margin:0 0 10px;font-size:12px}
+#agendaSource{font-size:12px;padding:4px;max-width:100%}
+#insights.calendar #deck,#insights.calendar #deckChains,#insights.calendar #evidence{display:none}
+#insights.calendar .switch{margin:6px 0}
+#insights.calendar .metrics{margin:5px 0}
 #deckChains{background:#101722;padding:12px;border-radius:9px;margin:9px 0}
 #deckChains .row{margin:8px 0}
 #deck{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
@@ -98,6 +103,7 @@ body.running main>:not(#insights){display:none}
 <label id="runChoice" hidden>Spark preset<select id="runPreset"></select></label>
 <div id="deck"></div><div id="deckChains" hidden></div>
 <div class="between"><div id="tabs" class="switch"></div><small id="evidence"></small></div>
+<div id="agendaTools" class="between" hidden><b id="agendaStatus" role="status"></b><select id="agendaSource" aria-label="Agenda source"><option value="">Live agenda</option></select></div>
 <div id="panel"></div>
 </section>
 </div>
@@ -258,7 +264,7 @@ function render(){
  repair();
  updateInsights();
  $('phase').textContent=(live()&&valid(...frame.parents.map(i=>lookup.get(i)))?'Detected parents · ':'Planned parents · ')+people.filter(v=>v.id>0).length+' owned · '+people.filter(v=>v.id<0).length+' rentals';
- $('notice').textContent=live()?(valid(...frame.parents.map(i=>lookup.get(i)))?'Manual changes pause sync.':'Suggested pair below fills empty or unknown slots. Live forecasts use detected parents only.'):'Confirm your planned choices in game.';
+ $('notice').textContent=live()?(valid(...frame.parents.map(i=>lookup.get(i)))?'Manual changes pin the planned family. Agenda edits stay live.':'Suggested pair below fills empty or unknown slots. Live forecasts use detected parents only.'):'Confirm your planned choices in game.';
  if(!valid(...selected)||!data.apt[trainee()]){
   $('family').innerHTML='';
   $('forecast').textContent=data.warning||'Import veterans in Presets or wait for the next roster update.';
@@ -350,6 +356,9 @@ const chance=x=>Math.round(x*100)+'%';
 const shown=new Set();
 function paint(){
  const d=report;
+ $('insights').classList.toggle('calendar',tab==='calendar');
+ if(!running)window.frameElement?.classList.toggle('agenda-open',tab==='calendar');
+ agendaLabel();
  $('tabs').innerHTML=Object.entries(tabs).filter(([k])=>k==='parents'?!running:k==='priority'?running:k==='calendar'?true:d?.[k]?.length)
  .map(([k,v])=>`<button data-tab="${k}" class="${k===tab?'active':''}">${v}${k!=='parents'&&Array.isArray(d?.[k])?' · '+d[k].length:''}</button>`).join('');
  document.querySelector('.grid').hidden=tab!=='parents';
@@ -366,7 +375,7 @@ function paint(){
  if(tab==='parents')return;
  if(tab==='calendar'){
   const c=d.calendar;
-  if(!c){$('panel').textContent=running?'No confirmed agenda available.':'Open the agenda in game to compare scheduled G1s with both parents.';return}
+  if(!c){$('panel').textContent=running?'No confirmed agenda available.':'Open Edit Agenda under Independent Training in the final confirmation dialog, or choose a saved agenda when available.';return}
   const hit=c.rows.filter(r=>r[3].length).length;
   const rows=c.rows.filter(([,a,b,y])=>filter==='all'||(filter==='gaps'?!y.length:y.length&&(a||b)));
   $('panel').innerHTML=`<div class="between"><h2>${c.count} scheduled · ${hit} distinct G1s</h2><small>${c.updating?'Updating…':c.unknown?c.unknown+' unmapped':'Repeat wins count once'}</small></div>
@@ -392,7 +401,7 @@ function paint(){
 $('panel').addEventListener('toggle',e=>{const id=+e.target.dataset.skill;if(id)e.target.open?shown.add(id):shown.delete(id)},true);
 $('insights').onclick=e=>{
  const b=e.target.dataset;
- if(b.tab){tab=b.tab;paint()}
+ if(b.tab){tab=b.tab;paint();if(tab==='calendar')$('insights').scrollIntoView({block:'start'})}
  if(b.filter){filter=b.filter;paint()}
 };
 function updateInsights(force=false){
@@ -400,18 +409,20 @@ function updateInsights(force=false){
  $('follow').hidden=running;
  $('follow').textContent=auto?'Plan manually':'Follow game';
  const labels=(f?.slots||[]).map((v,i)=>'AB'[i]+' · '+(v?short({name:cards[v[0]]||String(v[0])})+' '+v[1].toLocaleString()+(v[2]?' guest':'')+(f.parents[i]?'':' (unmatched)'):'Empty'));
- $('signal').textContent=running?'Confirmed independent training':f?[f.preview?'Preview':f.step,...labels,f.number?'Deck '+f.number:''].filter(Boolean).join('  /  '):auto?'Manual plan · waiting for Hachimi':'Manual plan · sync paused'+(frame?.deck?.length?' · last observed deck':'');
- const body=running?{}:{trainee:trainee(),parents:f?f.parents:selected.map(x=>x?.id),deck:frame?.deck||[],friend:frame?.friend,agenda:frame?.agenda,preset:$('preset').value};
+ $('signal').textContent=running?'Confirmed independent training':f?[disconnected?'Last seen':f.preview?'Preview':f.step,...labels,f.number?'Deck '+f.number:''].filter(Boolean).join('  /  '):auto?'Manual plan · waiting for Hachimi':'Planned family · following agenda and deck';
+ const body=running?{}:{trainee:trainee(),parents:f?f.parents:[selected[0]?.id,selected[1]?.id],deck:frame?.deck||[],friend:frame?.friend,agenda:agendaSource()||lastAgenda,preset:$('preset').value};
  const key=JSON.stringify(body);
  if(!force&&key===requestKey){paint();return}
  requestKey=key;
  clearTimeout(retry);
  const id=++ticket;
- report=null;$('deck').innerHTML='';$('deckChains').hidden=true;$('evidence').textContent='Updating…';paint();
- fetch('/api/setup-forecast',{method:'POST',headers:{'Content-Type':'application/json'},body:key}).then(r=>r.json()).then(d=>{
+ if(!report||tab!=='calendar'||!$('insights').classList.contains('calendar')){report=null;$('deck').innerHTML='';$('deckChains').hidden=true;paint()}
+ else {agendaLabel();$('agendaStatus').textContent='Updating agenda…'}
+ $('evidence').textContent='Updating…';
+ fetch('/api/setup-forecast',{method:'POST',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:key}).then(r=>r.json()).then(d=>{
   if(id!==ticket)return;
   report=d;
-  if(d.error)$('evidence').textContent='';
+  if(d.error){$('evidence').textContent='';if(!running)retry=setTimeout(()=>updateInsights(true),3000)}
   if(running&&d.parents){
    $('signal').textContent=d.parents.map((p,i)=>'AB'[i]+' · '+(p?p[0]+' '+p[1].toLocaleString():'Unavailable')).join('  /  ');
    if(!d.priority.length&&tab==='priority'&&d.must.length)tab='must';
@@ -419,37 +430,78 @@ function updateInsights(force=false){
   if(!running&&['must','nice'].includes(tab)&&!d[tab]?.length)tab='parents';
   paint();
   if(d.loading)retry=setTimeout(()=>updateInsights(true),1500);
- }).catch(()=>{if(id===ticket)$('evidence').textContent='Forecast unavailable'});
+ }).catch(()=>{if(id===ticket){report={error:'Connection interrupted. Retrying…'};paint();retry=setTimeout(()=>updateInsights(true),1500)}});
 }
-function applyFrame(f){
- if(!auto)return;
+let agendaRevision=-1, savedAgendas=[], lastAgenda=null, lastSeen='', disconnected=false;
+function agendaSource(){
+ return savedAgendas.find(a=>String(a.number)===$('agendaSource').value);
+}
+function agendaLabel(){
+ const saved=agendaSource();
+ $('agendaTools').hidden=running||tab!=='calendar';
+ $('agendaSource').hidden=!savedAgendas.length;
+ const status=$('agendaStatus');
+ status.className='gold';
+ if(saved)status.textContent='Saved copy · select Live to follow edits';
+ else if(frame?.agenda&&!disconnected){
+  status.className='mint';
+  status.textContent='Live agenda · '+(auto?'game parents':'planned parents');
+ }else{
+  const reason=disconnected?'Waiting for Hachimi':frame?.agendaError||'Agenda editor closed';
+  status.textContent=reason+(lastAgenda?' · last seen '+lastSeen:'');
+ }
+}
+$('agendaSource').onchange=()=>updateInsights();
+function applyFrame(f,agendas){
+ if(agendas){
+  savedAgendas=agendas;
+  const previous=$('agendaSource').value;
+  opts('agendaSource',[['','Live agenda'],...agendas.map(a=>[a.number,'Saved '+a.number+' · '+(a.name||'Untitled')+' ('+a.races.length+')'])],previous);
+  if(!$('agendaSource').value)$('agendaSource').value='';
+ }
  const key=JSON.stringify(f);
- if(key===last)return;
+ if(key===last&&!agendas)return;
+ const old=frame;
+ const changed=f&&old&&(f.trainee!==old.trainee||JSON.stringify(f.slots)!==JSON.stringify(old.slots));
+ const cameBack=disconnected||last==='';
+ disconnected=!f;
  last=key;
- if(f?.agenda&&!frame?.agenda){tab='calendar';filter='gaps'}
- else if(!f?.agenda&&tab==='calendar'&&frame?.agenda)tab=f?.deck?.length?'must':'parents';
- else if(f?.step==='Support deck'&&frame?.step!==f.step&&!f.agenda)tab='must';
- else if(f?.step==='Parents'&&frame?.step!=='Parents')tab='parents';
- const autoFocus=f&&((f.agenda&&!frame?.agenda)||(f.step==='Support deck'&&frame?.step!=='Support deck'));
- frame=f;
  if(f){
+  if(changed||f.step==='Trainee'||f.step==='Setup')lastAgenda=null;
+  if(f.agenda){
+   lastAgenda=f.agenda;
+   lastSeen=new Date().toLocaleTimeString();
+  }
+  frame=f;
+ }
+ const open=!!f?.agenda&&(!old?.agenda||cameBack);
+ if(open&&!agendaSource()&&tab!=='calendar'){tab='calendar';filter='gaps'}
+ else if(f?.step==='Support deck'&&old?.step!==f.step&&!f.agenda&&tab!=='calendar'&&auto)tab='must';
+ else if(f?.step==='Parents'&&old?.step!=='Parents'&&auto)tab='parents';
+ if(f&&auto){
   if(data.apt[f.trainee])$('trainee').value=f.trainee;
   selected=f.parents.map(i=>lookup.get(i));
   if(!selected[0]&&selected[1])selected[0]=people.find(v=>valid(v,selected[1]));
   slot=f.preview?f.preview-1:f.parents[0]&&!f.parents[1]?1:0;
  }
- render();
- if(autoFocus)$('insights').scrollIntoView({block:'start'});
+ if(f&&auto&&(changed||!old||cameBack||old.step!==f.step||old.preview!==f.preview||JSON.stringify(old.parents)!==JSON.stringify(f.parents)))render();
+ else updateInsights();
+ if((open&&(!old||!cameBack)&&tab==='calendar')||(f?.step==='Support deck'&&old?.step!==f.step&&auto))$('insights').scrollIntoView({block:'start'});
 }
 async function poll(){
  try{
-  const a=await (await fetch('/api/setup-live',{cache:'no-store'})).json();
-  if(a.phase!=='setup'||a.seq!==data.seq){clearTimeout(retry);return}
-  applyFrame(a.frame);
+  const response=await fetch('/api/setup-live?agenda_revision='+agendaRevision,{cache:'no-store',signal:AbortSignal.timeout(3000)});
+  if(!response.ok)throw Error('Live setup unavailable');
+  const a=await response.json();
+  if(a.phase==='setup'&&a.seq===data.seq){
+   applyFrame(a.frame,a.agendas);
+   agendaRevision=a.agendaRevision??-1;
+  }else if(a.phase==='setup'&&a.seq!==data.seq){location.reload();return}
+  else applyFrame(null);
  }catch{applyFrame(null)}
- setTimeout(poll,330);
+ finally{setTimeout(poll,330)}
 }
-$('follow').onclick=()=>{if(auto){usePlan();render()}else{auto=true;last='';render()}};
+$('follow').onclick=()=>{if(auto){const current=tab;usePlan();tab=current;render()}else{auto=true;last='';applyFrame(frame)}};
 if(running){
  document.body.classList.add('running');
  if(data.training){

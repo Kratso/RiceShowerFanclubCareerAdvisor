@@ -5,7 +5,7 @@ import json
 import time
 
 from gm.spark_rating import PLUS, family, loopas, rank_inputs
-from gm.sparks import EXAMPLES, compact, read_json, write_json
+from gm.sparks import DEFAULT_LINKS, EXAMPLES, EXAMPLE_COLORS, compact, read_json, write_json
 from gm.state import DISTANCES, STYLES
 from gm.targets import GOAL_KINDS, event_variants, pvp_events
 
@@ -26,11 +26,13 @@ def affinity_tables(db):
     return dict(points=points, groups=dict(groups), apt=apt, g1=g1)
 
 
-def preset(pair, cm=False):
-    return dict(green=[], must=pair[0], nice=pair[1], pink=[34,11] if cm else [], blue=[2,3] if cm else [],
-                pinkMode="Require" if cm else "Prefer", blueMode="Require" if cm else "Prefer",
-                gpPink=[34,11] if cm else [], gpBlue=[2,3] if cm else [], gpPinkMin=2, gpBlueMin=2,
-                pinkWeight=30, blueWeight=20, gpPinkWeight=15, gpBlueWeight=10, greenWeight=5 if cm else 0)
+def preset(pair, name=None):
+    colors = EXAMPLE_COLORS.get(name, {})
+    pink, blue = colors.get("pink", []), colors.get("blue", [])
+    mode = "Require" if colors else "Prefer"
+    return dict(green=[], must=pair[0], nice=pair[1], pink=pink, blue=blue,
+                pinkMode=mode, blueMode=mode, gpPink=pink, gpBlue=blue, gpPinkMin=2, gpBlueMin=2,
+                pinkWeight=30, blueWeight=20, gpPinkWeight=15, gpBlueWeight=10, greenWeight=5 if colors else 0)
 
 
 def planner_data(sparks, rentals):
@@ -55,7 +57,7 @@ def planner_data(sparks, rentals):
         row["complete"] = bool(g1 and all(g["card"] for g in row["tree"]))
         del row["grandparents"]
     presets = {k: preset(v) for k,v in loopas.items()}
-    presets.update({k: preset(v, True) for k,v in EXAMPLES.items()})
+    presets.update({k: preset(v, k) for k,v in EXAMPLES.items()})
     return dict(cards=cards, names=names, people=people, plus=PLUS, presets={**presets, **saved},
                 groups=tables.get("groups", {}), points=tables.get("points", {}), apt=tables.get("apt", {}))
 
@@ -64,11 +66,19 @@ class CareerSetup:
     def __init__(self, sparks):
         self.sparks = sparks
         self.path = sparks.folder / "career.json"
-        self.data = read_json(self.path, {"links": {"cm-24:senko": "CM24 Pace", "cm-24:oikomi": "CM24 End"}})
+        self.data = read_json(self.path, {"links": dict(DEFAULT_LINKS)})
+        # Older plans already offered CM24. Preserve their unlinks and custom choices.
+        if not self.data.get("pvpLinksV2"):
+            for key, name in DEFAULT_LINKS.items():
+                if not key.startswith("cm-24:"):
+                    self.data["links"].setdefault(key, name)
+            self.data["pvpLinksV2"] = True
         self.rental_ids = {}
         self.rentals = []
         self.run = None
         self.seq = 0
+        self.agendas = []
+        self.agenda_revision = 0
 
     def update(self, **changes):
         data = {**self.data, **changes}
@@ -112,6 +122,19 @@ class CareerSetup:
         return {"links": links, "pending": selection}
 
     def observe(self, ev, store):
+        # Saved decks are optional comparisons. Only the probe identifies live edits.
+        if ev.phase == "setup" or ev.agendas is not None:
+            self.agendas = []
+            for item in ev.agendas or []:
+                try:
+                    number = int(item["deck_num"])
+                    races = [[int(r["year"]), int(r["program_id"])] for r in item["race_array"]]
+                    if 0 < number and len(races) <= 128:
+                        self.agendas.append(dict(number=number, name=str(item.get("deck_name") or ""),
+                                                 races=races))
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+            self.agenda_revision += 1
         if ev.phase == "setup":
             self.run = None
             self.rentals = []
@@ -159,6 +182,6 @@ class CareerSetup:
         name = entry.get("spark_preset")
         targets = self.sparks.saved.get(name)
         if name in loopas or name in EXAMPLES:
-            targets = preset(loopas.get(name) or EXAMPLES[name], name in EXAMPLES)
+            targets = preset(loopas.get(name) or EXAMPLES[name], name)
         return dict(goal=goal, eventName=event["name"] if event else "", preset=name,
                     must=(targets or {}).get("must", []), nice=(targets or {}).get("nice", []))

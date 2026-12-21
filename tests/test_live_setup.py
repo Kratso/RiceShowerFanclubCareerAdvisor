@@ -7,7 +7,7 @@ import unittest
 import msgpack
 
 from gm.career import CareerSetup
-from gm.live_setup import LiveSetup, read_probe, restore_roster, start_request
+from gm.live_setup import LiveSetup, read_probe, restore_roster, skill_selection, start_request
 from gm.skill_forecast import Model
 from gm.sparks import SparkStore
 
@@ -29,6 +29,45 @@ class LiveTests(unittest.TestCase):
         self.assertTrue(data["updating"])
         self.assertEqual(data["rows"][0], ["Mile",True,False,[]])
         self.assertEqual(self.live.calendar(dict(races=[]),parents)["scores"][0],[0,1])
+
+    def test_skill_selection_only_while_fresh(self):
+        file = self.root/"live.json"
+        frame = dict(status="Outside career setup", skill_selection=True)
+        file.write_text(json.dumps(frame))
+        self.assertTrue(skill_selection(self.root))
+        self.assertEqual(read_probe(self.root, self.plan), {})
+        os.utime(file, (1, 1))
+        self.assertFalse(skill_selection(self.root))
+        file.write_text(json.dumps(dict(status="Outside career setup")))
+        self.assertFalse(skill_selection(self.root))
+
+    def test_agenda_edit_partial_and_clear(self):
+        file = self.root / "live.json"
+        def sample(**values):
+            file.write_text(json.dumps(dict(status="Live", step="Support deck", trainee=7, **values)))
+            return read_probe(self.root, self.plan)
+        self.assertIsNone(sample()["agenda"])
+        self.assertEqual(sample(agendaError="Busy")["agendaError"], "Busy")
+        self.assertIsNone(sample(agenda=dict(races=[],count=2))["agenda"])
+        self.assertEqual(sample(agenda=dict(races=[],count=0))["agenda"]["races"], [])
+        self.assertEqual(sample(agenda=dict(races=[[1,4]],count=1))["agenda"]["races"], [[1,4]])
+
+    def test_saved_agendas_are_separate_from_active(self):
+        from capture.source import parse_packet
+        from gm.serve import resume_events
+        setup = dict(data=dict(friend_support_card_data={},succession_trained_chara_data={}))
+        saved = dict(data=dict(reserved_race_info=dict(default_deck_num=1,reserved_race_array=[
+            dict(deck_num=1,deck_name="Parent A",race_array=[dict(year=2,program_id=10)]),
+            dict(deck_num=2,deck_name="Empty",race_array=[]), None])))
+        for i,payload in enumerate((setup,saved)):
+            (self.root/f"{i+1}R.msgpack").write_bytes(msgpack.packb(payload))
+            self.plan.observe(parse_packet(payload,"setup"),None)
+        self.assertEqual([x["races"] for x in self.plan.agendas], [[[2,10]],[]])
+        resumed = CareerSetup(self.plan.sparks)
+        resumed.observe(resume_events(str(self.root))[0],None)
+        self.assertEqual(resumed.agendas,self.plan.agendas)
+        self.plan.observe(parse_packet(setup,"new"),None)
+        self.assertEqual(self.plan.agendas, [])
 
     def test_guest_preview_cancel_stale_and_ambiguous(self):
         file = self.root/"live.json"

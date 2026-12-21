@@ -66,6 +66,10 @@ def probe_snapshot(folder, *, race=False):
         return None
 
 
+def skill_selection(folder):
+    return (probe_snapshot(folder) or {}).get("skill_selection") is True
+
+
 def read_probe(folder, planner):
     try:
         raw = probe_snapshot(folder)
@@ -80,11 +84,19 @@ def read_probe(folder, planner):
         if preview and preview.get("slot") in (1, 2):
             parents[preview["slot"]-1] = preview.get("parent")
         deck = raw.get("deck") or {}
+        agenda = raw.get("agenda")
+        problem = raw.get("agendaError")
+        if agenda is not None:
+            if not isinstance(agenda, dict) or not isinstance(agenda.get("races"), list):
+                problem, agenda = "Agenda unavailable", None
+            elif agenda.get("count", len(agenda["races"])) != len(agenda["races"]):
+                # The game can publish the new count before the list catches up.
+                problem, agenda = "Agenda updating", None
         return dict(step=raw["step"], trainee=raw["trainee"], preview=preview.get("slot") if preview else None,
                     parents=[resolve(planner, p) for p in parents],
                     slots=[p and [p["card"], p["rank"], bool(p["rental"])] for p in parents],
                     deck=deck.get("cards", []), friend=raw.get("friend"), number=deck.get("id"),
-                    agenda=raw.get("agenda"))
+                    agenda=agenda, agendaError=problem)
     except BAD:
         return None
 

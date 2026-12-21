@@ -130,8 +130,9 @@ function preset([must,nice]){
 }
 const defaults=Object.fromEntries(Object.entries(data.loopas).map(([k,v])=>[k,preset(v)]));
 for(const [title,targets] of Object.entries(data.examples)){
- defaults[title]={...preset(targets),gpPink:[34,11],gpBlue:[2,3],gpPinkMin:2,gpBlueMin:2,
- gpPinkWeight:15,gpBlueWeight:10,pink:[34,11],blue:[2,3],pinkMode:'Require',blueMode:'Require',pinkWeight:30,blueWeight:20,greenWeight:5};
+ const {pink,blue}=data.exampleColors[title];
+ defaults[title]={...preset(targets),gpPink:[...pink],gpBlue:[...blue],gpPinkMin:2,gpBlueMin:2,
+ gpPinkWeight:15,gpBlueWeight:10,pink:[...pink],blue:[...blue],pinkMode:'Require',blueMode:'Require',pinkWeight:30,blueWeight:20,greenWeight:5};
 }
 let saved=data.saved||{};
 let key='Pace',p,tab='white',dirty=false;

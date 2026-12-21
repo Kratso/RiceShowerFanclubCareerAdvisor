@@ -70,6 +70,7 @@ class SourceEvent:
     training: dict | None = None
     career_id: str = ""
     rentals: list | None = None
+    agendas: list | None = None
     races: list | None = None
 
     def __post_init__(self):
@@ -221,6 +222,9 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
     event = _parse_career(data, origin, tracker)
     body = data.get("data", data) if isinstance(data, dict) else None
     if isinstance(body, dict):
+        reserved = body.get("reserved_race_info")
+        if isinstance(reserved, dict) and isinstance(reserved.get("reserved_race_array"), list):
+            event.agendas = reserved["reserved_race_array"]
         from gm.race_watch import extract
         event.races = extract(body) or None
         auto = body.get("progress_info") or body.get("idle_single_mode_load_info") or {}
@@ -279,6 +283,13 @@ def _parse_career(data, origin, tracker):
             fin = parse_finish(data)
             if fin is not None:
                 return SourceEvent("finish", origin, message=f"career finished: {fin['name']} {fin['grade']}", finish=fin)
+        # Independent training sends the pre-purchase trainee inside end_info.
+        # There is no training board and all ending rewards are already paid.
+        body = data.get("data", data) if isinstance(data, dict) else None
+        end = body.get("end_info") if isinstance(body, dict) else None
+        if isinstance(end, dict) and isinstance(end.get("chara_info"), dict) and end["chara_info"] and not body.get("chara_info"):
+            data = {**end, "home_info": end.get("home_info") or {}}
+            RACES.complete_independent_training()
         RACES.feed(data)
         state = parse_response(data) if isinstance(data, dict) else None
         if state is not None:

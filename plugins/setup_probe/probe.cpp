@@ -234,8 +234,12 @@ static string sample(P image) {
     P scene=singleton(image,"SceneManager");
     if (!scene) return "\"status\":\"Waiting for scene\"";
     P view=ref(scene,"_currentViewController");
-    for(int depth=0;view && depth<4 && !is(view,"SingleModeStartViewController");++depth)
+    for(int depth=0;view && depth<=4 && !is(view,"SingleModeStartViewController");++depth) {
+        if (is(view,"SingleModeSkillLearningViewController"))
+            return "\"status\":\"Outside career setup\",\"skill_selection\":true";
+        if (depth==4) break;
         view=ref(view,"<ChildCurrentController>k__BackingField",false);
+    }
     if (!is(view,"SingleModeStartViewController")) return "\"status\":\"Outside career setup\"";
     P entry=call(view,"get_Entry");
     if (!entry) return "\"status\":\"Waiting for setup\"";

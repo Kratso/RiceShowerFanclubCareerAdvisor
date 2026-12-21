@@ -79,8 +79,10 @@ and saved presets in `runs/sparks/` beside the active config. The desktop app an
 its browser share this folder. Copies saved in the standalone mock stay in that
 browser's local storage.
 
-The four Loopa presets use weighted skill targets. CM24 Pace and CM24 End are
-editable examples with inheritance bonuses. Save a copy to keep changes. Required
+The four Loopa presets use weighted skill targets. CM24, LoH2 and CM26 each have
+Pace and End examples linked to their event and style. CM24 uses Long/Turf and
+Stamina/Power, LoH2 uses Sprint/Turf and Power/Guts, and CM26 uses Mile/Dirt
+and Power/Guts. Save a copy to keep changes. Required
 colors must all pass, with any selected spark allowed within a color. For each
 grandparent color independently, **Require one** accepts either grandparent and
 **Require both** checks each. Below-minimum stars never earn a bonus. Expand a

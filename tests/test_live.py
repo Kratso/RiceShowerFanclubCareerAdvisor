@@ -17,6 +17,40 @@ from gm.serialize import advice_to_dict
 EXAMPLES = ROOT / "examples"
 EXAMPLE = EXAMPLES / "turn_classic_june.json"
 
+
+class IndependentSkillsTest(unittest.TestCase):
+    def test_resume_in_independent_skill_menu(self):
+        import msgpack
+        from unittest.mock import patch
+        from gm.serve import resume_events
+        from gm.races import RaceLog
+        from gm.events import EventTracker
+        trainee = dict(turn=78, scenario_id=5, skill_point=3252, single_mode_chara_id=123)
+        packet = {"data": {"end_info": {"chara_info": trainee, "home_info": None}}}
+        with tempfile.TemporaryDirectory() as folder, patch("capture.source.RACES", RaceLog()), \
+                patch("capture.source.EVENTS", EventTracker()):
+            (Path(folder) / "123R.msgpack").write_bytes(msgpack.packb(packet))
+            event, = resume_events(folder)
+            self.assertTrue(event.state.final_phase)
+            self.assertEqual(event.state.skill_pts, 3252)
+
+    def test_end_info_before_and_after_skill_purchase(self):
+        from unittest.mock import patch
+        from capture.source import parse_packet
+        from gm.races import RaceLog
+        from gm.events import EventTracker
+        trainee = dict(turn=78, scenario_id=5, skill_point=3307)
+        with patch("capture.source.RACES", RaceLog()), patch("capture.source.EVENTS", EventTracker()):
+            event = parse_packet({"data": {"end_info": {"chara_info": trainee, "home_info": None}}}, "test")
+            self.assertEqual(event.kind, "state", event.message)
+            self.assertEqual(event.phase, "career")
+            self.assertEqual(event.state.skill_pts, 3307)
+            self.assertTrue(event.state.final_phase)
+            self.assertEqual(event.state.ending_sp_left, 0)
+            after = parse_packet({"data": {"chara_info": dict(trainee, skill_point=5), "home_info": {}}}, "test")
+            self.assertTrue(after.state.final_phase)
+            self.assertEqual(after.state.ending_sp_left, 0)
+
 try:
     import fastapi  # noqa: F401
     import httpx    # noqa: F401  (TestClient needs it)

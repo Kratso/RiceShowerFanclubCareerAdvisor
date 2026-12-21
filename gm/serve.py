@@ -31,10 +31,11 @@ def build_source(a: argparse.Namespace):
 
 
 def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> list:
-    """The newest state among the last `last` saved responses in `folder`, replayed through the
-    packet parser (so event / race context is rebuilt), when a run is still going (before turn 78,
-    saved in the last `max_age_h` hours): the panel shows it right after a restart instead of
-    waiting for the next packet."""
+    """Replay recent packets to restore the latest state, including the final skill shop.
+
+    Search up to `last` responses for a run within `max_age_h` hours, then rebuild its
+    event and race context so the panel can display it immediately after a restart.
+    """
     if not folder:
         return []
     from pathlib import Path
@@ -63,7 +64,7 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
                 break
             packet = msgpack.unpackb(f.read_bytes(), raw=False, strict_map_key=False)
             body = packet.get("data", packet)
-            chara = body.get("chara_info") or {}
+            chara = body.get("chara_info") or (body.get("end_info") or {}).get("chara_info") or {}
         except Exception:
             continue
         if "single_mode_finish_common" in body:
@@ -94,6 +95,8 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
         if ev.races and time.time() - f.stat().st_mtime <= max_age_h * 3600:
             replay = SourceEvent("skip", f.name, message="Restored race replay",
                                  at=f.stat().st_mtime, races=ev.races)
+        if ev.agendas is not None and found and found.phase == "setup":
+            found.agendas = ev.agendas
         if ev.career_id:
             career_id = ev.career_id
         if ev.lineage:
@@ -113,14 +116,14 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
             lineage = None
             career_id = ""
             found = SourceEvent("skip", f.name, message="Career setup", at=f.stat().st_mtime,
-                                phase="setup", rentals=ev.rentals)
+                                phase="setup", rentals=ev.rentals, agendas=ev.agendas)
         elif ev.kind == "state":
             found = SourceEvent("state", f"resumed from {f.name}", ev.state, ev.message, f.stat().st_mtime,
                                 lineage=lineage)
         elif ev.kind == "finish":           # a career that just ended: show its end screen again
             found = SourceEvent("finish", f"resumed from {f.name}", None, ev.message, f.stat().st_mtime, ev.finish, veterans=ev.veterans)
     if (found is None or time.time() - found.at > max_age_h * 3600
-            or (found.kind == "state" and found.state.turn >= 78)):
+            or (found.kind == "state" and found.state.turn >= 78 and not found.state.final_phase)):
         return [replay] if replay else []
     if replay:
         found.races = replay.races

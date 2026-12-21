@@ -29,6 +29,39 @@ class CareerTests(unittest.TestCase):
         self.hub.planner = self.plan
         self.hub._load_cfg()
 
+    def test_pvp_examples(self):
+        from gm.skills import pvp_guide
+        from gm.targets import event_line, pvp_events
+        snapshot = self.sparks.snapshot()
+        presets = planner_data(self.sparks, [])["presets"]
+        for event, prefix, pink, distance in (("loh-2", "LoH2", [31, 11], "short"),
+                                              ("cm-26", "CM26", [32, 12], "mile")):
+            for style, label in (("senko", "Pace"), ("oikomi", "End")):
+                name = f"{prefix} {label}"
+                self.assertEqual(self.plan.data["links"][f"{event}:{style}"], name)
+                pending = self.plan.stage(dict(event=event, style=style, preset=name), self.hub.cfg)["pending"]
+                self.assertEqual(pending["goal"]["distance"], distance)
+                p = presets[name]
+                self.assertEqual(snapshot["exampleColors"][name], dict(pink=pink, blue=[3, 4]))
+                self.assertEqual((p["pink"], p["gpPink"], p["blue"], p["gpBlue"]), (pink, pink, [3, 4], [3, 4]))
+                self.assertEqual((p["must"], p["nice"]), snapshot["examples"][name])
+                self.assertFalse(set(p["must"]) & set(p["nice"]))
+                self.assertIn(190 if style == "senko" else 202, p["must"])
+        cm = pvp_events(self.hub.cfg)["cm-26"]
+        self.assertEqual((cm["surface"], cm["length"]), ("dirt", 1600))
+        self.assertEqual(event_line(cm, "oikomi")["stamina"], 700)
+        self.assertEqual(event_line(cm, "nige", "Runaway")["stamina"], 1200)
+        self.assertIn(["everyone", "acceleration", 0, 202671], pvp_guide("cm-26"))
+
+    def test_new_links_preserve_custom_choices_and_unlinks(self):
+        self.plan.path.write_text(json.dumps({"links": {"loh-2:senko": "Pace"}}))
+        plan = CareerSetup(self.sparks)
+        self.assertEqual(plan.data["links"]["loh-2:senko"], "Pace")
+        self.assertNotIn("cm-24:senko", plan.data["links"])
+        self.assertEqual(plan.data["links"]["cm-26:oikomi"], "CM26 End")
+        plan.stage(dict(event="cm-26", style="oikomi", preset="End", link=False), self.hub.cfg)
+        self.assertNotIn("cm-26:oikomi", CareerSetup(self.sparks).data["links"])
+
     def test_before_advice_then_new_run(self):
         row = dict(trained_chara_id=42, card_id=100101, rank_score=10000,
                    factor_info_array=[{"factor_id":103}], succession_chara_array=[], viewer_id=88)

@@ -20,6 +20,12 @@ This optional Hachimi plugin reads career setup selections for Rice Shower Advis
 
 The advisor uses local files in `%LOCALAPPDATA%\RiceSetupProbe`. No separate viewer is required. To run the automatic setup later, open **Rice Shower Advisor - set up CarrotBlender** from the Start menu. The probe has its own prompt.
 
+## Check skill selection and Race Watch
+
+Open Skills during a career. The advisor brings recommendations to the front, including in compact mode. Closing Skills restores the previous view. Purchase totals refresh after confirmation. Without the probe, use **Skills** and **Back to advisor**.
+
+Open **Races** with **Follow game** enabled to synchronize Race Watch with a captured replay. If you already use the probe, close the game and replace the old DLL with the one from this release. Keep a single probe entry in the plugin list.
+
 ## Remove
 
 Close the game. Remove only the probe entry from `load_libraries` and delete `hachimi/RiceSetupProbe.dll`. Removing the desktop app leaves game plugins in place.

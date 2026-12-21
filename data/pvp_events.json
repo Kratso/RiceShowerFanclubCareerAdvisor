@@ -27,6 +27,15 @@
         "footnote": "Treat stamina recommendation as a general baseline. *Bonus Speed every 300 Stamina and Guts."},
        {"style": "everyone", "label": "Maximum", "stamina": "867*", "footnote": "Maximize Stat Bonus"}
      ]},
+    {"key": "cm-26", "name": "Champions Meeting 26 #1 DIRT", "start": "2027-04-03", "is_predicted": true, "fetched": "2026-12-21",
+     "track": "Funabashi", "surface": "dirt", "distance": "mile", "length": 1600, "condition": "Firm", "direction": "left",
+     "season": "Summer", "weather": "Sunny", "style_ranking": "Copano Rickey >> Front > Pace > Late >> End",
+     "stats": [
+       {"style": "everyone", "label": "", "speed": "1500+", "stamina": "700+", "power": "1200+", "guts": "1100+", "wit": "1200+",
+        "footnote": "Stamina is a baseline. Verify it with a stamina calculator or room match."},
+       {"style": "nige", "label": "", "stamina": "750+", "footnote": "If Spot Struggle"},
+       {"style": "nige", "label": "Runaway", "stamina": "1200+"}
+     ]},
     {"key": "loh-1", "name": "League of Heroes 1", "start": "2027-01-23",
      "track": "Tokyo", "surface": "turf", "distance": "middle", "length": 2400, "condition": "Random", "direction": "left",
      "style_ranking": "Front >> Late >= Pace >> End",

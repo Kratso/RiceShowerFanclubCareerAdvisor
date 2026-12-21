@@ -14,7 +14,21 @@ from gm.spark_catalog import extract
 from gm.spark_rating import rank_inputs, loopas, profiles
 
 LOG = logging.getLogger(__name__)
-EXAMPLES = {"CM24 Pace": profiles["cm24_pace"], "CM24 End": profiles["cm24_end"]}
+# Event, display prefix, distance/surface sparks and stat sparks.
+PVP_PRESETS = (
+    ("cm-24", "CM24", [34, 11], [2, 3]),
+    ("loh-2", "LoH2", [31, 11], [3, 4]),
+    ("cm-26", "CM26", [32, 12], [3, 4]),
+)
+EXAMPLES = {}
+EXAMPLE_COLORS = {}
+DEFAULT_LINKS = {}
+for event, prefix, pink, blue in PVP_PRESETS:
+    for style, label in (("senko", "Pace"), ("oikomi", "End")):
+        title = f"{prefix} {label}"
+        EXAMPLES[title] = profiles[f"{prefix}_{label}".lower()]
+        EXAMPLE_COLORS[title] = dict(pink=pink, blue=blue)
+        DEFAULT_LINKS[f"{event}:{style}"] = title
 
 
 def write_json(path, data):
@@ -244,5 +258,6 @@ class SparkStore:
             if self.rev == revision:
                 return None
             return dict(revision=self.rev, warning=self.warning, people=self.people, saved=self.saved,
-                        loopas=loopas, examples=EXAMPLES, skills=self.catalog.get("skills", []),
+                        loopas=loopas, examples=EXAMPLES, exampleColors=EXAMPLE_COLORS,
+                        skills=self.catalog.get("skills", []),
                         names=self.catalog.get("names", {}), masterDate=self.catalog.get("masterDate", "pending"))

@@ -73,6 +73,9 @@ int main(){
     manager.fields["_dialogList"]=nullptr;
     scene.fields["_currentViewController"]=&hub;
     std::cout<<sample(nullptr)<<"\n";
+    Obj shop("SingleModeSkillLearningViewController");
+    hub.fields["<ChildCurrentController>k__BackingField"]=&shop;
+    if (sample(nullptr).find("\"skill_selection\":true")==string::npos) return 1;
     hub.fields["<ChildCurrentController>k__BackingField"]=&ctl;
     ctl.fields={{"get_Entry",&entry},{"_currentStepUI",&ui}};
     entry.fields={{"get_CardId",&runner},{"SuccessionTrainedChara_First",nullptr},

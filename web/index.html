@@ -204,6 +204,14 @@ html.compact #inspiration:not(.active) { display:none; }
 #skills .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
 #skillnow { margin-top: 6px; font-size: 13px; }
 #skillnow:empty { display: none; }
+#skillToggle { background:var(--panel2); color:var(--gold); border:1px solid var(--line); border-radius:6px; padding:5px 12px; cursor:pointer; margin-bottom:6px }
+#app.skillfocus > :not(#skillToggle,#skillnow,#skills,#final),
+#app.skillfocus.finalmode > :is(#skillnow,#skills),
+#app.skillfocus #fall { display:none !important }
+html.overlay.compact #app.skillfocus:not(.finalmode) :is(#skills,#skillnow):not(:empty) { display:block !important }
+#app.skillfocus #skillnow { color:var(--gold); margin:4px 0 10px }
+#app.skillfocus #skills .sk { padding:7px 0; border-top:1px solid var(--line); gap:4px; grid-template-columns:minmax(0,1fr) 54px 30px 42px 44px; overflow-wrap:anywhere }
+#app.skillfocus #final .flists { order:-1 }
 #skills .evo { margin-top: 4px; } #skills .evo .ok { color: var(--good); } #skills .evo .no { color: var(--warn); }
 #skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px 50px; gap: 8px; padding: 2px 4px; }
 #skills .sk .p, #skills .sk .v, #skills .sk .rt { text-align: right; font-family: var(--mono); color: var(--dim); }
@@ -316,6 +324,7 @@ html.overlay.compact #trainingPage { margin:0;padding:4px }
 html.overlay.compact #trainingPage :is(h2,progress,#trainingNote) {display:none}
 html.overlay.compact #trainingClock {font-size:20px}
 html.overlay.compact #careerFrame {height:270px}
+html.overlay.compact #careerFrame.agenda-open {height:430px}
 html.overlay.compact #offerFrame {height:155px}
 #careerFrame,#offerFrame,#sparkFrame { border:0;width:100%;height:calc(100vh - 90px);display:block; }
 #showSummary { padding:6px 12px;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;cursor:pointer }
@@ -608,6 +617,7 @@ html.overlay.chibi:not(.compact) #chibi {
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
 <div id="app" hidden>
+  <button id="skillToggle" hidden>Skills</button>
   <div id="top" class="card">
     <div>
       <div id="turn"></div>
@@ -873,6 +883,19 @@ function renderRaces(d) {
 }
 
 let skillsOpen = false, skillsView = "goal";
+let skillFocus = false, shopDetected = false;
+function focusSkills(active) {
+  if (active === skillFocus) return;
+  skillFocus = active;
+  if (lastAdvice) renderSkills(lastAdvice.data);
+  window.scrollTo(0, 0);
+}
+$("skillToggle").onclick = () => focusSkills(!skillFocus);
+function syncShop(meta) {
+  const active = meta.phase === "career" && !!meta.skill_selection;
+  if (active !== shopDetected || meta.phase !== "career") focusSkills(active);
+  shopDetected = active;
+}
 // A gold / ◎ listed with its lower tiers: one line at the full cost ("incl. the white").
 function mergeTiers(list) {
   const ids = new Set(list.map(o => o.id)), under = new Set();
@@ -886,14 +909,19 @@ function mergeTiers(list) {
 }
 function renderSkills(d) {
   const el = $("skills"), k = d.skills;
+  const focused = skillFocus && !!(k || d.final);
+  $("app").classList.toggle("skillfocus", focused);
+  $("skillToggle").hidden = !k && !d.final;
+  $("skillToggle").textContent = focused ? "Back to advisor" : "Skills";
   if (!k) { el.hidden = true; $("skillnow").innerHTML = ""; return; }
   const now = mergeTiers(k.now);
-  $("skillnow").innerHTML = now.length && !d.event
+  $("skillnow").innerHTML = now.length && (focused || !d.event)
     ? `<div>▸ Skills, buy now (${esc(k.now_why)}): ` + now.map(o => `${esc(o.name)} ${o.total} SP`
-        + (o.incl.length ? ` (incl. ${esc(o.incl.join(", "))})` : "")).join(" · ") + `</div>` : "";
+        + (o.incl.length ? ` (incl. ${esc(o.incl.join(", "))})` : "")).join(" · ") + `</div>`
+    : focused && !d.final ? "Save your SP · No purchases recommended right now." : "";
   el.hidden = false;
   const old = el.querySelector("details");
-  if (old) skillsOpen = old.open;
+  if (old && !old.hasAttribute("data-focused")) skillsOpen = old.open;
   const tt = k.objective === "tt", rview = skillsView === "rating" && k.rating_plan.length;
   const val = o => tt ? `<span class="v" title="TT points per session: ${o.tt} from activations + ${o.rating} rating at ${k.tt.points_per_rating} per point">${fmt(o.tt_score)}</span>`
                       : `<span class="v">${o.value.toFixed(1)}</span>`;
@@ -915,9 +943,10 @@ function renderSkills(d) {
     + (rview && k.plan_rating_gain != null ? ` (goal list +${fmt(k.plan_rating_gain)})` : "") + `</span></div>` : "";
   const ttnote = tt ? `<div class="w">TT points per session (${esc(k.tt.slot)}, ${esc(k.tt.style)}, Wit ${k.tt.wit}): activations × ${k.tt.per_base_point}`
     + ` with bonuses, + rating × ${k.tt.points_per_rating} (${esc(k.tt.source)})</div>` : "";
-  el.innerHTML = `<details${skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
+  const rows = mergeTiers(list).map(row).join("");
+  el.innerHTML = `<details${focused ? " open data-focused" : skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
     + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${rview ? "rating" : "end-of-run"} list ${list.length} skills, ${cost} SP</summary>`
-    + tabs + ttnote + evo + mergeTiers(list).map(row).join("") + `</details>`;
+    + tabs + (focused ? rows + evo + ttnote : ttnote + evo + rows) + `</details>`;
   el.querySelectorAll(".sktabs button").forEach(b => b.onclick = e => { e.preventDefault(); skillsView = b.dataset.v; renderSkills(d); });
 }
 
@@ -1577,6 +1606,7 @@ function connect() {
     if (msg.type === "advice") { lastAdvice = msg; render(msg); if (finishData && !$("finish").hidden && msg.meta && msg.meta.at > finishData.at) { finishData = null; showFinish(false); } }
     else if (msg.type === "finish") onFinish(msg);
     else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); routePhase(msg.meta.phase);
+      syncShop(msg.meta);
     }
   };
   ws.onclose = () => { clearInterval(ping); setStatus(null, false); setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };
