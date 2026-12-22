@@ -1,5 +1,8 @@
 # Setup on Windows (Steam Global client)
 
+This page is for running the advisor from a source checkout. To install the app, use
+[INSTALL.md](INSTALL.md): it needs no Python and can set up CarrotBlender for you.
+
 Three parts: the advisor itself (Python), one in-game DLL that exposes the game's
 decrypted server responses, and a one-off probe that shows how that DLL delivers them.
 UmaLauncher is **not** needed; the advisor takes its place on the companion-feed port.
@@ -64,14 +67,14 @@ Uninstall: close the game and delete those three files.
 ### Option A: Hachimi Edge + CarrotBlender
 
 Sources: <https://hachimi.noccu.art/docs/hachimi/installing-windows>,
-<https://github.com/TheCing/UmaLauncher> (setup section)
+<https://github.com/qwcan/CarrotBlender>
 
 1. Install Hachimi Edge with its Windows installer, and point it at `<game>`. Hachimi's docs
    list the Steam Global client as supported. **Don't install translations**: on Global they can
    corrupt textures.
-2. Get `carrotblender.dll` from the community Discord linked in the UmaLauncher README. It isn't
-   on GitHub. The same Discord has the Hachimi build with plugin support for Global, if the
-   standard installer's build doesn't load plugins.
+2. Download `CarrotBlender.dll` from the
+   [qwcan/CarrotBlender releases](https://github.com/qwcan/CarrotBlender/releases). The advisor's
+   own releases carry the same file.
 3. Put it in `<game>` itself, next to `UmamusumePrettyDerby.exe`. Then add its name to
    `load_libraries` in `<game>\hachimi\config.json`, keeping any entries already there:
    ```json
@@ -91,6 +94,10 @@ split into chunks, and a 4-byte prefix comes before the msgpack body. `capture/c
 decodes them.
 
 Uninstall: run the Hachimi installer again and choose uninstall.
+
+Optional: [Rice Setup Probe](RiceSetupProbe.md) adds live career setup, skill screen detection and
+Race Watch sync. Build it from source with `plugins\setup_probe\build.cmd` (see its
+[developer notes](../plugins/setup_probe/README.md)).
 
 ### Already using UmaLauncher-Global?
 

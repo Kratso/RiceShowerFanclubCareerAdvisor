@@ -1,6 +1,8 @@
 # Exploration: live SP optimizer for rating and Team Trials score
 
-Status: exploration (2026-12-12), nothing built. Follows the planned feature in
+Status: phases 1, 2 and 4 are built, with the live part of phase 3 (2026-12-12). See
+[Status](#status-2026-12-12) for what shipped and how it differs from the design. The sections
+before it are the original exploration. Follows the planned feature in
 [rating_plan.md](rating_plan.md). Sources: the reference optimizer (daftuyda.moe/optimizer, its
 scripts read for the method), GameTora's TT scoring article, master.mdb's `team_stadium_*`
 tables, and the 7 Team Trials sessions (35 races) in `captures/`.
@@ -214,7 +216,7 @@ and a slider for the rating rate (it can be set in `config.yaml`).
   It has no licence on the page, so using it would need the author's OK. Our own captures plus
   course enumeration avoid that, but start with a heuristic for positional triggers.
 - **Sample size:** 35 captured TT races (7 sessions) is enough for aggregate checks, not for
-  per-skill rates on rare skills. More TT sessions captured with GM Advisor running would help;
+  per-skill rates on rare skills. More TT sessions captured with Rice Shower Advisor running would help;
   it already saves them.
 - **TT slot per trainee:** a TT team has five slots (sprint, mile, medium, long, dirt). The run
   goal's distance is assumed to be the slot. Should a career also be able to target "best

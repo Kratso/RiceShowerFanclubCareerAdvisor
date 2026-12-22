@@ -24,7 +24,8 @@ Scenario id: `data.chara_info.scenario_id == 5`.
 The parser returns a `RunState` only when `data` has both `chara_info` and `home_info`.
 Everything else returns None ("skip" in the panel): event choice previews (`choice_reward_array`;
 since Milestone 5 the packet sources re-emit the event state with them, see "Events" below),
-race replays (`race_start_info`/`race_scenario`), and the race continue/result screens (`chara_info`
+race replays (`race_start_info`/`race_scenario`; Race Watch and the continue advice read these,
+see "Outside the career turn"), and the race continue/result screens (`chara_info`
 + `venus_data_set` with no `home_info`). Event responses (with a pending `unchecked_event_array`)
 are full states and parse normally.
 
@@ -243,6 +244,29 @@ The Progenitors card's **"A Change of Pace with the Goddesses"** (story 83013700
 (Blue, +4 Speed), 3 Byerley Turk (Yellow, +4 Stamina), all with +5 Progenitors bond. One preview
 (turn 26, first career) also listed Pure Passion (condition 102) on every choice; one (turn 36) had
 +4 SP on all three.
+
+## Outside the career turn
+
+Read by `capture/source.py: parse_packet`, which sets the panel's phase from them. Written from the
+code on 2026-12-22. Unlike the sections above, these were not re-checked against captures here.
+
+| Response field | Use |
+|---|---|
+| `friend_support_card_data` + `succession_trained_chara_data` | career setup opened. `succession_trained_chara_array` inside the second holds the rental parents |
+| `reserved_race_info.reserved_race_array[]` | saved agendas: `deck_num`, `deck_name`, `race_array[]` of `{year, program_id}` |
+| `progress_info` or `idle_single_mode_load_info` with `start_time` and `end_time` (UTC) | independent training is running |
+| `end_info` | independent training finished: `chara_info` before skill purchases, all ending rewards already paid. `progress_log_info` lists the hints by source |
+| `single_mode_factor_select_common` / `single_mode_factor_lottery_common` → `factor_select_info_array` | the spark rolls on offer |
+| `single_mode_finish_common` | career over. `trained_chara` is the updated veteran list |
+| `trained_chara` + `user_info` | account load: the veteran list |
+| `chara_info.succession_trained_chara_id_1` / `_2` | the selected parents |
+| `event_effected_factor_array[]` on turns 31 and 55 | inspiration result: `position` in the family and `factor_info_array[].factor_id`. Before the result, an event with `succession_event_info` marks it as pending |
+
+**Race replays** (`gm/race_watch.py`). `race_scenario` is base64 gzip: frames of distance, speed and
+HP per runner, then finish rank, finish time and spurt start, then events (type 3 = skill). The
+runners are in `race_horse_data` or `race_horse_data_array`. Team Trials pairs
+`race_start_params_array` with `race_result_array` by index. Room matches have `room_id` in
+`race_result`.
 
 ## Other master.mdb tables (`%USERPROFILE%\AppData\LocalLow\Cygames\Umamusume\master\master.mdb`)
 

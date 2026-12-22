@@ -4,6 +4,11 @@ Written 2026-12-02. On an event screen with two or more options, the panel's top
 which option to pick ("Choice 3 (bottom option)"), lists every option with its outcomes and score,
 and says where the numbers came from. Field details: [packet_schema.md, "Events"](packet_schema.md).
 
+> **Since this report:** the table described here as `data/events.json` is now the `events.sqlite`
+> database in `data/`, rebuilt with `py tools\build_event_db.py captures`. It also holds outcome
+> odds and secret events. Deck chains are valued too. The numbers below are from the original
+> table. Current behaviour: [README, "Milestone 5"](../README.md#milestone-5--events).
+
 ## How it works
 
 1. **The event.** `gm/parse.py` reads `unchecked_event_array[0]` into `RunState.event` (event id,

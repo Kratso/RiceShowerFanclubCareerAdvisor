@@ -1,11 +1,12 @@
-# Installing GM Advisor (Steam Global)
+# Installing Rice Shower Advisor (Steam Global)
 
-GM Advisor reads the game through **CarrotBlender**, a plugin for **Hachimi Edge** that sends
-the game's server responses to `127.0.0.1:17229`, where GM Advisor listens. It never clicks
-or changes anything in the game.
+Rice Shower Advisor reads the game through **CarrotBlender**, a plugin for **Hachimi Edge** that sends
+the game's server responses to `127.0.0.1:17229`, where Rice Shower Advisor listens. It never clicks
+or changes anything in the game. The app used to be called GM Advisor. The installer's file name
+and the data folder still use that name.
 
 > **Risk.** Hachimi Edge and its plugins load into the game. Mods like this are against the
-> game's terms of service and carry a small risk to your account. GM Advisor itself only reads.
+> game's terms of service and carry a small risk to your account. Rice Shower Advisor itself only reads.
 
 ## 1. Hachimi Edge (once)
 
@@ -14,10 +15,11 @@ Install Hachimi Edge with its Windows installer and point it at the game folder:
 on Global they can corrupt textures. If you already use Hachimi (for horseACT, for example),
 skip this.
 
-## 2. GM Advisor and CarrotBlender
+## 2. Rice Shower Advisor and CarrotBlender
 
 The installer also asks separately about [Rice Setup Probe](RiceSetupProbe.md) for live
-trainee, parent, deck and agenda detection. Select No to keep manual planning. The release
+trainee, parent, deck and agenda detection, for showing skill purchases when you open the game's
+skill screen, and for Race Watch to follow a race. Select No to do these by hand. The release
 includes the standalone DLL and manual instructions.
 
 1. Close the game.
@@ -29,10 +31,10 @@ includes the standalone DLL and manual instructions.
    - adds `"CarrotBlender.dll"` to `load_libraries` in `hachimi\config.json`, keeping every
      plugin already listed (horseACT, ...), after saving a backup as
      `hachimi\config.json.gm-advisor.bak`.
-4. Start the game, then GM Advisor. The overlay picks up the next career screen.
+4. Start the game, then Rice Shower Advisor. The overlay picks up the next career screen.
 
-If you said No, or installed Hachimi later, run **GM Advisor - set up CarrotBlender** from the
-Start menu at any time. If the game isn't found through Steam, set it up by hand (below).
+If you said No, or installed Hachimi later, run **Rice Shower Advisor - set up CarrotBlender** from the
+Start menu at any time. It offers both plugins. If the game isn't found through Steam, set it up by hand (below).
 
 ## 3. What it should look like
 
@@ -82,6 +84,9 @@ UmamusumePrettyDerby\
 The plugins don't interfere with each other. The order doesn't matter, and any other plugin
 you use (uma_it_plugin.dll, for example) stays in the list too.
 
+If you installed Rice Setup Probe, `hachimi\RiceSetupProbe.dll` is also there, and the list has
+`"hachimi\\RiceSetupProbe.dll"`.
+
 ### By hand
 
 1. Close the game.
@@ -110,14 +115,16 @@ you use (uma_it_plugin.dll, for example) stays in the list too.
   (Get-Process UmamusumePrettyDerby).Modules | Where-Object ModuleName -match carrot | Select-Object FileName
   ```
 
-- **"GM Advisor can't listen for the game"**: another program holds UDP 17229, usually
-  UmaLauncher. Close it, or set UmaLauncher's CarrotBlender port to another one (e.g. 17230).
+- **"Rice Shower Advisor can't listen for the game"**: another program holds UDP 17229, usually
+  UmaLauncher or a second advisor panel. Close it, or set UmaLauncher's CarrotBlender port to another one (e.g. 17230).
 - Nothing arrives: check the `load_libraries` entry, and restart the game after any change.
 
 ## Updating and removing
 
-- New versions show a notice in the panel. **Update now** installs them between careers.
-- Uninstall GM Advisor from Settings > Apps. Your captures and reports stay in
+- New versions show a notice in the panel. **Update now** installs them between careers. If the
+  new version has a newer Rice Setup Probe, close the game and accept its update when asked.
+- Uninstall Rice Shower Advisor from Settings > Apps. Your captures and reports stay in
   `%LOCALAPPDATA%\GM Advisor`.
 - To remove CarrotBlender: close the game, take `"CarrotBlender.dll"` out of `load_libraries`
   (or restore `config.json.gm-advisor.bak`), and delete the DLL.
+- To remove Rice Setup Probe, follow [its guide](RiceSetupProbe.md#remove).

@@ -1,9 +1,11 @@
 # Plan: live rating and rank, and the final-turn screen
 
 Status: **main addition built** (2026-12-12): blocks 1, 3 and 4, the panel, and
-`tools/compare_rating.py`. Rank icons: no downloadable source found yet, so the panel draws
-coloured badges and uses `web/img/rank/<grade>.png` when present (see the README there). The SP
-optimizer for rating and TT score is listed at the end as a planned feature.
+`tools/compare_rating.py`. Added since: the rank icons for every grade from G to UA9 (source in
+[web/img/rank](../web/img/rank/README.md); there is no `tools/fetch_rank_icons.py`), and the SP
+optimizer for rating and TT score ([notes](sp_optimizer_exploration.md)). Not built: the T78
+prediction against the real rating in each career report (step 7). The sections below are the
+original plan.
 
 Accuracy on 19 captured careers (`py tools\compare_rating.py captures`): the final screen after
 the shop's confirms, with the evolution pick, is off by 18 points on average (worst +181), with
@@ -134,7 +136,10 @@ variant, style, distance). No new picker.
 6. Rank icons + packaging.
 7. Report: show the T78 prediction against the real rating in each career report.
 
-## Planned (not in this milestone): live SP optimizer for rating and TT score
+## Live SP optimizer for rating and TT score (built after this milestone)
+
+What shipped is in [sp_optimizer_exploration.md](sp_optimizer_exploration.md#status-2026-12-12).
+The original outline:
 
 Reference: daftuyda.moe/optimizer. Its page doesn't expose its formulas. It has modes
 "Optimize For Rating" and "Team Trials (Consistent)", scored by consistency (60%) and cost
