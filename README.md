@@ -12,6 +12,20 @@ Switching immediately reranks the current turn for all connected panels. The app
 the choice across restarts in `runs/config.yaml.advisor`. Reports rescore the whole career
 using the advisor selected when the rebuild starts.
 
+Testers and players: start with the [install guide](docs/INSTALL.md). The live panel follows the
+game from one screen to the next:
+
+| In the game | In the advisor |
+|---|---|
+| Between careers | [Spark presets](#spark-presets) |
+| Career setup | [Career setup](#career-setup): parents, affinity, skill forecast and agenda |
+| Independent training | Countdown and the confirmed lineup's forecast |
+| Spark selection | Every offered roll ranked against your veterans |
+| A normal career turn | Ranked actions, events, races, skills and [inspirations](#inspirations) |
+| Skill learning screen | Skill purchases in front (needs Rice Setup Probe) |
+| Race replay | [Race Watch](#race-watch) (follows the game with Rice Setup Probe) |
+| Career finished | [End-of-career screen](#milestone-11--testers-end-of-career-feedback-secret-events-releases) and feedback export |
+
 Plan and research: see the "Grand Masters Run Advisor — Research & Implementation Plan" doc.
 
 ## Status
@@ -44,7 +58,18 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/lookahead.py` – a few turns of energy lookahead over the calendar (forced races, summer camp, end of run, a held Red's anchor energy) | **Milestone 8**: `lookahead:` in `config.yaml`, on/off switch; top-1 unchanged at 845/1059, end-of-run and held-Red energy fixed, the Red-push rest not ([report](docs/lookahead_report.md)) |
 | `gm/runlog.py` + `gm/report.py` + `tools/report.py` – run log and post-run report: every decision screen per career, advisor vs player, value lost, cross-career tuning rollup | **Milestone 9**: one report per recorded career under `runs/report/` (panel: "last run" → `/report/last.html`); its numbers equal the four compare tools', which now share its capture walkers |
 | `gm/rating.py` + final screen – live rating and grade, the T78 final screen (rating centre stage, activity vs rating buy lists, ending-event SP and stats, evolution pick) | **built**: rating badge in the top bar, `+rating` per skill; final screen off by 18 points on average over 19 careers ([plan](docs/rating_plan.md), `tools/compare_rating.py`) |
-| Overlay (M10) | later milestone: plan doc section 7, "Roadmap update". The goal is a suggested click on every screen. |
+| `gm/activation.py` + `gm/ttlog.py` – Team Trials: how often each skill fires, and what rating is worth in TT | **built**: the TT skill list and session log ([notes](docs/sp_optimizer_exploration.md), `tools/compare_tt.py`, `tools/tt_stats.py`) |
+| `gm/overlay.py` + `gm/desktop.py` + `packaging/` – desktop app, overlay and installer | **Milestone 10** |
+| `gm/finish.py` + `gm/update.py` – end-of-career screen, feedback export, update notice | **Milestone 11** |
+| `gm/wisdom_trial.py` – the Experimental advisor's adjustments | built, tested |
+| `gm/sparks.py`, `gm/spark_rating.py`, `gm/spark_catalog.py` – veteran roster, spark presets and roll ranking | built, tested |
+| `gm/career.py`, `gm/live_setup.py`, `gm/skill_forecast.py` – career setup planner, live setup and skill forecasts | built, tested; estimates are approximate |
+| `gm/chain_value.py` – value of keeping or ending a support card's event chain | built, tested |
+| `gm/raceplan.py` – chance of meeting fan and result deadlines | built, tested |
+| `gm/inspiration.py` – which family sparks hit in each inspiration | built, tested |
+| `gm/race_watch.py` + `web/races.html` – Race Watch replay decoding and playback | built, tested |
+| `gm/connection.py` – checks that the running game loaded CarrotBlender | built, tested |
+| `plugins/setup_probe/` – optional Hachimi plugin that reads career setup, the skill screen and the replay clock | experimental ([developer notes](plugins/setup_probe/README.md)) |
 
 ## Setup (Windows)
 
@@ -55,6 +80,15 @@ py -m venv .venv
 pip install -r requirements.txt
 py -m unittest
 py -m gm.cli examples\turn_classic_june.json
+```
+
+`py -m unittest` covers `tests/`. The other checks run separately from the project root:
+
+```powershell
+py -m unittest plugins.setup_probe.test_probe   # setup probe installer and viewer
+node tests\race_spacing.cjs                     # Race Watch marker layout
+node tests\skill_selection.cjs                  # needs Playwright and Chrome
+node tests\career_refresh.cjs                   # needs Playwright and Chrome
 ```
 
 ## Spark presets
@@ -111,6 +145,58 @@ eligible roster. Ties share a rank. A failed color requirement shows Excluded.
 Without both parent records or a usable catalog the advisor shows the sparks
 without claiming a rank. The comparison never submits an in-game choice.
 
+## Career setup
+
+The planner (`/career-setup`, `web/career_setup.html`) opens when the game sends the career
+setup list. It works in two ways:
+
+- **With [Rice Setup Probe](docs/RiceSetupProbe.md)**, it follows the trainee, parents, support
+  deck, friend card and agenda you pick in the game. **Plan manually** pins another family.
+  Agenda edits stay live. **Follow game** resumes.
+- **Without it**, pick the trainee and parents yourself.
+
+**Parents.** Rankings cover your veterans and the available rentals, one parent at a time or as
+pairs. Each pair shows total affinity, expected must-have hints and the chance of an S in the
+run's distance.
+
+**Skill forecast.** For each must-have and nice-to-have skill of the preset, the forecast
+estimates the chance of at least one hint from inspirations, events and support cards
+(`gm/skill_forecast.py`). Select a skill to see its sources. The event and card rates come from
+independent training results in your captures. With little history they lean on fixed priors.
+
+**Agenda.** The calendar compares the scheduled G1s with each parent's wins and lists the missing
+shared ones. A repeated race counts once. Open **Edit Agenda** in the independent training
+confirmation for the live agenda, or choose a saved agenda when the game has sent them. When the
+editor closes, the last agenda seen stays on screen with its time.
+
+During independent training the same page shows the forecast for the confirmed lineup, including
+the skills you prioritized. It needs the start request in the captures folder.
+
+## Inspirations
+
+The panel tracks the two inspiration events, on turns 31 and 55. It lists the sparks in the
+selected family, marks the ones that hit and gives the hit rate for each event and for both
+together. Rates leave out blue sparks, which are guaranteed. The rate needs both parents in the
+saved veteran list. Otherwise the panel shows the hits alone.
+
+## Race Watch
+
+**Races** (`/races`) replays captured room matches, career races and Team Trials: field
+positions, running order, gaps, speed, HP and skill activations. Playback only affects this page.
+
+- **Course markers** show the end of position keep (Pace Down break), the late race, the last
+  spurt and corners C3 and C4. Select a runner to add where their own spurt started. Select a
+  marker or an activation to pause there. Corner positions come from `data/race_corners.json`.
+- **Follow game** matches the replay to the game's clock through pauses, speed changes and
+  seeks. It needs Rice Setup Probe. Playing or seeking by hand turns it off.
+- **In the live panel and overlay**, a followed race takes over the view while it plays, then the
+  advisor returns. If the replay data hasn't arrived, a line shows the race time and
+  "Waiting for replay data".
+- **Missed replays.** If the clock matches no captured race, the advisor looks for it among
+  horseACT's files from the last 12 hours in `Documents\Saved races`. It only reads them.
+
+Trainer names are shown on this page. Account IDs are left out.
+
 ## Milestone 1 / live panel
 
 A browser panel that re-runs the advisor whenever a new state arrives and pushes it to every
@@ -139,14 +225,18 @@ py -m gm.serve --source dump <CarrotJuicer dump folder>          # new *R.msgpac
 py -m gm.serve --source relay --save captures --forward http://127.0.0.1:17230   # UmaLauncher moved to 17230
 ```
 
-Options: `--config <file>` (re-read on every new state, so tuning is live), `--port` (default
-8765), `--host`, `--relay-port` (default 17229, the Global companion feed). `GET /api/latest` returns the current advice as
+Options: `--config <file>` (re-read on every new state, so tuning is live), `--targets <file>`
+(another target overrides file), `--port` (default 8765), `--host`, `--forward-udp <port>`
+(pass CarrotBlender's datagrams on, e.g. to UmaLauncher), `--relay-port` (default 17229, the Global companion feed). `GET /api/latest` returns the current advice as
 JSON; `/ws` is the websocket the page uses (`{"type": "advice" | "status", ...}`).
 
 Example states for checking the panel: `turn_classic_june.json` (mid-tree, x2 shards),
 `turn46_red_full.json` (full Red anchor tree two turns before the WBC: "hold RED"),
 `turn29_blue_ready.json` (Wisdom-ready Blue tree, 4 heads on Wit), `turn03_junior.json`
-(early Junior, rest disabled). Packets that aren't a decision point (race replays, event
+(early Junior, rest disabled).
+
+With `--save`, a restart resumes the current career, or the last screen, from packets saved in the
+last 12 hours. Packets that aren't a decision point (race replays, event
 previews) show as "skip" in the status line at the bottom right.
 
 ## Milestone 2 / real packets
@@ -200,7 +290,8 @@ Method, numbers and the burst / race-window fixes: [docs/targets_report.md](docs
 PvP event from `data/pvp_events.json` (Grand Masters-era CM / LoH stat lines from the
 umacaratcalculator.com guides) and a variant, or a generic type and distance, plus the running
 style. The event's line sets the Stamina requirement and where Power / Wit / Guts drop to their
-lower `stat_pressure` band. The style and distance decide which hints count, and the type sets the
+lower `stat_pressure` band. Team Trials runs use the stat line under `goal: tt:` in
+`config.yaml`, with Stamina set by distance. The style and distance decide which hints count, and the type sets the
 SP budget. The pick is saved with the run's targets; the chip on the Targets strip reopens it.
 
 **Hints by card.** A card's hint (on a training, or from a Blue absorb) gives one of its hint
@@ -363,6 +454,13 @@ shop opens without a packet, so everything comes from the turn's data:
   rounded down per skill. This matches every recorded purchase.
 - **Value:** tier × effect × fit. Fit covers the run's style, distance and ground. Course,
   season and weather skills count less, and so do position skills that don't suit the style.
+  When the run's event has a guide in `data/pvp_skills.json`, the skill's tier there for the
+  run's style counts too.
+- **Lists:** switch between the goal's list and the rating list, which buys the most rating.
+  For a Team Trials goal, the goal's list ranks skills by expected TT points per session: how
+  often each skill fires, plus what its rating is worth. The rates come from
+  `runs/tt/summary.json` when it exists, otherwise from measured defaults. `skills: tt:` in
+  `config.yaml` overrides both.
 - **Evolutions:** each needs its base skill (the trainee's own skill at that talent rank) plus
   its conditions; progress comes live from `skill_upgrade_info_array`. The base skill is worth
   the evolution, and the skills an "Obtain at least N … skills" condition still needs share it.
@@ -371,8 +469,16 @@ shop opens without a packet, so everything comes from the turn's data:
   waits for the end. Weights are under `skills:` in
   `config.yaml`.
 
+**Skills** near the top brings the purchases to the front, and **Back to advisor** returns. With
+Rice Setup Probe this happens by itself when you open and close the game's skill screen, also
+in the folded overlay. Totals update once you confirm a purchase, since the game sends nothing
+while you select.
+
 ```powershell
 py tools\compare_skills.py captures            # final buys, mid-run buys and evolutions vs the player
+py tools\tt_stats.py captures                  # TT sessions and what rating is worth -> runs\tt\
+py tools\build_tt_activation.py captures       # rebuild data/tt_activation.json
+py tools\compare_tt.py captures                # predicted vs real TT activations
 ```
 
 ## Milestone 8 / lookahead
@@ -475,7 +581,7 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
   the game, so it follows the game window. It shows while the game or the overlay is the
   active window, and hides when the game is minimised or another program is in front.
 - Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
-  mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Reports** (opens the run reports in your browser),
+  mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Races**, **Presets** and **Reports** (each opens in your browser),
   **–** hide, **×** quit.
 - Click **Rice Shower’s portrait** beside the opacity slider to toggle her animation. While the
   overlay is unfolded, she runs, skips and jumps between visible sections, pausing for about
@@ -495,6 +601,8 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
   `events.sqlite` is copied when missing; after an
   update, the shipped odds and secret events replace yours, new known events are added, and the
   outcomes you have seen are kept (`gm.eventdb.merge_shipped`).
+- The panel checks that the running game loaded CarrotBlender and says what to fix if it didn't
+  (`gm/connection.py`).
 - If a Rice Shower Advisor panel already runs on port 8765 (for example `py -m gm.serve` started from a
   terminal), the overlay shows that panel instead of starting its own. If another program
   holds UDP 17229 but no panel answers, the app says so instead of starting.
@@ -513,7 +621,8 @@ folder) and the setup (`packaging\setup.spec`, one file that carries the app as 
 `packaging\requirements-app.txt`. Setup errors go to `%LOCALAPPDATA%\GM Advisor\setup-error.log`.
 Inside the app, Reports > Rebuild runs the tools through the exe itself
 (`"Rice Shower Advisor.exe" --tool report.py ...`). `gm/paths.py` splits the files into `APP`
-(program files) and `ROOT` (working files, `GM_HOME`). `packaging\make_icon.py` draws the icon.
+(program files) and `ROOT` (working files, `GM_HOME`). The icon is `packaging\gm_advisor.ico`.
+The install and data folders keep the app's old name, GM Advisor, so updates find existing files.
 
 The panel also reads well in narrow windows (below 760 px wide), whether in the overlay or in
 a browser beside a portrait game window:
@@ -540,8 +649,9 @@ live** does it at once.
 `runs\feedback\career-NN-<run>.json`: every screen with the advisor's pick, the runner-up,
 your pick, the value lost and the score drivers, misses first (`gm.report.career_json`,
 `tools\report.py --json DIR`). **Export feedback** on the end screen (or `/feedback.zip`)
-zips every decision log, the readable reports and `config.yaml` to send back. Captures are
-never included: they hold account data.
+zips every decision log, the readable reports and `config.yaml` to send back. It appears once the
+finished career has both its report and its decision log. If either is missing, **Rebuild
+reports** makes them from the captures. Captures are never included: they hold account data.
 
 **Secret events for every trainee.** `tools\build_secret_events.py` reads GameTora's
 training-event data once and stores every character's secret events (Japanese-server
