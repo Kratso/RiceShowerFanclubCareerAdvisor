@@ -101,7 +101,8 @@ class SkillMeta:
     """skill_data row, as the shop needs it. group_rate: tier in the group (1 = ○ / white,
     2 = ◎ or gold, 3 = gold after ◎; negative = × debuff, never bought). tags: tag_id parts
     (10x style, 20x distance, 30x race phase, 40x stat, 50x ground, 6xx course / season /
-    weather). abilities: (ability_type, target_type) per effect (target 1 = self)."""
+    weather). abilities: (ability_type, target_type) per effect (target 1 = self).
+    order: disp_order, the skill's place in the game's own lists."""
     id: int
     group: int
     rarity: int
@@ -110,6 +111,7 @@ class SkillMeta:
     category: int          # 0 = passive (green)
     condition: str
     abilities: tuple
+    order: int = 0
 _STYLE_BY_ID = {1: "nige", 2: "senko", 3: "sashi", 4: "oikomi"}
 _DIST_BY_ID = {1: "short", 2: "mile", 3: "middle", 4: "long"}
 _GROUND_BY_ID = {1: "turf", 2: "dirt"}
@@ -345,11 +347,11 @@ class Master:
         try:
             for row in q("select id, group_id, rarity, group_rate, tag_id, skill_category, condition_1, condition_2, "
                          "ability_type_1_1, target_type_1_1, ability_type_1_2, target_type_1_2, "
-                         "ability_type_1_3, target_type_1_3, ability_type_2_1, target_type_2_1 from skill_data"):
+                         "ability_type_1_3, target_type_1_3, ability_type_2_1, target_type_2_1, disp_order from skill_data"):
                 sid, grp, rar, rate, tag, cat, c1, c2 = row[:8]
-                abil = tuple((a, t) for a, t in zip(row[8::2], row[9::2]) if a)
+                abil = tuple((a, t) for a, t in zip(row[8:-1:2], row[9:-1:2]) if a)
                 self.skill_meta[sid] = SkillMeta(sid, grp, rar, rate, frozenset((tag or "").split("/")) - {""},
-                                                 cat, f"{c1 or ''} {c2 or ''}".strip(), abil)
+                                                 cat, f"{c1 or ''} {c2 or ''}".strip(), abil, row[-1] or 0)
                 self.skill_groups.setdefault(grp, []).append(sid)
             for ids in self.skill_groups.values():
                 ids.sort(key=lambda s: self.skill_meta[s].group_rate)

@@ -98,6 +98,23 @@ class Skills(unittest.TestCase):
         self.assertIn("Mile Maven", now)                      # the trainee's own gold, with its white first
         self.assertLess(now.index("Productive Plan"), now.index("Mile Maven"))
 
+    def test_lists_keep_the_game_order(self):
+        from gm.serialize import skills_dict
+        self.s.skill_tips, self.s.turn = {}, 78
+        for n in ("Right-Handed ○", "Pace Chaser Corners ○", "On the Attack", "Corner Adept ○"):
+            self.tip(n, 4)
+        self.s.skill_pts = 2000
+        adv = skills.advise(self.s, self.cfg)
+        before = skills_dict(adv)
+        for lst in (adv.end_plan, adv.rating_plan, adv.buy_now):
+            lst.reverse()                                     # values changed: the shown order must not
+        after = skills_dict(adv)
+        for key in ("plan", "rating_plan", "now"):
+            ids = [o["id"] for o in before[key]]
+            self.assertGreater(len(ids), 2, key)
+            self.assertEqual(ids, sorted(ids, key=lambda s: self.m.skill_meta[s].order), key)
+            self.assertEqual(ids, [o["id"] for o in after[key]], key)
+
     def test_plan_stays_in_budget(self):
         self.s.skill_tips = {}
         for n in ("Pace Chaser Corners ○", "On the Attack", "Mile Straightaways ○", "Shifting Gears"):

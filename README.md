@@ -448,8 +448,7 @@ shop opens without a packet, so everything comes from the turn's data:
 
 - **On offer:** hinted skills (`skill_tips_array`) and the trainee's own skills (by talent rank).
   A gold needs its white, and ◎ needs ○. A gold or ◎ is shown with its full cost, including any
-  lower tier not yet owned ("Killer Tunes + Up-Tempo · 180 SP"), and buy-now lists the lower
-  tier first.
+  lower tier not yet owned ("Killer Tunes + Up-Tempo · 180 SP").
 - **Price:** base × (1 − hint discount: 10/20/30/35/40% at hint 1–5; Fast Learner another 10%),
   rounded down per skill. This matches every recorded purchase.
 - **Value:** tier × effect × fit. Fit covers the run's style, distance and ground. Course,
@@ -461,6 +460,8 @@ shop opens without a packet, so everything comes from the turn's data:
   often each skill fires, plus what its rating is worth. The rates come from
   `runs/tt/summary.json` when it exists, otherwise from measured defaults. `skills: tt:` in
   `config.yaml` overrides both.
+- **Order:** every list follows the game's own skill order, so rows stay put between updates and
+  match the shop; the value column says which matter most.
 - **Evolutions:** each needs its base skill (the trainee's own skill at that talent rank) plus
   its conditions; progress comes live from `skill_upgrade_info_array`. The base skill is worth
   the evolution, and the skills an "Obtain at least N … skills" condition still needs share it.

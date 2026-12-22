@@ -232,6 +232,13 @@ def _skill(o) -> dict:
             "tt": round(getattr(o, "tt", 0.0)), "tt_score": round(getattr(o, "tt_score", 0.0))}
 
 
+def _skill_list(picks) -> list[dict]:
+    """A buy list in the game's own skill order (disp_order), so rows keep their place between
+    updates and match the shop. The lists themselves come sorted by value (gm.skills.plan)."""
+    meta = _master().skill_meta
+    return [_skill(o) for o in sorted(picks, key=lambda o: (meta[o.id].order if o.id in meta else 0, o.id))]
+
+
 def tt_total(picks) -> int:
     """TT points per session of a list: each option's tt_score already holds the lower tiers it
     needs, so only the top of each chain counts."""
@@ -302,7 +309,7 @@ def final_dict(state: RunState, advice: Advice) -> dict | None:
         b = rating.breakdown(rating.chara_of(state, end_stats, owned), m)
         cost = sum(o.price for o in picks)
         evos = evolutions(owned)
-        out = {"skills": [_skill(o) for o in picks], "cost": cost, "value": round(sum(o.value for o in picks), 1),
+        out = {"skills": _skill_list(picks), "cost": cost, "value": round(sum(o.value for o in picks), 1),
                "tt": tt_total(picks) if k.objective == "tt" else None,
                **{x: b[x] for x in ("score", "grade", "next_grade", "to_next")}}
         if evos:
@@ -344,11 +351,11 @@ def skills_dict(a) -> dict | None:
                                      "points_per_rating": round(a.tt["rates"]["points_per_rating"], 2),
                                      "source": a.tt["rates"]["source"], "plan_points": tt_total(a.end_plan),
                                      "rating_plan_points": tt_total(a.rating_plan)},
-        "plan": [_skill(o) for o in a.end_plan], "plan_cost": sum(o.price for o in a.end_plan),
-        "rating_plan": [_skill(o) for o in a.rating_plan], "rating_plan_cost": sum(o.price for o in a.rating_plan),
+        "plan": _skill_list(a.end_plan), "plan_cost": sum(o.price for o in a.end_plan),
+        "rating_plan": _skill_list(a.rating_plan), "rating_plan_cost": sum(o.price for o in a.rating_plan),
         "rating_plan_gain": None if not a.rating_plan else round(_rating_gain(a.rating_plan)),
         "plan_rating_gain": None if not a.end_plan else round(_rating_gain(a.end_plan)),
-        "now": [_skill(o) for o in a.buy_now], "now_why": a.now_why,
+        "now": _skill_list(a.buy_now), "now_why": a.now_why,
         "evolutions": [{"name": e.name, "rank": e.rank, "base": e.base_name, "base_owned": e.base_owned,
                         "unlocked": e.unlocked, "ready": e.ready,
                         "groups": [[{"text": c.text, "current": c.current, "total": c.total, "met": c.met}
