@@ -1,0 +1,41 @@
+// Run with Node, Playwright and Chrome from the project root.
+const {chromium}=require('playwright'),assert=require('node:assert/strict');
+(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true});
+ try{
+  for(const width of [360,1100]){
+   const page=await browser.newPage({viewport:{width,height:720}});
+   const setup={people:[],events:[],links:{},apt:{},presets:{Pace:{},Late:{}}};
+   const forecast={deck:['Support'],steps:[3],size:12,must:[],nice:[],priority:[]};
+   let release;
+   const pending=new Promise(resolve=>{release=resolve});
+   await page.route('**/*',async r=>{
+    const req=r.request();
+    if(req.isNavigationRequest())return r.fulfill({path:'web/career_setup.html',contentType:'text/html'});
+    if(req.url().endsWith('/api/career-setup'))return r.fulfill({json:setup});
+    if(req.url().endsWith('/api/setup-forecast')){
+     if(req.postDataJSON().preset==='Late')await pending;
+     return r.fulfill({json:forecast});
+    }
+    return r.abort();
+   });
+   await page.goto('http://localhost/career-setup');
+   await page.waitForSelector('#deckChains:not([hidden])',{timeout:5000});
+   const layout=()=>page.evaluate(()=>['tabs','deckChains','evidence','family','forecast'].map(id=>{
+    const el=document.getElementById(id);
+    return [el.offsetTop,el.offsetHeight,el.textContent];
+   }));
+   const before=await layout();
+   await page.selectOption('#preset','Late');
+   await page.waitForSelector('#insights[aria-busy]');
+   assert.deepEqual(await layout(),before);
+   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#insights'),'::after').visibility==='visible',null,{timeout:3000});
+   assert.deepEqual(await layout(),before);
+   forecast.size++;
+   release();
+   await page.waitForSelector('#insights:not([aria-busy])');
+   assert.match(await page.textContent('#evidence'),/13 previous runs/);
+   await page.close();
+  }
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

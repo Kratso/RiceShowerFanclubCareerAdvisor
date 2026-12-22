@@ -64,6 +64,12 @@ body.running main>:not(#insights){display:none}
 #runChoice{margin-top:8px;max-width:320px}
 #signal{font-size:12px;flex:1}
 #insights .switch{margin:12px 0;flex-wrap:wrap}
+#insights[aria-busy="true"]::after{
+ content:"Updating…";position:fixed;right:12px;bottom:12px;z-index:2;pointer-events:none;
+ background:#101722;color:#fff;padding:6px 10px;border-radius:8px;font-size:12px;
+ visibility:hidden;animation:showBusy 0s .6s forwards
+}
+@keyframes showBusy{to{visibility:visible}}
 #insights section{padding:14px}
 #agendaTools{margin:0 0 10px;font-size:12px}
 #agendaSource{font-size:12px;padding:4px;max-width:100%}
@@ -356,6 +362,7 @@ const chance=x=>Math.round(x*100)+'%';
 const shown=new Set();
 function paint(){
  const d=report;
+ $('insights').dataset.tab=tab;
  $('insights').classList.toggle('calendar',tab==='calendar');
  if(!running)window.frameElement?.classList.toggle('agenda-open',tab==='calendar');
  agendaLabel();
@@ -366,7 +373,13 @@ function paint(){
  $('phase').parentElement.hidden=tab!=='parents';
  $('panel').innerHTML='';
  if(!d)return;
- if(d.error){$('panel').textContent=d.error;return}
+ if(d.error){
+  $('deck').replaceChildren();
+  $('deckChains').hidden=true;
+  $('evidence').textContent='';
+  $('panel').textContent=d.error;
+  return;
+ }
  $('evidence').textContent=d.loading?'Reading past runs…':d.size+' previous runs · '+(running?'Confirmed lineup':'Grandmasters estimate');
  $('deck').innerHTML=d.deck.map((s,i)=>`<span class="chip ${d.friend&&i===d.deck.length-1?'pink':'blue'}">${d.friend&&i===d.deck.length-1?'Friend · ':''}${esc(s)}</span>`).join('');
  const chained=d.steps.map((n,i)=>n?'<span class="chip">'+esc(d.deck[i].replace(/^\[[^\]]*\]\s*/,''))+' <b class="mint">'+(running?'?':'0')+'/'+n+'</b></span>':'').filter(Boolean);
@@ -416,13 +429,14 @@ function updateInsights(force=false){
  requestKey=key;
  clearTimeout(retry);
  const id=++ticket;
- if(!report||tab!=='calendar'||!$('insights').classList.contains('calendar')){report=null;$('deck').innerHTML='';$('deckChains').hidden=true;paint()}
- else {agendaLabel();$('agendaStatus').textContent='Updating agenda…'}
- $('evidence').textContent='Updating…';
+ // Keep the previous forecast mounted while live snapshots refresh.
+ if($('insights').dataset.tab!==tab)paint();
+ else agendaLabel();
+ $('insights').setAttribute('aria-busy','true');
  fetch('/api/setup-forecast',{method:'POST',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:key}).then(r=>r.json()).then(d=>{
   if(id!==ticket)return;
   report=d;
-  if(d.error){$('evidence').textContent='';if(!running)retry=setTimeout(()=>updateInsights(true),3000)}
+  if(d.error&&!running)retry=setTimeout(()=>updateInsights(true),3000);
   if(running&&d.parents){
    $('signal').textContent=d.parents.map((p,i)=>'AB'[i]+' · '+(p?p[0]+' '+p[1].toLocaleString():'Unavailable')).join('  /  ');
    if(!d.priority.length&&tab==='priority'&&d.must.length)tab='must';
@@ -430,7 +444,8 @@ function updateInsights(force=false){
   if(!running&&['must','nice'].includes(tab)&&!d[tab]?.length)tab='parents';
   paint();
   if(d.loading)retry=setTimeout(()=>updateInsights(true),1500);
- }).catch(()=>{if(id===ticket){report={error:'Connection interrupted. Retrying…'};paint();retry=setTimeout(()=>updateInsights(true),1500)}});
+ }).catch(()=>{if(id===ticket){report={error:'Connection interrupted. Retrying…'};paint();retry=setTimeout(()=>updateInsights(true),1500)}})
+ .finally(()=>{if(id===ticket)$('insights').removeAttribute('aria-busy')});
 }
 let agendaRevision=-1, savedAgendas=[], lastAgenda=null, lastSeen='', disconnected=false;
 function agendaSource(){
