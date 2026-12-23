@@ -25,7 +25,7 @@ output { color:#bcd0ec; font-variant-numeric:tabular-nums }
   <strong>Rice Shower Advisor · Overlay preview</strong>
   <button data-width="320">Narrow</button><button data-width="460">Standard</button>
   <button data-width="820">Wide</button>
-  <select id="reaction" aria-label="Preview Rice Shower's reaction">
+  <select id="reaction" aria-label="Preview chibi reaction">
     <option value="">Try a reaction…</option>
     <option value="win">Race win</option>
     <option value="loss">Race loss</option>
@@ -92,7 +92,7 @@ const reaction = document.getElementById("reaction");
 reaction.onchange = () => {
   const played = !reaction.value || (!frame.hidden && frame.contentWindow.previewReaction?.(reaction.value));
   document.getElementById("hint").textContent = played ? "" :
-    "Show and unfold the overlay, enable Rice Shower, and check reduced motion.";
+    "Show and unfold the overlay, enable a chibi, and check reduced motion.";
   reaction.value = "";
 };
 for (const b of document.querySelectorAll("[data-width]")) b.onclick = () => {

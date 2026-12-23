@@ -591,12 +591,14 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
 - Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
   mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Races**, **Presets** and **Reports** (each opens in your browser),
   **–** hide, **×** quit.
-- Click **Rice Shower’s portrait** beside the opacity slider to toggle her animation. While the
-  overlay is unfolded, she runs, skips and jumps between visible sections, pausing for about
+- Click **the portrait beside the opacity slider** to pick Rice Shower, Oguri Cap, Inari One,
+  Copano Rickey, Narita Taishin or Mayano Top Gun. Picking a portrait shows that chibi.
+  Turn off **Show chibi** to hide her without losing your selection. The overlay remembers
+  both settings. While unfolded, your chibi runs, skips and jumps between visible sections, pausing for about
   9–14 seconds at each stop. She raises a trophy for a win, wipes a tear after a loss and
   reacts to successful and failed training. Activating a Goddess Wisdom summons a crystal
   in that Goddess’s color. She looks worried below 30% energy and fades near the pointer and while you scroll.
-  The overlay remembers your choice. With reduced motion enabled, she stays in the upper corner.
+  With reduced motion enabled, she stays in the upper corner.
 - **Ctrl+Shift+G** hides and shows the overlay from anywhere (`hotkey` in overlay.json, e.g.
   `"Alt+F9"`). Starting the app again while it runs shows the running overlay.
 - Your files live in `%LOCALAPPDATA%\GM Advisor`: `config.yaml`, `data\events.sqlite`,

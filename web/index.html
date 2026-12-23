@@ -359,10 +359,30 @@ html.overlay #ovbar { display: flex; align-items: center; gap: 6px; position: st
 #ovbar button { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px;
   font: 600 12px "Segoe UI", system-ui, sans-serif; cursor: pointer; }
 #ovbar button:hover { border-color: var(--blue); }
-#ovbar #ovchibi { padding: 1px; border-radius: 7px; }
+#ovbar #ovchibi { display: flex; align-items: center; gap: 3px; padding: 1px 5px 1px 2px; border-radius: 7px; }
+#ovchibi::after { content: ""; border: 3px solid transparent; border-top-color: currentColor; margin-top: 4px; }
 #ovchibi canvas { display: block; width: 18px; height: 18px; opacity: .6; filter: grayscale(1); }
-#ovbar #ovchibi[aria-pressed=true] { border-color: #b4a4ff; background: #524885; }
-#ovchibi[aria-pressed=true] canvas { opacity: 1; filter: none; }
+html.chibi #ovbar #ovchibi, #ovbar #ovchibi[aria-expanded=true] { border-color: #b4a4ff; background: #524885; }
+html.chibi #ovchibi canvas { opacity: 1; filter: none; }
+#chibiMenu {
+  --width: min(318px, 100% - 10px);
+  position: fixed; inset: var(--top) auto auto clamp(5px, var(--center) - var(--width) / 2, 100% - var(--width) - 5px);
+  margin: 0; width: var(--width); max-height: calc(100dvh - var(--top) - 5px);
+  padding: 8px; border: 1px solid #525977; border-radius: 12px; box-shadow: 0 8px 24px #0008;
+  background: var(--panel2); color: var(--text); cursor: default; overscroll-behavior: contain;
+}
+#chibiMenu label { display: flex; align-items: center; gap: 6px; padding: 2px 3px 9px; font-size: 13px; font-weight: 600; cursor: pointer; }
+#chibiMenu small { color: var(--dim); font-size: 11px; font-weight: 400; }
+#chibiMenu input { margin: 0 0 0 auto; appearance: none; background: #535e74; border-radius: 10px; padding: 3px; width: 31px; cursor: pointer; }
+#chibiMenu input::before { content: ""; display: block; width: 12px; height: 12px; background: white; border-radius: 50%; }
+#chibiMenu input:checked { background: #8461db; }
+#chibiMenu input:checked::before { margin-left: auto; }
+#chibiChoices { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 5px; }
+#chibiChoices button { position: relative; padding: 4px 0 5px; border-radius: 8px; font-size: 11px; }
+#chibiChoices canvas { display: block; margin: 0 auto 3px; image-rendering: pixelated; }
+#chibiChoices [aria-pressed=true] { background: #42396a; border-color: #b4a4ff; }
+#chibiChoices [aria-pressed=true]::after { content: "✓" / ""; position: absolute; top: 3px; right: 6px; color: #d7ceff; }
+#chibiChoices button:hover { background: #343e56; border-color: #b4a4ff; }
 #ovbar #ovclose:hover { border-color: var(--bad); color: var(--bad); }
 html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; z-index: 6;
   background: linear-gradient(135deg, transparent 50%, var(--dim) 50%, var(--dim) 58%, transparent 58%, transparent 72%, var(--dim) 72%, var(--dim) 80%, transparent 80%); }
@@ -555,11 +575,12 @@ html.overlay.chibi:not(.compact) #chibi {
   #ratingbox .rk { height: 30px; }
   #mood img { width: 76px; }
 }
-@media (max-width:420px) {
+@media (max-width:540px) {
   html.overlay #ovbar { gap: 4px; padding-inline: 5px; }
   #ovbar input[type=range] { width: 48px; min-width: 0; }
-  #ovbar button { padding: 3px 5px; }
-  #ovbar .ovtitle { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #ovbar > button { padding: 3px 5px; }
+}
+@media (max-width:420px) {
   #top { grid-template-columns: 1fr auto auto; }
   .tgrid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   #main tr { grid-template-columns: 18px minmax(0,1fr) auto 34px 46px; gap: 5px; }
@@ -571,7 +592,14 @@ html.overlay.chibi:not(.compact) #chibi {
   .god .portrait { width: 28px; height: 30px; }
   .god .lv { gap: 3px; }
 }
-@media (max-width:455px) { #ovbar .ovtitle span { display: none; } }
+@media (max-width:610px) { #ovbar .ovtitle span { display: none; } }
+/* Keep the title's drag region when the label no longer fits. */
+@media (max-width:448px) { #ovbar .ovtitle { font-size: 0; } }
+@media (max-width:380px) {
+  html.overlay #ovbar { gap: 3px; }
+  #ovbar > button { padding-inline: 3px; font-size: 11px; }
+  #ovbar input[type=range] { width: 42px; margin-inline: 0; }
+}
 @media (prefers-reduced-motion:reduce) { .flash, .energy > div { animation: none; transition: none; } }
 </style>
 </head>
@@ -587,7 +615,11 @@ html.overlay.chibi:not(.compact) #chibi {
 </svg>
 <div id="ovbar" class="pywebview-drag-region"><span class="ovconn"></span><span class="ovtitle pywebview-drag-region">Rice Shower<span> Advisor</span></span>
   <input id="ovop" type="range" min="30" max="100" step="5" value="90" title="Opacity">
-  <button id="ovchibi" aria-label="Chibi Rice Shower when unfolded" aria-pressed="false"><canvas width="30" height="30" aria-hidden="true"></canvas></button>
+  <button id="ovchibi" popovertarget="chibiMenu" aria-controls="chibiMenu" aria-expanded="false"><canvas width="30" height="30" aria-hidden="true"></canvas></button>
+  <div id="chibiMenu" popover role="group" aria-label="Chibi companion">
+    <label>Show chibi <small>when unfolded</small><input type="checkbox" role="switch" id="chibiVisible"></label>
+    <div id="chibiChoices"></div>
+  </div>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
   <button id="ovraces" title="Open race playback in your browser">Races</button>
   <button id="ovpresets" title="Open spark presets">Presets</button>
@@ -1668,10 +1700,353 @@ window.addEventListener("message",e=>{
 });
 $("raceFrame").src="/races?embedded=1";
 
+// Hand-drawn 36 × 46 grids based on the portraits and race outfits in icons/chara.
+// One character per pixel. Dots are transparent. Rows 0–29 move with the head,
+// 30–40 with the body and 41–45 with the feet. Sleeves are separate pose layers.
+// Palette keys in order: hair sjharH, iris pPVl, outfit tnme, sleeves ASTFR.
+const chibis = {
+  rice: {
+    name:"Rice Shower", // 1030
+    hair:["#321e2d","#472935","#68404b","#89505b","#c98274","#e3ad90"],
+    iris:["#562054","#96459b","#f187cf","#ffd9fa"],
+    outfit:["#201935","#36305f","#554d80","#8582b5"],
+    sleeve:["#461932","#bd2a58","#ff7397","#ffe8d2","#211835"],
+    eyes:[18], arms:["loose","tuck"],
+    grid:[
+      "....................................", // 00
+      ".....#........................#.....",
+      ".....#a#....................#a#.....",
+      ".....#ha#..................#ah#.....",
+      "......#arh#..............#hra#......",
+      "......#hjah#............#hajh#......",
+      ".......#hsha#..####....#ahsh#.......",
+      ".......#hjs####hhhhaaa#hhajh#.......",
+      "........###mmmmmnt#ahhaaraa#........",
+      ".......##mLeemmmnnt#hhhrrahj#.......",
+      "......##memmmmmnnnt#ahhaahhhh#......", // 10
+      ".....##nemmmmmnnntt#raahhrahah#.....",
+      ".....##mmmmmmnnnttt#hrhhahaaah#.....",
+      ".###.#nmmmmnnnntbt#hhhshhahharh#....",
+      ".#ha##tnnnnnnntbb#hhsgshhahhhah#....",
+      "..#sh#hntttttbbb#hhsgfgshhahhah#....",
+      "..##sh##vLv#b#t#hhsgffffgshahjh#....",
+      ".#hhs##vLbbLv##jhsgfffssfgshhaj#....",
+      "..#ss#vLbvbvLb#hsgffffffggshhhj#....",
+      "....##bLbvLvbbv#hsg#####ffghhhs#....",
+      "....#vvbbbbbbLv#hg#pPPW#fffshjj#....", // 20
+      "...#h#bvvLLvb#hsgfWPppWWfffhjhjh#...",
+      "..#shs#bbbv#hsgfffWVpPVWffghhshs#...",
+      ".#hhjhhahhjsgigfffWVllVffghhjshhj#..",
+      ".#hjhhhsjssgggifffffigigfshhhjhahs#.",
+      ".#shss#sjjsgfgffffffffffsjhhhssshah#",
+      "..###jhjjssgfffffccfffff#ssshhj#ss#.",
+      "..#shhajhhs#gffffggfffg#ssssjhhhs#..",
+      ".#shaahhahsjsgfffffffg#sjhsssjhhh#..",
+      "...#shhaahjsjs########sjhsshhjshhh#.",
+      "..#hahhhhjss##ftttmtfg##sjjhahssjh#.", // 30
+      ".#hhhhhjsj###ffgnttnffg##shahhhs##..",
+      ".##hjjhs##..#Lvbbnmnmnt#.#shhhhs#...",
+      "#.#shhs#...#vbvbntnmnt##..#sjhah#.#.",
+      "#hjshh#......#bbntmmnt#....##shhaa#.",
+      ".#hhhs#......#yGyyyCCy#......#shhs#.",
+      "..###......#tnmmnCtmmnnt#......###..",
+      "..........#nmtmnGCtnnmtnn#..........",
+      ".........#ttntnndntnntndnt#.........",
+      ".........#mnttnttnttntntnm#.........",
+      "..........##tt##tttt##tt##..........", // 40
+      ".............#ar#..#ra#.............",
+      ".............#jh#..#hj#.............",
+      "............#tns#..#snt#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  oguri: {
+    name:"Oguri Cap", // 1006
+    hair:["#5d527b","#716f99","#aeb3cc","#d3d5e8","#ebeaf9","#ffffff"],
+    iris:["#343156","#6865a4","#93aff3","#ddeaff"],
+    outfit:["#161d42","#304997","#6085dd","#9bcaff"],
+    sleeve:["#283469","#e2ecff","#fffdfb","#ffeada","#d6324e"],
+    eyes:[10,20], arms:["loose","rest"],
+    grid:[
+      "....................................", // 00
+      ".....#..............#####.....#.....",
+      ".....#a#..........##hjj#....#a#.....",
+      ".....#hr#........#hjj##....#rh#.....",
+      ".....#hsa#......#hj##.....#ash#.....",
+      "......#jsh#b#...#hj#....#rhsj#......",
+      "......#h#bvLYb##hjjh#####hssh#......",
+      "......#bvYLbvraaa##hhraaaasja#......",
+      ".....#vLYvba#ara#YY#haa#rhra#.......",
+      "......#bb#h#Y#h#YWWG#a#Y#hha#.......",
+      "......#a#a#YWG#YWWGGG#YWG#h#a#......", // 10
+      ".....#h#Y#h#G#r#YGGG#r#G#h#Y#h#.....",
+      ".....##YWG#a#har#GG#ahh#a#YWG##.....",
+      "....#hr#G#ahhahhr##rhahaaa#G#rh#....",
+      "....#raa#hhhhaahraaarahaaah#aar#....",
+      "....#rahghjghahhaahhaahgjghhhar#....",
+      "....#ahgfjsggghhhaaahsgggsjfgha#....",
+      "....#aagffggffgjhhahsgffggffgaa#....",
+      "....#ahgfsasfffgshhsgfffsasfgha#....",
+      "....#rhgff#####fgssgf#####ffghr#....",
+      "....#ahgff#WWPp#fsgf#pPWW#ffgha#....", // 20
+      "....#ahgffWPppPWffffWPppPWffgha#....",
+      "...#rahjffWVpPVWffffWVpPVWffjhar#...",
+      "...#arhhfgfVllVffffffVllVfgfhhra#...",
+      "..#hjahhggfgggffffffffgggfgghhajh#..",
+      "..#h#hrahfgigffffffffffgigfharh#h#..",
+      ".#h#.#hrasffffffffffffffffsarh#.#h#.",
+      ".##..#hrah#gfffffccfffffg#harh#..##.",
+      "......#rahj##gffffffffg##jhar#......",
+      "......#raahjs##########sjhaar#......",
+      "......#haahjs#tnwwwwnt#sjhaah#......", // 30
+      "......#rahhj#tnnWwwWnnt#jhhar#......",
+      "......#rahjs#CtnnGGnntC#sjhar#......",
+      "......#rahjs#ddnGYWGndd#sjhar#......",
+      ".....#arahjs##tCGYGGCt##sjhara#.....",
+      ".....#rahjs###ntbCGntn###sjhar#.....",
+      "....#aahjs##GnnWWGGWWnnG##sjhaa#....",
+      "....#rahjs#mntWnWwwWnWntm#sjhar#....",
+      "....#ahjs##dtWntnWWntnWtd##sjha#....",
+      "...#ahjs##GWtnntWWWWtnntWG##sjha#...",
+      "....#hs#..##t##tttttt##t##..#sh#....", // 40
+      ".....##......#wW#..#Ww#......##.....",
+      ".............#Gn#..#nG#.............",
+      "............#ntt#..#ttn#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  inari: {
+    name:"Inari One", // 1034
+    hair:["#381e27","#542a2a","#794738","#9f6250","#c78068","#e7ab81"],
+    iris:["#133443","#217e7e","#49d5aa","#bcffdf"],
+    outfit:["#37194f","#8132aa","#c078eb","#e6b6ff"],
+    sleeve:["#421654","#8c34b3","#c380f4","#ffefd8","#ffe07b"],
+    eyes:[10,20], arms:["hip","hip"],
+    grid:[
+      "....................................", // 00
+      "...........#............#...........",
+      "..........#h#..........#h#..........",
+      "..........#ah#........#ha#..........",
+      ".........#hsh#........#hsh#.........",
+      ".....##..##ssj#......#jsj######.....",
+      "...##jh###Y#sh#......#hsh#YG##j##...",
+      "..#jhhaa#Wm#sh########hs#GYG##hhj#..",
+      ".#shaaa#WmW#j#ahhhhhha#j#GC#h#aahs#.",
+      "....#s#WnWW#haaaaahhaaa#GCGG####....",
+      "...#h#WWWWn#haaahhhahhaa##GGYYG##...", // 10
+      "..###WWWWmm#rhahhhaahrraa#CGG##ra#..",
+      ".##YWWWnnWm#hahhhahhahahaa#G#jhhaa#.",
+      "#a#nnWWWWm#hahhhshahshhhahh#j#hhjha#",
+      ".#s#WWWWWn#ahaha#hahsgshhaahh#aahs#.",
+      "..#h#WnnW#hahhsgshhhsggshahhah#hh#..",
+      ".#ahj#WWG#ahhsgfshhsgffgshhhha#jha#.",
+      ".#hjsh#G#hhhsgsfshsgffssfshhhh#sjh#.",
+      "#hhss#h#jhhsfgfsghgffsfggshjhh#sshh#",
+      "#hjs#.#jhh###pffsgffffp###ghj#.#sjh#",
+      "#jsh#.#jhs#WWp##ffff##pWW#shj#.#hsj#", // 20
+      "#sjh#.#jhsWPppPWffffWPppPWshj#.#hjs#",
+      ".#jh#.#jhsWVpPVWffffWVpPVWshj#.#hj#.",
+      ".#jh#.#sjhfVllVffffffVllVfhjs#.#hj#.",
+      "..#js#.#shggigffffffffgigghs#.#sj#..",
+      "...#s#.#sjggffigffffgiffggjs#.#s#...",
+      "...#s#.#shjfffffffgcfffffjhs#.#s#...",
+      "....#..#shhsgffffccffffgshhs#..#....",
+      "........#shhs#gffffffg#shhs#........",
+      ".........#shh##########hhs#.........",
+      "..........#ss#nfgffgfn#ss#..........", // 30
+      "............#mntfddftnm#............",
+      "............#mnWftWtnnm#............",
+      "............#mnnWtWnnmm#............",
+      "............#mnntWnntnm#............",
+      "............#dDDdCGCddD#............",
+      "...........#mnntCYCttnnm#...........",
+      "..........#mnWnnnCtntnWnm#..........",
+      ".........#nnWtntnCntnntWnn#.........",
+      ".........#nWntnnGnntnnntWn#.........",
+      "..........##t###tttt###t##..........", // 40
+      ".............#fg#..#gf#.............",
+      ".............#Wi#..#iW#.............",
+      "............#dCt#..#tCd#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  rickey: {
+    name:"Copano Rickey", // 1098
+    hair:["#692439","#963a48","#bb574b","#dd785b","#f7ab77","#ffd4a0"],
+    iris:["#730b49","#d81861","#ff4887","#ffbbcd"],
+    outfit:["#881741","#d92340","#f96255","#ff9666"],
+    sleeve:["#9a2c39","#ec5d54","#ffcaa5","#ffebda","#ffd953"],
+    eyes:[10,20], arms:["rest","hip"],
+    grid:[
+      "....................................", // 00
+      "...#.............######......##.....",
+      "...#Y#..........#hraaaa#....#x#.....",
+      "...#YG#........#arh##hh#...#xz#.....",
+      "....#dG#.......#ah#..##...#xxz#.....",
+      "....#ddG#.......#hh#.....#xxz#......",
+      ".....#dGG#..###haah###..#xxzz#......",
+      ".....#GGGG###hhahhhhah##xxzz#.......",
+      "......#GYGG#ahhWshaaah#xxzzz#.......",
+      ".......#CGC#arjWWhhahhahzzz####.....",
+      "......#h#C#ahajWWWjhhrahh#ra#aa#....", // 10
+      "...###haaharahsWWWWghhrahh##hrra#...",
+      "..#hrahrahhaha#WWWWgshaahhrhahhah#..",
+      ".#raahahhhahhsWWWWWggshhahahaaahh##.",
+      ".#hahhhaahhhhsgWWWWgfgshhhhahhjhhs#.",
+      ".#j#Gj#hahhhsgfWWWWWffgshjhhhjhhs#..",
+      "..##GC#rahhsgffgWWWWfffggsj#dnj##...",
+      "...#dd#rahjgfssgWWWffssffgjh#dd#....",
+      "..#Dd#rahsgffffgWWWWfffffghh#Dd#....",
+      "..#Gd#ahhg#####fgWWWf#####gh#dDd#...",
+      ".#CGG#aahg#WWPP#fgWW#PPWW#gh#GdG#...", // 20
+      ".#GY#hahhsWPppPWffgWWPppPWsh#GCG#...",
+      "..##hhahhsWVVpVWfffgWVpVVWsh#GG#h#..",
+      "..#shhjhhgfVllVffffffVllVfgahjrhh#..",
+      ".#sjhhjhahgiigffffffffgiigfhhrhaah#.",
+      ".#jhhshhahsgffggffffggffgshahhshah#.",
+      "..#jjjhhahsfffffcffcfffffshahhjjj#..",
+      "...#shhhahs#gffffDDffffg#shahhhs#...",
+      "...#jhhrahs##ggffffffgg##sharhhj#...",
+      "..#jhhaahhjs############sjhhaahhj#..",
+      ".#jhaaaahhj##nWWWWnnnn###jhhaaaahj#.", // 30
+      ".#hahaahjhs##fndWWUnnnf##shjhaahah#.",
+      ".#hahhhhas#.#f#nUuUGn#f#.#sahhhhah#.",
+      "..#ahhrahj#..#nnWUWGnn#..#jharhha#..",
+      "..#shahaahj#.#WnnWGnnW#.#jhaahahs#..",
+      "...#jjhhahhs##GnYnnGnG##shhahhjj#...",
+      "....##sjhhh#nGWWnndWWGnn#hhhjs##....",
+      "...#ahhsjh#nGnWWddnWWnGGn#hjshha#...",
+      "...#haj#s#nGnmWWnnnWWmnnGn#s#jah#...",
+      "....#hh###nWnGnGnnGnGnnnWn###hh#....",
+      ".....##...##nn##tttt##nn##...##.....", // 40
+      ".............#fg#..#gf#.............",
+      ".............#Yn#..#nY#.............",
+      "............#nGt#..#tGn#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  taishin: {
+    name:"Narita Taishin", // 1050
+    hair:["#432637","#653645","#965662","#c17b7a","#eaa092","#ffd0bb"],
+    iris:["#142b5f","#4278ba","#53b7f4","#a4eff7"],
+    outfit:["#332337","#a62d66","#e6538f","#ff96b4"],
+    sleeve:["#89264d","#f95e98","#fff3f9","#30263b","#ff9fb7"],
+    eyes:[10,21], arms:["loose","loose"],
+    grid:[
+      "....................................", // 00
+      "....#.........................#.....",
+      "....#a#.....................#a#.....",
+      ".....#rh#.................##ha#.....",
+      ".....#rah#...............#harh#.....",
+      "......#ahj#.............#haar#......",
+      "......#haj###..######..##jahh#......",
+      ".......#a#GGG##ahaarrah##jhh#.......",
+      ".......##YGCGG#ahraarraaa#h#...#....",
+      ".......#CG##y#ahjsaahaahhhaa#..#a#..",
+      "......#GGLWv##hsgshaaaaahhhhhhhah#..", // 10
+      ".....#a#YvLL#hjgfghahhhaharaaaah#...",
+      "....#haa#GC##sgffghhahhhhhhaaah#....",
+      "....#arahhshsgffffgshahjahhhhjs#....",
+      "....#ahhhshsgfffffgshahshjsjjhah#...",
+      "...#harhhsjgffffffgshahhajshhaah#.#.",
+      "...#aahhhsjfffffffgshhhhhhahhhjs###.",
+      "...#aahhshsfssgfffgshhssahhaahhhs#..",
+      "....#hhahsgfffgsffgshsgsshhhahhs#...",
+      "....#hhahjff###sffghsg###p#ghhhs#...",
+      "....#ahhhs##WPPpffghspPPW##fghah#...", // 20
+      "...#hahhhsWWPppWffghsWppPWWfgshh#...",
+      "...#hhahhhWVVVPWffghsWPVVVWghjhs#...",
+      "..#h#shhahffVlVffffshfVlVffhsshh#...",
+      ".#h##jshhhfgigfffffgshffgighs##sh#..",
+      ".##..#jshhhgffgfffffgshhhjsghh.##...",
+      "......#jshhjffffffffffgggg#js#......",
+      "......#js#hsgffffccffff#hh##........",
+      ".......#..#j##gffffffg##js#.........",
+      "..........###gttxtxttg####..........",
+      ".........#WewWxtxXxttWweW#..........", // 30
+      "........#WWewftXfgsWWmeWWW#.........",
+      "........#meWwtyyYGywyWmeeW#.........",
+      "........#mmWettGGGCGteewem#.........",
+      "..........#memGYGGGtneemm#..........",
+      "...........#ettnnnnnnneet#..........",
+      "...........#metnnntnntmm#...........",
+      "..........#mmtnGGGCCtmmm#...........",
+      "..........#mttnyttnyttmm#...........",
+      "...........#ntttmtttttnn#...........",
+      "...........##tt###tttt##............", // 40
+      ".............#gt#..#tg#.............",
+      ".............#mx#..#xm#.............",
+      "............#nmt#..#tmn#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  mayano: {
+    name:"Mayano Top Gun", // 1024
+    hair:["#802938","#a84626","#dc6324","#f88d32","#ffbd55","#ffe283"],
+    iris:["#6d2e16","#b85b12","#f7961a","#ffe677"],
+    outfit:["#34282b","#455339","#83985b","#b2c98b"],
+    sleeve:["#28302d","#576640","#839755","#fff0d6","#76c8b7"],
+    eyes:[10,20], arms:["hip","out"],
+    grid:[
+      "....................................", // 00
+      "....................................",
+      "...#............................#...",
+      "...#a#........................#a#...",
+      "....#rr#..###...............#rr#....",
+      "....#aar.#zx#.............#hraa#....",
+      ".....#ha#z#..########..##raahh#.....",
+      ".......##z###arraaaaahh##hhaj#......",
+      "...###zz#aaaahaaarahaahhaaahh#......",
+      "..#zzzz#aaaaraahaaaahaaraaaaah#.....",
+      "...###aarahhahrrharahhaaahhraah#....", // 10
+      "...#haaaarrhaarhrhaaharahraaraah#...",
+      "#..#hhahrrhahHrrrhaharrraahhrahh#..#",
+      "#h##a#haaarahaahhrahaahhhaaaah#a##h#",
+      ".#haah#ahahahggahhahhggshaahahhaah#.",
+      ".#arah#ahhhhggffghahhhsgfghhahaara#.",
+      ".#ahhs#hhahsggffgahaahffgshhh#shha#.",
+      ".#hhs#ahhhsfaaafgshhhgfaafssha#shh#.",
+      "..#ah#ahhhsfffffgshhgfffffghha#ha#..",
+      "...#shahhhf####ffgsgf####fghhahs#...",
+      "....#jhhhs##WWP#ffff#PWW##shhhj#....", // 20
+      "...#sjhhhsWWPpPWffffWPpPWWshhhjs#...",
+      "....#jhhaaWVpPVWffffWVPpVWaahhj#....",
+      "....#jhhaafVllVffffffVllVfaahhj#....",
+      "....#jhhahfigigffffffgigifhahhj#....",
+      "...#jhhaahhgfgigffffgigfghhaahhj#...",
+      "...#hhaahjhhggffcWWcffgghhjhaahh#...",
+      "..#hhahahjjhgfffcDDcfffghjjhahahh#..",
+      "..#haahahsjjhsgffggffgshjjshahaah#..",
+      ".#haahaahs##jhh######hhj##shaahaah#.",
+      ".#aahhaahhj##tggffffggt##jhhaahhaa#.", // 30
+      ".#hhahraahh#ntffttttfftn#hhaarhahh#.",
+      "#hahhharaah#mntWWWWtnnmm#haarahhhah#",
+      ".#hajjhahaa#nWtWwwWWtWnm#aahahjjah#.",
+      "..#sh#shhah#mntggffggtnm#hahhs#hs#..",
+      "...##..#hah#ntfggggggftn#hah#..##...",
+      ".......#jaa#mGGtGGGGtGGm#aaj#.......",
+      "......#jaha#mnntCnnCtnnm#ahaj#......",
+      "......#jhah#nntttnttttnn#hahj#......",
+      ".......#hahs#tttn##nttt#shah#.......",
+      "........#sj##ttt#..#ttt##js#........", // 40
+      ".............#fg#..#gf#.............",
+      ".............#mn#..#nm#.............",
+      "............#nGt#..#tGn#............",
+      "............####....####............",
+      "....................................",
+    ]
+  }
+};
+
 // Each cell is drawn back to front so that curls, sleeves and boots can
 // change pose without mirroring the hat or parting between stride frames.
-function drawChibi() {
-  const sheet = $("chibi").querySelector("canvas").getContext("2d");
+function drawChibi(id, canvas, portraitOnly = false) {
+  const sheet = canvas.getContext("2d"), uma = chibis[id];
   // Keep the first cell as the still portrait for reduced motion and the toolbar.
   const poses = {
     still: {}, blink: {eyes:"closed"}, breathe: {nod:1},
@@ -1701,92 +2076,50 @@ function drawChibi() {
     poses[color + "Rise"] = {gem, phase:2, lift:1, eyes:"happy"};
     poses[color + "Shine"] = {gem, phase:3, eyes:"happy"};
   }
-  const names = Object.keys(poses), width = 36, height = sheet.canvas.height;
+  const names = portraitOnly ? ["still"] : Object.keys(poses), width = 36, height = 46;
+  canvas.height = height;
   sheet.canvas.width = width * names.length;
   const colors = {
-    "#":"#180f22", s:"#382133", h:"#633f49", a:"#92545d", r:"#d79487", // hair
-    f:"#ffead5", g:"#ffaaa7", W:"#fffafa", p:"#4a254d", P:"#834795", V:"#ed84ce", l:"#ffdcfa",
-    t:"#282047", n:"#38315f", m:"#504979", L:"#a4baff", b:"#2e438f", v:"#698df8",
-    d:"#bf325d", D:"#f66983", c:"#681f43", y:"#edc187", i:"#f48392", o:"#ffc18d",
-    B:"#ad531e", C:"#f59b36", G:"#ffda72", u:"#6de4ff", U:"#407be3", k:"#41df99"
+    "#":"#211526", f:"#ffebda", g:"#f8bbab", i:"#f58c91", c:"#852e47", D:"#fe6e86", d:"#cb2b56",
+    W:"#fffdf8", w:"#c3c4db", y:"#edc187", B:"#995026", C:"#ed982f", G:"#ffda57", Y:"#fff7ad",
+    u:"#71e6ff", U:"#3f72da", k:"#5bebb5", b:"#2b4695", v:"#5a92ff", L:"#b8d6ff",
+    x:"#403049", X:"#8b7b9d", z:"#35243a"
   };
-  const head = [
-    ".....#.......................#",
-    ".....#r#...................#r#",
-    ".....#har#................#ra#",
-    "......#har#..............#ash#",
-    "......#hsa#.............#ashh#",
-    ".......#hsr#...........#ashh#",
-    ".......#hhsa#..########hshhh#",
-    "........#hh####hhhhhhhhshhh#",
-    "........###Lmmm##hrrahhhh##",
-    ".......#Lmmmmmmmt#hhrahrhh#",
-    "......#Lmmmmmmmmt#hhhhrhhhh#",
-    ".....#Lmmmmmmmmtnt#shhhhahh#",
-    ".....#mmmmmmmmttnt#shhhhrahh#",
-    "....s#mmmmmmmtttn#hssshhhahh#",
-    "...#hs#mmmmmtttn#hhgfghhhhhh#",
-    "....#hsvLLvtttn#hhgfaafghhhhs#",
-    "...#ssvLbbbvtn#hhgffffaaghhhs#",
-    "....#vLbvLvbv#hhsgfffsssfshhs#",
-    "...#svbvbsbhhhhsfff######shhs#",
-    "....#bvvbhsahhsgff#pPPPW#fshs#",
-    "...#shhbbshhhsgfffWPppPWWfshs#",
-    "..#.#sahhhsshhgfffWVppVVWshhs#..#",
-    "..#shhhsshahsgffffWVlllVfshhhs##h#",
-    "...#ssshhhssggigffffigiishhhhahh#",
-    "..#..shhhs#ffffffcDffffss#sssss#",
-    "..#shhhsssh#ffffffgoffff#sshh#",
-    "...#sshhs#sh##ggffffff##shshhhs#",
-    "....####shhshs########s#shhsshh#",
-  ];
-  const curls = [
-    ".......#shhssshhhhhshhhh#",
-    ".....##shhhs#####ssshhhhs#",
-    "....#shhhhs#....##sshhahhs#....#",
-    ".#..#shhhs#......#ssshhhahhs##h#",
-    ".#h#shahs#........#sssshshhhah#",
-    "..#hhahs#.........#shhss#sssss#",
-    "...#sss#hs#......#shhhshhh#",
-    "....##shhss#....#shhhss##shhs##",
-    "..#..#hhs##......#sss#...####",
-    "..#shhss#.........###",
-    "...####",
-  ];
-  const dress = [
-    "......########......",
-    ".....#fg#vv#gff#....",
-    ".....##sbLvbss#.....",
-    ".....#tnmbbmmn#.....",
-    ".....#ranmmnny#.....",
-    "....#nrayyyaaah#....",
-    "...#mntntanmttra#...",
-    "..#tnndnmttmndnay#..",
-    "..#nddnddndddtnra#..",
-    ".#tsnnttnnttnntyl#..",
-    ".#ss##ss##ss##ss##..",
-    "..##..##..##..##....",
-  ];
-  const boots = [
-    ["....####..####....", "...#arh#..#hra#...", "..#hah#....#hah#..", ".#st##......#st#..", "..#s#........#ss#.", "...#..........##.."],
-    ["..####..####..", "..#ha#..#ra#..", ".#ha#...#ah#..", ".#ss#...#st#..", ".###....#ss##.", "........####.."],
-    ["..####..####..", "..#ra#..#ra#..", "..#ah#..#ah#..", "..#st#..#st#..", "..#hs#..#sh#..", "...##....##..."]
-  ];
-  const tucked = ["...##.", "..#ff#", ".#Dgs#", "#dDdc#", "#cdd#", ".#cc#.", "..##.."];
-  const down = ["..##.", ".#Dd#", ".#dd#", "#cdc#", "#ds#.", "#ff#.", ".##.."];
-  const up = ["...##.", "..#ff#", "..#gs#", ".#sdD#", "#ddc#.", "#cc#..", ".##..."];
-  const out = ["...##.", "..#dd#", ".#DDc#", "#scd#.", "#ff#..", ".##..."];
+  [colors.s, colors.j, colors.h, colors.a, colors.r, colors.H] = uma.hair;
+  [colors.p, colors.P, colors.V, colors.l] = uma.iris;
+  [colors.t, colors.n, colors.m, colors.e] = uma.outfit;
+  [colors.A, colors.S, colors.T, colors.F, colors.R] = uma.sleeve;
+  const head = uma.grid.slice(0, 30), body = uma.grid.slice(30, 41), feet = uma.grid.slice(41);
 
-  const spread = [".##........", "#ff##......", ".#fgs####..", "..#scDDdd##", "....#dcccd#", ".....####.."];
-  const seated = [
-    ["..####..####..","..#ar#..#ra#..","..#ha#..#ah#..","..#st#..#ts#..","..#ms#..#sm#..","...##....##..."],
-    ["..####..####..",".#arh#..#ra#..","#mtha#..#ah#..","#ss##...#ts#..",".##.....#sm#..",".........##..."]
+  // The anchors are measured from the left edge. Only the limbs are mirrored.
+  const arms = {
+    hip:   [8, 30, ["..###.",".#TTA#","#TSAS#","#SSA#.","#RRF#.",".#FF#.","..##.."]],
+    loose: [9, 30, ["..##.",".#TT#",".#SS#","#SSA#","#RRA#","#FF#.",".##.."]],
+    tuck:  [10,31, ["....##.","...#FF#",".##RFF#","#TSSR#.","#ASS#..",".###..."]],
+    rest:  [10,30, ["...##.",".##FF#","#SSR##","#TSR#.","#AS#..",".##..."]],
+    out:   [6, 30, [".##.....","#FF###..",".#RRST##","..#TSSA#","...####."]],
+    up:    [7, 26, ["..##...",".#FF#..",".#FF#..",".#RR##.","..#STS#","..#ASS#","...###."]],
+    wave:  [6, 26, [".##.....","#FF#....","#FF#....",".#RR##..","..#STT##","...#ASS#","....###."]],
+    cup:   [8, 29, ["...##..","..#FF#.",".#RFF#.","#SSR###","#ASSST#",".#AAAS#","..####."]],
+    raise: [3, 24, [".##........","#FF#.......","#FFR#......",".#RRT#.....","..#TSS#....","...#TSS###.","....#TSSSS#",".....#AAAS#","......####."]],
+    reach: [2, 27, [".##.........","#FF##.......",".#FFR#####..","..#RSTTSSS##","...#ASSSSAA#","....#######."]]
+  };
+  const jump = ["....####..####....","...#ggf#..#fgg#...","..#Rn##....##nR#..",".#ntt#......#ttn#.","..###........###.."];
+  const boots = [
+    ["....####..####....","...#fgT#..#Tgf#...","..#Rnt#....#tnR#..",".#mtt#......#ttnm#",".###.........####."],
+    ["..####..####..",".#fgg#..#ff#..","#mtt#...#Rt#..",".###....#nm##.","........####.."]
   ];
+  const seated = [
+    ["..####..####..","..#fg#..#gf#..","..#Rn#..#nR#..","..#tm#..#mt#..","..#xt#..#tx#..","...##....##..."],
+    ["..####..####..",".#fgT#..#gf#..","#mtnR#..#nR#..","#xt##...#mt#..",".##.....#tx#..",".........##..."]
+  ];
+  const closed = ["ffffff","ffffff","ffffff","sffffs","f####f","ffggif"];
+  const happy = ["ffffff","fffffs","f####f","#ssff#","ffgggf","fggigf"];
+  const squint = ["ffffff","ffffss","ffssfD","s#ffff","ffssff","ffffss"];
   const bread = ["......###.", ".....#GGC#", "....#WWGC#", "...#GGCCB#", "..#WWGCB#.",
     ".#GGCCB#..", "#WWGCB#...", "#GGCB#....", "#CCB#.....", ".###......"];
-  const closed = ["fffffff","fffffff","fffffff","sfffffs","f#####f","fffffff"];
-  const happy = ["fffffff","ffffffs","ff####f","f#ssff#","sffgggf","ffggigf"];
-  const cup = [".GGGGGGG.", "GGWGCGGCG", "GCGGGGBCG", ".BCGGCBB.", "...CGC...", "....G....", "..CGGGC.."];
+  const cup = ["..########..","#GGWYYYGGGG#","G#GWYGGGCG#G","G#GYYGGGCG#G","#GGCGGGGBCG#",
+               "..#BCGGCBC#.","....#GG#....","...#CGGC#...","..#GGYYGG#..","..########.."];
   const star = ["..G..", ".GWG.", "GWWWG", ".GWG.", "..G.."];
   const plus = ["..k..", "..k..", "kkWkk", "..k..", "..k.."];
   const crystal = ["....W....", "...WJM...", "..WJJMN..", ".WJJJMMN.", "WJJWMMNNN",
@@ -1795,89 +2128,101 @@ function drawChibi() {
 
   names.forEach((name, frame) => {
     const {stride, wave, air, hands, seat, snack, heart, z, eyes, lift=0, bend=0, nod=0} = poses[name];
-    const {worry, cup:win, gain} = poses[name];
-    const {miss, tear, gem, phase} = poses[name];
+    const {worry, cup:win, gain, miss, tear, gem, phase} = poses[name];
     const pixels = Array.from({length:height}, () => []);
     function stamp(x, y, rows, flip = false) {
       rows.forEach((row, j) => {
+        if (y+j < 0 || y+j >= height) return;
         for (let i = 0; i < row.length; i++) {
           if (row[i] !== ".") pixels[y+j][x + (flip ? row.length-1-i : i)] = row[i];
         }
       });
     }
     const dy = bend - lift, headY = dy + nod;
-    stamp(stride === 1 || wave === 1 || air ? 1 : 2, 26 + dy, curls);
-    const legs = seat != null ? seated[seat ? 1 : 0] : air ? boots[0] :
-      stride != null ? boots[stride % 2] : boots[2];
-    stamp(18 - legs[0].length / 2, 39 - lift - (air ? 2 : 0), legs, stride >= 2 || seat === 2);
-    if (!nod) stamp(0, 2 + headY, head);
-    stamp(8, 29 + dy, dress);
-    if (nod) stamp(0, 2 + headY, head);
-    if (eyes) stamp(18, 19 + headY, eyes === "happy" ? happy : closed);
-    if (gem && phase > 0) {
-      stamp(2, 27 + dy - phase, spread);
-      stamp(23, 27 + dy - phase, spread, true);
+    const sad = worry != null || tear != null || miss != null;
+    const rightEye = uma.eyes.at(-1);
+    if (air || stride != null) {
+      const legs = air ? jump : boots[stride % 2];
+      stamp((width - legs[0].length) / 2, (air ? 39 : 40) - lift, legs, stride >= 2);
+    } else if (seat == null) {
+      stamp(0, 41 - lift, feet);
+    }
+    stamp(0, 30 + dy, body);
+    if (seat != null) stamp(11, 39, seated[seat ? 1 : 0], seat === 2);
+    stamp(0, headY, head);
+
+    // Keep the character's own expression unless this pose changes it.
+    for (const x of uma.eyes) {
+      const left = x !== rightEye;
+      if (eyes || miss != null)
+        stamp(x, 19 + headY, miss != null ? squint : eyes === "happy" ? happy : closed, left);
+      if (worry != null || tear != null) stamp(x, 17 + headY, ["ssfff.","ffssf."], left);
+      if (name === "resolve") stamp(x, 17, ["ffsss.","ssfff."], left);
+    }
+    if (sad) stamp(16, 26 + headY, ["fccf","cffc"]);
+    else if (seat != null && eyes === "closed") stamp(16, 26 + headY, ["ffff","fccf"]);
+    else if (snack === 2) stamp(16, 26 + headY, ["fccf","fggf"]);
+    else if (eyes === "happy") stamp(16, 26 + headY, ["cDDc","fggf"]);
+
+    function arm(which, right, dx = 0, offset = 0) {
+      const [x, y, rows] = arms[which];
+      stamp((right ? width - x - rows[0].length : x) + dx, y + dy + offset, rows, right);
+    }
+    if (air || (gem && phase > 0)) {
+      const gesture = phase >= 2 ? "raise" : "reach";
+      arm(gesture, false);
+      arm(gesture, true);
     } else if (miss != null || tear != null) {
-      stamp(8, 30 + dy, down);
-      if (tear === 3) stamp(22, 24 + dy, up);
-      else stamp(24, 30 + dy, down, true);
+      arm("loose", false);
+      arm(tear === 3 ? "up" : "loose", true, tear === 3 ? -2 : 0);
     } else if (win != null) {
-      stamp(8, 25 + dy, up, true);
-      stamp(22, 25 + dy, up);
-      stamp(13, 30 + dy, cup);
+      stamp(12, 29 + dy, cup);
+      arm("cup", false);
+      arm("cup", true);
       stamp(1, 9 + win * 4, star);
       stamp(30, 7 + win * 3, star);
       stamp(12 + win, 2 + win * 2, ["DD...k", "....k."]);
     } else if (gain != null) {
-      stamp(10, 29 + dy, tucked);
-      stamp(23, 26 + dy, up);
+      arm("tuck", false);
+      arm("up", true);
       stamp(30, 17 - gain * 5, plus);
       stamp(1, 12 - gain * 3, gain === 1 ? star : [".G.", "GWG", ".G."]);
-    } else if (air) {
-      stamp(2, 27 + dy, spread);
-      stamp(23, 27 + dy, spread, true);
     } else if (stride != null) {
-      stamp(7, 30 + dy, stride < 2 ? out : down);
-      stamp(24, 30 + dy, stride >= 2 ? out : down, true);
+      arm(stride < 2 ? "out" : "loose", false);
+      arm(stride >= 2 ? "out" : "loose", true);
     } else if (seat != null) {
-      stamp(9, 33, down);
-      stamp(22, 33, down, true);
+      arm("loose", false, 0, 3);
+      arm("loose", true, 0, 3);
     } else if (snack != null) {
-      stamp(10, 30, tucked);
-      stamp(20, 30, tucked, true);
+      arm("tuck", false);
+      arm("tuck", true);
       stamp(12, snack === 1 ? 25 : 28, snack === 2 ? bread.slice(2) : bread);
       stamp(11, 32, ["#ff#", "#fg#", ".##."]);
       stamp(19, 31, [".##.", "#ff#", "#gf#", ".##."]);
+    } else if (hands) {
+      arm("tuck", false, 1);
+      arm("tuck", true, -1);
     } else {
-      stamp(hands ? 12 : 10, 29 + dy, tucked);
+      arm(uma.arms[0], false);
       if (wave != null) {
-        stamp(24 + wave % 2, 26 + dy, up);
+        arm(wave % 2 ? "wave" : "up", true);
         stamp(31, 21 - wave, wave % 2 ? [".y.", "yWy", ".y."] : ["y"]);
       } else {
-        stamp(hands ? 18 : 20, 29 + dy, tucked, true);
+        arm(uma.arms[1], true);
       }
     }
     if (heart != null) stamp(29, 15 - heart * 5, [".D.D.", "DWiDD", "DiDDd", ".DDd.", "..d.."]);
     if (z != null) stamp(29 + z, 15 - z * 5, ["LLLL", "..v.", ".v..", "LLLL"]);
-    if (worry != null) {
-      stamp(20, 17 + headY, ["afff", "faaf"]);
-      stamp(16, 26 + headY, ["faaa", "afff"]);
-      stamp(30, 12 + worry * 3, [".u..", ".uu.", "uWuu", "uUuU", ".UU."]);
-    }
+    if (worry != null) stamp(30, 12 + worry * 3, [".u..", ".uu.", "uWuu", "uUuU", ".UU."]);
     if (miss != null) {
-      stamp(18, 19 + headY, ["fffffff","fffffss","fffssfD","ss#ffff","fffssff","fffffss"]);
-      stamp(16, 26 + headY, ["faaa", "afff"]);
       stamp(28, 8 + miss * 2, ["DD...DD","iDD.DDi",".iDDDi.","..iDi..",".iDDDi.","iDD.DDi","DD...DD"]);
       stamp(1, 16 - miss * 3, miss === 1 ? star : [".G.", "GWG", ".G."]);
     }
     if (tear != null) {
-      stamp(20, 17 + headY, ["afff","faaf"]);
-      stamp(16, 26 + headY, ["faaa","afff"]);
-      if (tear < 3) stamp(20, 23 + headY, ["uWWuu", ".U..u"]);
-      if (tear === 1 || tear === 2) stamp(23, 24 + headY + tear, ["u.", "Wu", "uU"]);
-      if (tear === 3) stamp(22, 24 + headY, [".##.", "#ff#", "#gs#", "#dd#"]);
+      if (tear < 3) stamp(rightEye, 23 + headY, ["uWWuu", ".U..u"]);
+      if (tear === 1 || tear === 2) stamp(rightEye + 3, 24 + headY + tear, ["u.", "Wu", "uU"]);
+      if (tear === 3) stamp(rightEye + 2, 24 + headY, [".##.", "#ff#", "#gs#", "#SA#"]);
     }
-    if (name === "resolve") stamp(19, 17, ["fffaaf", "faafff"]);
     if (gem) {
       [colors.M, colors.J, colors.N] = gem;
       // The crystal rises from her hands and bursts into matching sparks.
@@ -1902,8 +2247,7 @@ function drawChibi() {
       }
     }
   });
-  $("ovchibi").querySelector("canvas").getContext("2d")
-    .drawImage(sheet.canvas, 3, 1, 30, 30, 0, 0, 30, 30);
+  if (portraitOnly) return;
   return Object.fromEntries(names.map((name, i) => [name, (100 * i / (names.length - 1)) + "% 0"]));
 }
 
@@ -1976,10 +2320,72 @@ function chibiStop(layer, runner, previous, pointer, recent) {
   return stops.reduce((best, s) => s.cost < best.cost ? s : best);
 }
 
+function initChibiMenu(canvas) {
+  const button = $("ovchibi"), menu = $("chibiMenu"), visible = $("chibiVisible");
+  const choices = $("chibiChoices"), icon = button.querySelector("canvas").getContext("2d");
+  let selected = "rice";
+  visible.checked = true;
+  try {
+    const saved = localStorage.getItem("gm-chibi-uma");
+    if (Object.hasOwn(chibis, saved)) selected = saved;
+    visible.checked = localStorage.getItem("gm-chibi") !== "off";
+  } catch {}
+
+  function positionMenu() {
+    const rect = button.getBoundingClientRect();
+    menu.style.setProperty("--top", rect.bottom + 5 + "px");
+    menu.style.setProperty("--center", rect.left + rect.width / 2 + "px");
+  }
+  menu.onbeforetoggle = e => {
+    button.setAttribute("aria-expanded", String(e.newState === "open"));
+    if (e.newState === "open") positionMenu();
+  };
+  window.addEventListener("resize", () => {
+    if (menu.matches(":popover-open")) positionMenu();
+  });
+  function update() {
+    document.documentElement.classList.toggle("chibi", visible.checked);
+    button.title = "Choose chibi · " + chibis[selected].name + (visible.checked ? "" : " (hidden)");
+    button.setAttribute("aria-label", button.title);
+    for (const option of choices.children)
+      option.setAttribute("aria-pressed", String(option.value === selected));
+    icon.clearRect(0, 0, 30, 30);
+    icon.drawImage(canvas, 3, 0, 30, 30, 0, 0, 30, 30);
+  }
+  function save() {
+    update();
+    try {
+      localStorage.setItem("gm-chibi", visible.checked ? "on" : "off");
+      localStorage.setItem("gm-chibi-uma", selected);
+    } catch {}
+    menu.hidePopover();
+    button.focus({preventScroll:true});
+  }
+  visible.onchange = save;
+  for (const [id, uma] of Object.entries(chibis)) {
+    const option = document.createElement("button"), portrait = document.createElement("canvas");
+    option.value = id;
+    portrait.setAttribute("aria-hidden", "true");
+    drawChibi(id, portrait, true);
+    option.append(portrait, uma.name);
+    option.onclick = () => {
+      // All sheets use the same poses. Swap pixels while a reaction is playing.
+      if (id !== selected) drawChibi(id, canvas);
+      selected = id;
+      visible.checked = true;
+      save();
+    };
+    choices.append(option);
+  }
+  const frames = drawChibi(selected, canvas);
+  update();
+  return frames;
+}
+
 function initChibi(preview) {
-  const frames = drawChibi();
-  const layer = $("chibi"), runner = layer.querySelector(".runner"), button = $("ovchibi");
+  const layer = $("chibi"), runner = layer.querySelector(".runner");
   const canvas = runner.querySelector("canvas");
+  const frames = initChibiMenu(canvas);
   const motion = matchMedia("(prefers-reduced-motion: no-preference)");
   const idle = {
     wave:  [175, "still wave1 wave2 wave3 wave4 wave1 wave2 wave3 wave4 still blink still"],
@@ -2177,19 +2583,6 @@ function initChibi(preview) {
     layer.style.removeProperty("--pointer");
   });
 
-  function show(on) {
-    document.documentElement.classList.toggle("chibi", on);
-    button.setAttribute("aria-pressed", String(on));
-    button.title = (on ? "Hide" : "Show") + " Chibi Rice Shower when unfolded";
-  }
-  let enabled = true;
-  try { enabled = localStorage.getItem("gm-chibi") !== "off"; } catch {}
-  show(enabled);
-  button.onclick = () => {
-    enabled = !enabled;
-    show(enabled);
-    try { localStorage.setItem("gm-chibi", enabled ? "on" : "off"); } catch {}
-  };
   if (preview) window.previewReaction = name => Object.hasOwn(reactions, name) && react(name, true);
 
   // The hub can re-send a result on reconnect, a choice preview or a re-score.
@@ -2243,7 +2636,7 @@ if (document.documentElement.classList.contains("overlay")) {
     preview.set_opacity($("ovop").value / 100);
     $("ovclose").title = "Close preview";
     bar.onpointerdown = e => {
-      if (e.target.closest("button,input") || e.button !== 0) return;
+      if (e.target.closest("button,input,#chibiMenu") || e.button !== 0) return;
       const x = window.frameElement.offsetLeft - e.screenX, y = window.frameElement.offsetTop - e.screenY;
       bar.setPointerCapture(e.pointerId);
       bar.onpointermove = m => preview.move(x + m.screenX, y + m.screenY);
