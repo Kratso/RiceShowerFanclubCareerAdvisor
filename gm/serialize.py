@@ -229,7 +229,8 @@ def _skill(o) -> dict:
     return {"id": o.id, "name": o.name, "price": o.price, "total": o.total or o.price, "hint": o.hint,
             "value": round(o.value, 2), "needs": list(o.needs), "need_names": list(o.need_names),
             "why": [w for w in o.why if w], "rating": round(getattr(o, "rating", 0.0)),
-            "tt": round(getattr(o, "tt", 0.0)), "tt_score": round(getattr(o, "tt_score", 0.0))}
+            "tt": round(getattr(o, "tt", 0.0)), "tt_score": round(getattr(o, "tt_score", 0.0)),
+            "spark": round(getattr(o, "spark", 0.0), 3), "spark_target": getattr(o, "spark_target", "")}
 
 
 def _skill_list(picks) -> list[dict]:
@@ -337,7 +338,8 @@ def final_dict(state: RunState, advice: Advice) -> dict | None:
     return {"sp": state.skill_pts, "sp_coming": state.ending_sp_left, "sp_total": k.sp_end,
             "stats_coming": state.ending_stats_left, "stats_rating_coming": stats_gain,
             "now": now, "goal": goal, "objective": k.objective, "activity": after(k.end_plan),
-            "rating": after(k.rating_plan)}
+            "rating": after(k.rating_plan), "parent": after(k.parent_plan) if k.parent else None,
+            "parent_info": k.parent}
 
 
 def skills_dict(a) -> dict | None:
@@ -354,6 +356,8 @@ def skills_dict(a) -> dict | None:
         "plan": _skill_list(a.end_plan), "plan_cost": sum(o.price for o in a.end_plan),
         "rating_plan": _skill_list(a.rating_plan), "rating_plan_cost": sum(o.price for o in a.rating_plan),
         "rating_plan_gain": None if not a.rating_plan else round(_rating_gain(a.rating_plan)),
+        "parent_plan": _skill_list(a.parent_plan), "parent_plan_cost": sum(o.price for o in a.parent_plan),
+        "parent_plan_gain": round(_rating_gain(a.parent_plan)), "parent": a.parent,
         "plan_rating_gain": None if not a.end_plan else round(_rating_gain(a.end_plan)),
         "now": _skill_list(a.buy_now), "now_why": a.now_why,
         "evolutions": [{"name": e.name, "rank": e.rank, "base": e.base_name, "base_owned": e.base_owned,

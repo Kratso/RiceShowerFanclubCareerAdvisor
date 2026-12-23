@@ -52,6 +52,23 @@ def chance(trio, key):
     return (1 - miss) * 0.2 * 1.1 ** carriers
 
 
+# Chance that a learned skill becomes a white spark, by its tier, x1.1 per ancestor (both parents
+# and all four grandparents) with that spark. Recorded spark rolls: 173 sparks, 171 predicted.
+SPARK_CHANCE = {"white": 0.20, "double": 0.25, "gold": 0.40}
+STAR_ODDS = {1: 0.40, 2: 0.52, 3: 0.08}          # stars of a spark that hits, on the same rolls
+
+
+def spark_chance(tier, key, ancestors):
+    return min(1.0, SPARK_CHANCE[tier] * 1.1 ** sum(key in a for a in ancestors))
+
+
+def spark_gain(key, parents):
+    """What spark `key` on a new veteran adds to her preset rating, before the must / nice weight,
+    averaged over its stars. `parents`: the factors of her two parents."""
+    trio = [{}, *parents]
+    return sum(p * chance([{key: n}, *parents], key) for n, p in STAR_ODDS.items()) - chance(trio, key)
+
+
 def rank_inputs(records, cards, names):
     keys = [k - 20000 for k in names if 20000 < k < 30000]
     people = []

@@ -162,9 +162,14 @@ class Hub:
             self.finish = None                 # a new career started
         self.last_state, self.last_origin = ev.state, ev.origin
         try:
+            plan = self.planner.context(self.store(), self.cfg) if self.planner else {}
+            if self.planner and self.sparks:           # the parent skill list (gm.skills.ParentGoal)
+                self.cfg["parent_goal"] = dict(
+                    name=plan.get("preset"), must=plan.get("must"), nice=plan.get("nice"),
+                    parents=self.sparks.legacies(self.lineage, self.planner.rentals, self.planner.rental_ids))
             data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
             if self.planner:
-                data["careerPlan"] = self.planner.context(self.store(), self.cfg)
+                data["careerPlan"] = plan
                 data["sparkPresets"] = self.planner.preset_names()
             if ev.state.inspirations:
                 roster = self.sparks.roster.get("rows", []) if self.sparks else []

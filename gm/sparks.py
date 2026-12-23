@@ -205,10 +205,10 @@ class SparkStore:
             self._rank()
             self.rev += 1
 
-    def offer_data(self, lineage, offers, rentals=(), rental_ids=None):
-        """Treat each roll as a future parent, using the current trainee's two legacies."""
+    def legacies(self, lineage, rentals=(), rental_ids=None):
+        """The trainee's two parents as roster rows, None for one that can't be identified."""
         with self.lock:
-            card, a, b = lineage or (0, None, None)
+            _, a, b = lineage or (0, None, None)
             roster = {v["trained_chara_id"]: v for v in self.roster.get("rows", [])}
             # A guest's game ID can collide with owned IDs. Only resolve
             # an unambiguous missing slot, never replace an owned match.
@@ -218,15 +218,22 @@ class SparkStore:
                 matches = [r for r in rentals if rental_ids.get(r["trained_chara_id"])==key]
                 if len(matches)==1:
                     roster[key] = matches[0]
-            parents = [{"position_id": position, "factor_info_array": roster.get(key, {}).get("factor_info_array", [])}
-                       for position, key in ((10, a), (20, b))]
+            return [roster.get(a), roster.get(b)]
+
+    def offer_data(self, lineage, offers, rentals=(), rental_ids=None):
+        """Treat each roll as a future parent, using the current trainee's two legacies."""
+        with self.lock:
+            card, a, b = lineage or (0, None, None)
+            legacies = self.legacies(lineage, rentals, rental_ids)
+            parents = [{"position_id": position, "factor_info_array": (row or {}).get("factor_info_array", [])}
+                       for position, row in zip((10, 20), legacies)]
             rows = [dict(trained_chara_id=o["lottery_id"], card_id=card or 0, rank_score=0,
                          factor_info_array=o["factor_info_array"], succession_chara_array=parents)
                     for o in offers if isinstance(o, dict) and o.get("lottery_id") and o.get("factor_info_array")]
             cards = {int(i): s for i, s in self.catalog.get("cards", {}).items()}
             names = {int(i): s for i, s in self.catalog.get("names", {}).items()}
             return {"offers": rank_inputs(rows, cards, names),
-                    "complete": bool(names and a and b and a in roster and b in roster and a != b)}
+                    "complete": bool(names and a and b and all(legacies) and a != b)}
 
     def import_presets(self, entries):
         """Validate the entire batch before writing. Imports never replace an existing preset."""

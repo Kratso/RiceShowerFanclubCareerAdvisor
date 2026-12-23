@@ -115,6 +115,30 @@ class Skills(unittest.TestCase):
             self.assertEqual(ids, sorted(ids, key=lambda s: self.m.skill_meta[s].order), key)
             self.assertEqual(ids, [o["id"] for o in after[key]], key)
 
+    def test_parent_list_buys_the_preset_sparks(self):
+        self.s.skill_tips, self.s.turn = {}, 78
+        names = ("Pace Chaser Corners ○", "On the Attack", "Corner Adept ○", "Right-Handed ○")
+        for n in names:
+            self.tip(n, 4)
+        spark = {n: self.m.skill_spark[self.m.skill_meta[self.id[n]].group] for n in names}
+        must, nice = "Right-Handed ○", "Corner Adept ○"
+        carrier = {"factor_info_array": [{"factor_id": (20000 + spark[must]) * 100 + 2}],
+                   "succession_chara_array": [{"position_id": p, "factor_info_array": []} for p in (10, 20)]}
+        self.cfg["parent_goal"] = {"name": "P", "must": [spark[must]], "nice": [spark[nice]], "parents": [carrier, carrier]}
+        self.s.skill_pts = skills.price(self.id[must], self.s)
+        adv = skills.advise(self.s, self.cfg)
+        self.assertEqual([o.name for o in adv.parent_plan], [must])           # weak on track, but the spark wanted
+        got = adv.parent_plan[0]
+        self.assertEqual((got.spark_target, round(got.spark, 3)), ("must", round(.2 * 1.1 ** 2, 3)))
+        self.assertTrue(adv.parent["complete"])
+        self.assertGreater(adv.parent["sparks"]["parent"]["must"], 0)
+        self.s.skill_pts = 2000                                               # leftover SP still buys the rest
+        self.assertLessEqual(set(names), {o.name for o in skills.advise(self.s, self.cfg).parent_plan})
+        del self.cfg["parent_goal"]                                           # no preset: any white spark
+        adv = skills.advise(self.s, self.cfg)
+        self.assertIsNone(adv.parent["preset"])
+        self.assertGreaterEqual(adv.parent["sparks"]["parent"]["all"], adv.parent["sparks"]["goal"]["all"])
+
     def test_plan_stays_in_budget(self):
         self.s.skill_tips = {}
         for n in ("Pace Chaser Corners ○", "On the Attack", "Mile Straightaways ○", "Shifting Gears"):

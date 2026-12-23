@@ -22,6 +22,8 @@ Value (1.0 = a white speed / acceleration skill that fits the run):
 The end-of-run list is the best set within the SP (group knapsack, tiers bought in order). Buy
 now only what that list would buy anyway and whose price can't drop much more (hint 4+), before
 the scenario races or when Ramonu wants velocity skills.
+
+The parent list spends the same SP on white sparks instead: ParentGoal.
 """
 from __future__ import annotations
 
@@ -351,6 +353,8 @@ class SkillOption:
     rating: float = 0.0                              # rating it adds, lower tiers it needs included (gm.rating)
     tt: float = 0.0                                  # TT points per session from its activations (gm.activation)
     tt_score: float = 0.0                            # tt + its rating at the measured rate: the TT objective
+    spark: float = 0.0                               # chance it leaves its white spark (gm.spark_rating)
+    spark_target: str = ""                           # that spark in the run's preset: must | nice
 
 
 def offered(state: RunState, m=None) -> set[int]:
@@ -485,6 +489,61 @@ def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
     return sorted(picks, key=lambda o: (-o.value, o.price))
 
 
+PARENT_WEIGHT = {"must": 1.0, "nice": 0.5}   # as the preset rating counts them (web/presets.html)
+OTHER_SPARK = 0.02                           # a spark outside the preset: only for SP nothing wanted can use
+
+
+def spark_tier(meta) -> str:
+    return "gold" if meta.rarity == 2 else "double" if meta.group_rate == 2 else "white"
+
+
+class ParentGoal:
+    """The run as a future parent: how much each skill is expected to add to her preset rating
+    through its white spark. `cfg["parent_goal"]` (web.app): the preset's name, must and nice
+    targets, and the two parents' roster rows. Without a preset every spark counts the same."""
+
+    def __init__(self, cfg: dict, m):
+        from . import spark_rating as sr
+        g = cfg.get("parent_goal") or {}
+        self.m, self.sr, self.name = m, sr, g.get("name")
+        self.target = {**dict.fromkeys(g.get("nice") or (), "nice"), **dict.fromkeys(g.get("must") or (), "must")}
+        rows = list(g.get("parents") or ())
+        self.complete = len(rows) == 2 and all(rows)
+        lines = [sr.family(r) if r else [{}] for r in rows]
+        self.ancestors = [member for line in lines for member in line]
+        self.parents = ([line[0] for line in lines] + [{}, {}])[:2]
+
+    def key(self, sid: int) -> int | None:
+        meta = self.m.skill_meta.get(sid)
+        return self.m.skill_spark.get(meta.group) if meta is not None and meta.group_rate > 0 else None
+
+    def chance(self, sid: int) -> float:
+        key = self.key(sid)
+        return 0.0 if key is None else self.sr.spark_chance(spark_tier(self.m.skill_meta[sid]), key, self.ancestors)
+
+    def wanted(self, sid: int) -> str:
+        return self.target.get(self.key(sid), "")
+
+    def value(self, sid: int, _level: int = 1) -> float:
+        key = self.key(sid)
+        if key is None:
+            return 0.0
+        weight = PARENT_WEIGHT.get(self.target.get(key), OTHER_SPARK) if self.target else 1.0
+        return weight * self.chance(sid) * (self.sr.spark_gain(key, self.parents) if self.target else 1.0)
+
+    def outlook(self, state: RunState, picks) -> dict:
+        """The white sparks to expect once `picks` are bought, the skills already held included."""
+        from . import rating
+        top: dict[int, float] = {}
+        for sid in rating.with_purchase(rating.held_skills(state), [o.id for o in picks], self.m):
+            key = self.key(sid)
+            if key is not None:
+                top[key] = max(top.get(key, 0.0), self.chance(sid))
+        by = {t: [p for k, p in top.items() if self.target.get(k, "") == t] for t in ("must", "nice")}
+        return {"must": round(sum(by["must"]), 2), "nice": round(sum(by["nice"]), 2),
+                "any_must": round(1 - math.prod(1 - p for p in by["must"]), 3), "all": round(sum(top.values()), 2)}
+
+
 def _prune(table: dict) -> dict:
     """Keep only entries that beat every cheaper one."""
     out, top = {}, -1.0
@@ -504,6 +563,8 @@ class SkillAdvice:
     evolutions: list[Evolution]
     rating_plan: list[SkillOption] = field(default_factory=list)   # the best rating for sp_end
     options: list[SkillOption] = field(default_factory=list)       # everything the shop offers now
+    parent_plan: list[SkillOption] = field(default_factory=list)   # the best preset spark rating as a parent
+    parent: dict | None = None                                     # preset, parents known, sparks to expect per list
     objective: str = "activity"                                    # what end_plan maximises: activity | tt
     tt: dict | None = None                                         # TT slot, style, Wit and rates (objective tt)
 
@@ -556,5 +617,16 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     if m.skill_grade:                # the rating list, live: what rate maxxing would buy with the SP at T78
         from . import rating
         rplan = plan(state, cfg, sp_end, opts, m, values=rating.option_values(opts, state, m))
+    pplan, parent = [], None
+    if m.skill_spark:                # the parent list: the white sparks the run's preset wants
+        from . import rating
+        goal = ParentGoal(cfg, m)
+        for o in opts:
+            o.spark, o.spark_target = goal.chance(o.id), goal.wanted(o.id)
+        pplan = plan(state, cfg, sp_end, opts, m, values=rating.option_steps(opts, state, m, goal.value))
+        parent = {"preset": goal.name if goal.target else None, "complete": goal.complete,
+                  "sparks": {"goal": goal.outlook(state, end), "rating": goal.outlook(state, rplan),
+                             "parent": goal.outlook(state, pplan)}}
     tt_info = None if tt is None else {k: tt[k] for k in ("slot", "style", "wit", "rates")}
-    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts, objective, tt_info)
+    return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts,
+                       pplan, parent, objective, tt_info)

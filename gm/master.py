@@ -188,6 +188,7 @@ class Master:
         # trainee card: [(evolved skill id, talent rank, [(num, sub_num, condition id)])].
         self.skill_meta: dict[int, SkillMeta] = {}
         self.skill_groups: dict[int, list[int]] = {}
+        self.skill_spark: dict[int, int] = {}      # skill group -> its white spark, as preset target keys (gm.spark_rating)
         self.card_skill_set: dict[int, list[tuple[int, int]]] = {}
         self.upgrades: dict[int, list[tuple[int, int, list[tuple[int, int, int]]]]] = {}
         self.upgrade_text: dict[int, str] = {}       # text_data 290: evolution condition texts
@@ -355,6 +356,14 @@ class Master:
                 self.skill_groups.setdefault(grp, []).append(sid)
             for ids in self.skill_groups.values():
                 ids.sort(key=lambda s: self.skill_meta[s].group_rate)
+            try:    # enhanced scenario sparks hint the same skill as the plain one: keep the plain (lowest)
+                for key, sid in q("select distinct f.factor_group_id, e.value_1 from succession_factor f "
+                                  "join succession_factor_effect e using(factor_group_id) "
+                                  "where f.factor_type = 4 and e.target_type = 41 order by f.factor_group_id"):
+                    if sid in self.skill_meta:
+                        self.skill_spark.setdefault(self.skill_meta[sid].group, key - 20000)
+            except sqlite3.Error:
+                self.skill_spark = {}
             for card, sid, rank in q("select c.id, a.skill_id, a.need_rank from card_data c "
                                      "join available_skill_set a on a.available_skill_set_id = c.available_skill_set_id"):
                 self.card_skill_set.setdefault(card, []).append((sid, rank))

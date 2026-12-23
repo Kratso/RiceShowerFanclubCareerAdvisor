@@ -478,7 +478,9 @@ html.overlay.chibi:not(.compact) #chibi {
 #final .fbtn { margin-left: auto; background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
   padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
 #final .fbtn:hover { border-color: var(--blue); }
-#final .flists { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#final .flists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.want { font-size: 11px; padding: 0 5px; border-radius: 8px; border: 1px solid var(--good); color: var(--good); }
+.want.nice { border: 1px dashed var(--dim); color: var(--dim); }
 #final .fl { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
 #final .fl.best { border-color: var(--gold); }
 #final .fl .h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
@@ -486,7 +488,7 @@ html.overlay.chibi:not(.compact) #chibi {
 #final .fl .h .r { margin-left: auto; text-align: right; }
 #final .fl .h .r b { font-size: 18px; }
 #final .row { display: grid; grid-template-columns: 1fr 52px 54px; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
-#final .row span:not(:first-child) { text-align: right; font-family: var(--mono); color: var(--dim); }
+#final .row > span:not(:first-child) { text-align: right; font-family: var(--mono); color: var(--dim); }
 #final .row .g { color: var(--gold) !important; }
 #final .row.tt { grid-template-columns: 1fr 48px 50px 56px; }
 #final .row .w { color: var(--dim); font-size: 12px; }
@@ -915,6 +917,17 @@ function mergeTiers(list) {
             incl: (o.need_names || []).length ? o.need_names : low.map(x => x.name)};
   });
 }
+// The parent list: the preset's must / nice sparks, and how many a list should leave.
+const pct = p => `${Math.round(100 * p)}%`;
+const wantTag = o => o.spark_target ? ` <span class="want ${o.spark_target}">${o.spark_target}</span>` : "";
+const sparkOdds = o => `<span class="v" title="Chance this skill leaves its white spark (parents and grandparents with it included)">${o.spark ? pct(o.spark) : "–"}</span>`;
+const sparkOutlook = (p, which) => {
+  const s = p.sparks[which];
+  return p.preset ? `≈${s.must.toFixed(1)} must · ${s.nice.toFixed(1)} nice sparks` : `≈${s.all.toFixed(1)} white sparks`;
+};
+const parentNote = p => (p.preset ? `Best odds for the ${esc(p.preset)} preset. Spark totals include skills already learned.`
+    : `No spark preset on this run: this list aims for the most white sparks. Pick a preset in the goal editor.`)
+  + (p.complete ? "" : " Parents not identified, so their bonus to the odds is left out.");
 function renderSkills(d) {
   const el = $("skills"), k = d.skills;
   const focused = skillFocus && !!(k || d.final);
@@ -931,29 +944,34 @@ function renderSkills(d) {
   const old = el.querySelector("details");
   if (old && !old.hasAttribute("data-focused")) skillsOpen = old.open;
   const tt = k.objective === "tt", rview = skillsView === "rating" && k.rating_plan.length;
+  const pview = skillsView === "parent" && k.parent;
   const val = o => tt ? `<span class="v" title="TT points per session: ${o.tt} from activations + ${o.rating} rating at ${k.tt.points_per_rating} per point">${fmt(o.tt_score)}</span>`
                       : `<span class="v">${o.value.toFixed(1)}</span>`;
-  const row = o => `<div class="sk"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
-    + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span>${val(o)}`
+  const row = o => `<div class="sk"><span>${esc(o.name)}${pview ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+    + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span>${pview ? sparkOdds(o) : val(o)}`
     + `<span class="rt" title="Rating it adds (lower tiers it needs included)">${o.rating ? "+" + o.rating : ""}</span>`
-    + (o.why.length ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
+    + (o.why.length && !pview ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
   const evo = k.evolutions.map(e => {
     const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.current}/${c.total}</span>`).join(" or ")).join(" · ");
     const base = e.base ? (e.base_owned ? `${esc(e.base)} ✓` : `<span class="no">buy ${esc(e.base)}</span>`) : "";
     return `<div class="evo"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}: ${base}${base && conds ? " · " : ""}${conds}</div>`;
   }).join("");
-  const list = rview ? k.rating_plan : k.plan, cost = rview ? k.rating_plan_cost : k.plan_cost;
+  const list = pview ? k.parent_plan : rview ? k.rating_plan : k.plan;
+  const cost = pview ? k.parent_plan_cost : rview ? k.rating_plan_cost : k.plan_cost;
   const goal = tt ? `TT · ${esc(k.tt.slot)}` : "goal";
-  const tabs = k.rating_plan.length ? `<div class="sktabs"><button data-v="goal" class="${rview ? "" : "on"}">${goal} list</button>`
-    + `<button data-v="rating" class="${rview ? "on" : ""}">rating list</button>`
-    + `<span class="w">${rview ? `+${fmt(k.rating_plan_gain)} rating` : `+${fmt(k.plan_rating_gain)} rating`}`
-    + (tt ? ` · ≈${fmt(rview ? k.tt.rating_plan_points : k.tt.plan_points)} TT pts/session` : "")
-    + (rview && k.plan_rating_gain != null ? ` (goal list +${fmt(k.plan_rating_gain)})` : "") + `</span></div>` : "";
-  const ttnote = tt ? `<div class="w">TT points per session (${esc(k.tt.slot)}, ${esc(k.tt.style)}, Wit ${k.tt.wit}): activations × ${k.tt.per_base_point}`
+  const tabs = k.rating_plan.length || k.parent ? `<div class="sktabs"><button data-v="goal" class="${rview || pview ? "" : "on"}">${goal} list</button>`
+    + (k.rating_plan.length ? `<button data-v="rating" class="${rview ? "on" : ""}">rating list</button>` : "")
+    + (k.parent ? `<button data-v="parent" class="${pview ? "on" : ""}">parent list</button>` : "")
+    + `<span class="w">${pview ? `+${fmt(k.parent_plan_gain)} rating` : rview ? `+${fmt(k.rating_plan_gain)} rating` : `+${fmt(k.plan_rating_gain)} rating`}`
+    + (tt && !pview ? ` · ≈${fmt(rview ? k.tt.rating_plan_points : k.tt.plan_points)} TT pts/session` : "")
+    + (rview && k.plan_rating_gain != null ? ` (goal list +${fmt(k.plan_rating_gain)})` : "")
+    + (k.parent ? ` · ${sparkOutlook(k.parent, pview ? "parent" : rview ? "rating" : "goal")}` : "") + `</span></div>`
+    + (pview ? `<div class="w">${parentNote(k.parent)}</div>` : "") : "";
+  const ttnote = tt && !pview ? `<div class="w">TT points per session (${esc(k.tt.slot)}, ${esc(k.tt.style)}, Wit ${k.tt.wit}): activations × ${k.tt.per_base_point}`
     + ` with bonuses, + rating × ${k.tt.points_per_rating} (${esc(k.tt.source)})</div>` : "";
   const rows = mergeTiers(list).map(row).join("");
   el.innerHTML = `<details${focused ? " open data-focused" : skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
-    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${rview ? "rating" : "end-of-run"} list ${list.length} skills, ${cost} SP</summary>`
+    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${pview ? "parent" : rview ? "rating" : "end-of-run"} list ${list.length} skills, ${cost} SP</summary>`
     + tabs + (focused ? rows + evo + ttnote : ttnote + evo + rows) + `</details>`;
   el.querySelectorAll(".sktabs button").forEach(b => b.onclick = e => { e.preventDefault(); skillsView = b.dataset.v; renderSkills(d); });
 }
@@ -997,21 +1015,23 @@ function renderFinal(d) {
   const sp = f.sp_coming ? `${fmt(f.sp)} SP + ~${fmt(f.sp_coming)} from the ending events = <b>${fmt(f.sp_total)}</b> to spend`
                          : `<b>${fmt(f.sp)}</b> SP to spend`;
   const stc = f.stats_coming ? ` · the ending events add ~${f.stats_coming} to each stat (≈+${fmt(f.stats_rating_coming)} rating, in the lists below)` : "";
-  const list = (L, title, other) => {
-    const tt = L.tt != null;
-    const rows = mergeTiers(L.skills).map(o => `<div class="row${tt ? " tt" : ""}"><span>${esc(o.name)}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+  const pi = f.parent_info;
+  const list = (L, title, other, which) => {
+    const par = which === "parent", tt = L.tt != null || par;
+    const rows = mergeTiers(L.skills).map(o => `<div class="row${tt ? " tt" : ""}"><span>${esc(o.name)}${par ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
       + `<span>${o.cost}</span><span class="g">${o.rating ? "+" + o.rating : ""}</span>`
-      + (tt ? `<span title="TT points per session, rating included">${fmt(o.tt_score)}</span>` : "") + `</div>`).join("");
+      + (par ? sparkOdds(o) : tt ? `<span title="TT points per session, rating included">${fmt(o.tt_score)}</span>` : "") + `</div>`).join("");
     const d0 = L.score - n.score, ev = L.with_evolutions;
     const evo = (L.evolutions || []).length ? `<div class="note">Then the evolution pick: ${L.evolutions.map(e => `${esc(e.name)} <span class="g">+${e.rating}</span>`).join(" · ")}`
       + ` → <b>${esc(ev.grade)} ${fmt(ev.score)}</b></div>` : "";
-    const b = L.boundary;
+    const b = par ? null : L.boundary;
     const left = f.sp_total - L.cost;
     const bnd = b ? `<div class="note"><b>${esc(b.name)}</b> (${b.cost} SP, +${b.rating}) would reach ${esc(b.grade)}`
       + (b.fits ? ": it fits in the SP left" : `, but the list leaves only ${left} SP`) + `</div>` : "";
-    const best = L.score >= other.score;
+    const best = other && L.score >= other.score;
     return `<div class="fl${best ? " best" : ""}"><div class="h">${rankBadge(L.grade, 34)}<div><div class="t">${esc(title)}</div>`
-      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · ${L.tt != null ? `≈${fmt(L.tt)} TT pts/session` : `value ${L.value.toFixed(1)}`}</div></div>`
+      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · ${L.tt != null ? `≈${fmt(L.tt)} TT pts/session` : `value ${L.value.toFixed(1)}`}</div>`
+      + (pi ? `<div class="fsub">${sparkOutlook(pi, which)}</div>` : "") + `</div>`
       + `<div class="r"><b class="num">${fmt(L.score)}</b><div class="fsub num">${d0 >= 0 ? "+" : ""}${fmt(d0)}${L.next_grade ? ` · ${fmt(L.to_next)} to ${esc(L.next_grade)}` : ""}</div></div></div>`
       + (rows || `<div class="fsub">nothing to buy</div>`) + evo + bnd + `</div>`;
   };
@@ -1022,7 +1042,10 @@ function renderFinal(d) {
     + `<div class="fsub">${n.next_grade ? `${fmt(n.to_next)} to ${esc(n.next_grade)}` : "top grade"} · stats ${fmt(n.parts.stats)} · skills ${fmt(n.parts.skills)} · unique ${fmt(n.parts.unique)}</div>`
     + `<div class="rbar"><i style="width:${bandPct(n).toFixed(0)}%"></i></div><div class="fsub" style="margin-top:4px">${sp}${stc}</div></div>`
     + `<button class="fbtn" id="fall">${finalShowAll ? "Hide the rest" : "Show everything"}</button></div>`
-    + `<div class="flists">${list(A, "For " + (f.goal || "the run"), R)}${list(R, "For rating", A)}</div>`
+    + `<div class="flists">${list(A, "For " + (f.goal || "the run"), R, "goal")}${list(R, "For rating", A, "rating")}`
+    + (pi ? list(f.parent, "For a parent", null, "parent") : "") + `</div>`
+    + (pi ? `<div class="cmp">For a parent: ${parentNote(pi)}`
+        + (pi.preset && pi.sparks.parent.must ? ` Chance of at least one must-have: <b>${pct(pi.sparks.parent.any_must)}</b>, against ${pct(pi.sparks.goal.any_must)} with the first list.` : "") + `</div>` : "")
     + (A.tt != null ? `<div class="cmp">TT points per session, rating included: TT list <b>≈${fmt(A.tt)}</b>, rating list ≈${fmt(R.tt)}`
                       + ` (${dr > 0 ? `+${fmt(dr)} rating` : "same rating"}).</div>`
        : dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`

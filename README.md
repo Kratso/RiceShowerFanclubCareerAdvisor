@@ -460,6 +460,13 @@ shop opens without a packet, so everything comes from the turn's data:
   often each skill fires, plus what its rating is worth. The rates come from
   `runs/tt/summary.json` when it exists, otherwise from measured defaults. `skills: tt:` in
   `config.yaml` overrides both.
+- **Parent list:** the skills to buy when the trainee will be a parent. Every learned skill can leave
+  a white spark: 20% for a white or ○, 25% for a ◎, 40% for a gold, × 1.1 for each parent and
+  grandparent that carries it (recorded spark rolls: 173 sparks, 171 predicted). The list buys the
+  best expected spark rating under the run's [preset](#spark-presets): must-haves count fully,
+  nice-to-haves half, and other skills only use up leftover SP. Without a preset it aims for the
+  most white sparks. The final screen shows it as a third block, and each list says how many wanted
+  sparks to expect. Blue, pink and unique sparks don't depend on skill purchases.
 - **Order:** every list follows the game's own skill order, so rows stay put between updates and
   match the shop; the value column says which matter most.
 - **Evolutions:** each needs its base skill (the trainee's own skill at that talent rank) plus
