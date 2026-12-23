@@ -257,6 +257,7 @@ code on 2026-12-22. Unlike the sections above, these were not re-checked against
 | `progress_info` or `idle_single_mode_load_info` with `start_time` and `end_time` (UTC) | independent training is running |
 | `end_info` | independent training finished: `chara_info` before skill purchases, all ending rewards already paid. `progress_log_info` lists the hints by source |
 | `single_mode_factor_select_common` / `single_mode_factor_lottery_common` → `factor_select_info_array` | the spark rolls on offer |
+| same block → `lottery_remain_num`, `lottery_count` | rerolls left, rolls made so far (1 / 1 on the first screen, 0 / 2 after a reroll). `factor_relottery_info_array` was empty in all 36 recorded screens |
 | `single_mode_finish_common` | career over. `trained_chara` is the updated veteran list |
 | `trained_chara` + `user_info` | account load: the veteran list |
 | `chara_info.succession_trained_chara_id_1` / `_2` | the selected parents |

@@ -67,6 +67,7 @@ class SourceEvent:
     veterans: list | None = None
     lineage: tuple[int, int, int] | None = None  # trainee card and selected veteran IDs
     offers: list | None = None
+    rerolls: int | None = None     # spark rerolls left with `offers` (lottery_remain_num)
     training: dict | None = None
     career_id: str = ""
     rentals: list | None = None
@@ -254,6 +255,8 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
         if isinstance(selection, dict) and selection.get("factor_select_info_array"):
             event.phase = "selection"
             event.offers = selection["factor_select_info_array"]
+            left = selection.get("lottery_remain_num")
+            event.rerolls = left if type(left) is int and left >= 0 else None
             return event
         finish = body.get("single_mode_finish_common")
         if isinstance(finish, dict):

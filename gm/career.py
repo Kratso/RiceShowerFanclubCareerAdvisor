@@ -173,6 +173,12 @@ class CareerSetup:
             self.update(pending=None)
         self.run = run
 
+    def preset(self, name):
+        """A preset's full settings by name, None when unknown."""
+        if name in loopas or name in EXAMPLES:
+            return preset(loopas.get(name) or EXAMPLES[name], name)
+        return self.sparks.saved.get(name)
+
     def context(self, store, cfg):
         entry = store.run(self.run) if self.run else None
         if not entry:
@@ -180,8 +186,6 @@ class CareerSetup:
         goal = entry.get("goal") or {}
         event = pvp_events(cfg).get(goal.get("event"))
         name = entry.get("spark_preset")
-        targets = self.sparks.saved.get(name)
-        if name in loopas or name in EXAMPLES:
-            targets = preset(loopas.get(name) or EXAMPLES[name], name)
+        targets = self.preset(name)
         return dict(goal=goal, eventName=event["name"] if event else "", preset=name,
                     must=(targets or {}).get("must", []), nice=(targets or {}).get("nice", []))

@@ -95,6 +95,24 @@ class CareerTests(unittest.TestCase):
         self.assertFalse(self.hub.latest["data"]["targets"]["goal"]["picked"])
         self.assertEqual(self.hub.latest["data"]["careerPlan"],{})
 
+    def test_spark_selection_and_rerolls(self):
+        self.plan.stage(self.choice, {})
+        state = state_from_dict(json.loads((ROOT/"examples/turn_classic_june.json").read_text()))
+        state.run_id, state.turn, state.final_phase = "9", 78, True
+        state.aptitudes = {"turf": 8, "long": 7, "mile": 7, "oikomi": 7}
+        self.hub.handle(SourceEvent("state", "end", state))
+        self.assertIsNone(self.hub.spark_pick("CM24 End"))              # off until Global has it
+        self.hub.cfg["spark_selection"] = {"enabled": True, "rolls": 4}
+        pick = self.hub.spark_pick("CM24 End")
+        self.assertEqual((pick["rolls"], pick["preset"]), (4, "CM24 End"))
+        self.assertGreater(pick["options"][0]["ok"], pick["base"]["ok"])
+        block = {"lottery_remain_num": 3, "factor_select_info_array": [
+            {"lottery_id": 1, "factor_info_array": [{"factor_id": 102}, {"factor_id": 3201}]}]}
+        self.hub.handle(parse_packet({"data": {"single_mode_factor_select_common": block}}, "offers"))
+        self.assertEqual((self.hub.rerolls, self.hub.trainee["aptitudes"]["long"]), (3, 7))
+        self.hub.handle(SourceEvent("skip", "finish", phase="idle"))
+        self.assertIsNone(self.hub.trainee)
+
     def test_independent_and_resume(self):
         self.plan.stage(self.choice,{})
         info=dict(single_mode_chara_id=77,card_id=100101,

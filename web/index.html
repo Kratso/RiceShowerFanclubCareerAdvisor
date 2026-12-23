@@ -928,6 +928,16 @@ const sparkOutlook = (p, which) => {
 const parentNote = p => (p.preset ? `Best odds for the ${esc(p.preset)} preset. Spark totals include skills already learned.`
     : `No spark preset on this run: this list aims for the most white sparks. Pick a preset in the goal editor.`)
   + (p.complete ? "" : " Parents not identified, so their bonus to the odds is left out.");
+const sparkPick = p => {
+  if (!p) return "";
+  const short = o => p.required ? pct(o.ok) : "+" + o.value.toFixed(2);
+  const say = o => p.required ? `<b>${short(o)}</b> to meet the required colors` : `color bonus <b>${short(o)}</b>`;
+  const [top, ...rest] = p.options, over = `in ${p.rolls} roll${p.rolls > 1 ? "s" : ""}`;
+  return `<div class="cmp" id="sparkPick">` + (top
+    ? `Before you complete the career, designate <b>${esc(top.names.join(" + "))}</b>: ${say(top)} ${over}, against <b>${short(p.base)}</b> without.`
+      + (rest.length ? ` Next best: ${rest.map(o => `${esc(o.names.join(" + "))} (${short(o)})`).join(", ")}.` : "")
+    : `Designating a spark doesn't help the ${esc(p.preset)} preset: she can't roll the colors it wants.`) + `</div>`;
+};
 function renderSkills(d) {
   const el = $("skills"), k = d.skills;
   const focused = skillFocus && !!(k || d.final);
@@ -1050,6 +1060,7 @@ function renderFinal(d) {
                       + ` (${dr > 0 ? `+${fmt(dr)} rating` : "same rating"}).</div>`
        : dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`
               : `<div class="cmp">The activity list already gives the best rating for this SP.</div>`)
+    + sparkPick(d.sparkPick)
     + `<div class="cmp">The shop sends nothing until you confirm: this updates after each confirm.</div>`;
   $("fall").onclick = () => { finalShowAll = !finalShowAll; renderFinal(d); };
 }

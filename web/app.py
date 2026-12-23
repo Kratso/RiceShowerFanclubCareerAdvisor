@@ -32,6 +32,7 @@ from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from capture.source import SourceEvent, StateSource
+from gm import spark_rolls
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
 from gm.sparks import SparkStore
@@ -83,6 +84,8 @@ class Hub:
         self.lineage = None
         self.offers = None
         self.offer_seq = 0
+        self.rerolls = None                    # spark rerolls left with the offers
+        self.trainee = None                    # her final stats and aptitudes (gm.spark_rolls)
         self.training = None
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
@@ -122,7 +125,7 @@ class Hub:
             self.lineage = ev.lineage
         if ev.training:
             self.phase = "training"
-            self.offers = self.latest = self.finish = self.last_state = None
+            self.offers = self.latest = self.finish = self.last_state = self.trainee = None
             self.lineage = ev.lineage
             card = ev.training["card"]
             cards = self.sparks.catalog.get("cards", {}) if self.sparks else {}
@@ -138,6 +141,7 @@ class Hub:
             self.phase = "selection"
             self.last_state = self.latest = self.finish = None
             self.offers = (self.lineage, ev.offers)
+            self.rerolls = ev.rerolls
             self.offer_seq += 1
             self.status = self._status("ok", "Comparing spark choices", ev.origin)
             return [self.status]
@@ -146,7 +150,7 @@ class Hub:
             self.phase = ev.phase or ("idle" if ev.kind == "finish" else "career")
             if self.phase != "career":
                 self.lineage = None
-                self.last_state = self.latest = None
+                self.last_state = self.latest = self.trainee = None
                 if ev.kind != "finish":
                     self.finish = None
         if ev.kind == "finish" and ev.finish:
@@ -161,6 +165,7 @@ class Hub:
         if self.finish and ev.state.run_id and ev.state.run_id != self.finish.get("run_id"):
             self.finish = None                 # a new career started
         self.last_state, self.last_origin = ev.state, ev.origin
+        self.trainee = spark_rolls.trainee_of(ev.state)
         try:
             plan = self.planner.context(self.store(), self.cfg) if self.planner else {}
             if self.planner and self.sparks:           # the parent skill list (gm.skills.ParentGoal)
@@ -171,6 +176,8 @@ class Hub:
             if self.planner:
                 data["careerPlan"] = plan
                 data["sparkPresets"] = self.planner.preset_names()
+                if data.get("final"):
+                    data["sparkPick"] = self.spark_pick(plan.get("preset"))
             if ev.state.inspirations:
                 roster = self.sparks.roster.get("rows", []) if self.sparks else []
                 data["inspiration"] = inspiration_panel(ev.state, self.lineage, roster)
@@ -183,6 +190,20 @@ class Hub:
                                 "seq": self.count, "config": str(self.config_path), "warning": warn}}
         self.status = self._status("warn" if warn else "ok", warn or f"turn {ev.state.turn} from {ev.origin}", ev.origin)
         return [self.latest, self.status]
+
+    def spark_pick(self, preset: str | None) -> dict | None:
+        """Spark selection advice (gm.spark_rolls), off until config.yaml `spark_selection:` says Global has it."""
+        c = self.cfg.get("spark_selection") or {}
+        if not c.get("enabled"):
+            return None
+        pick = spark_rolls.recommend(self.planner.preset(preset), self.trainee,
+                                     max(1, int(c.get("rolls") or 1)), int(c.get("picks") or 1))
+        if pick:
+            names = self.sparks.catalog.get("names", {}) if self.sparks else {}
+            pick["preset"] = preset
+            for o in pick["options"]:
+                o["names"] = [names.get(k) or names.get(str(k)) or f"Spark {k}" for k in o["sparks"]]
+        return pick
 
     def handle_finish(self, ev: SourceEvent) -> list[dict]:
         from gm.finish import secret_events
@@ -844,6 +865,11 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         result = sparks.offer_data(*snapshot, rentals=hub.planner.rentals,
                                    rental_ids=hub.planner.rental_ids) if snapshot else {"offers": []}
         result["plan"] = hub.planner.context(hub.store(), hub.cfg)
+        result["rerolls"] = hub.rerolls if snapshot else None
+        if snapshot and hub.rerolls:           # per preset: the page compares them all
+            chances = {name: spark_rolls.reroll(hub.planner.preset(name), hub.trainee, snapshot[1], hub.rerolls)
+                       for name in hub.planner.preset_names()}
+            result["reroll"] = {name: c for name, c in chances.items() if c}
         return result
 
     @app.post("/api/sparks/import")

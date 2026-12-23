@@ -422,5 +422,13 @@ skills:
     green: 1.0                 # a green skill the guide lists without a tier
     unlisted: 0.6
 
+# Spark selection (gm/spark_rolls.py, docs/future_sparks.md): JP lets you designate one blue or pink
+# spark before completing the career. Not on Global yet: turn it on when it arrives, and the final
+# screen names the best spark to designate for the run's preset.
+spark_selection:
+  enabled: false
+  picks: 1                       # sparks you can designate: 1 = a blue or a pink, 2 = one of each
+  rolls: 2                       # rolls you will use, the first included (Global 2, JP up to 4)
+
 updates:                         # the update notice (gm/update.py): asks GitHub for a newer release
   check: true                    # false = never contact GitHub

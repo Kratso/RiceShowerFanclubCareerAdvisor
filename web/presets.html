@@ -75,13 +75,13 @@ footer{padding:16px 22px;background:#131824;font-size:13px;color:var(--muted)}
 #matrix button{padding:5px 8px;overflow-wrap:anywhere}
 #matrix small{display:block}
 #offerPreset{max-width:100%}
-@media(max-height:200px){#offerInfo,#offerName,#rolls .tags,#rolls details,#offerLegend{display:none}#rolls{display:flex}#rolls section{padding:4px;flex:1}#rolls strong{font-size:13px}}
+@media(max-height:200px){#offerInfo,#rerollInfo,#offerName,#rolls .tags,#rolls details,#offerLegend{display:none}#rolls{display:flex}#rolls section{padding:4px;flex:1}#rolls strong{font-size:13px}}
 </style>
 <main>
 <header><div class="row"><i>✦</i><b>Rice Shower</b><span class="dim">/</span> Spark presets</div><div class="row" id="links"><a href="/?live=1">Live</a><a href="/presets" class="sel">Presets</a><a href="/reports">Reports</a></div></header>
 <div id="offerPage" hidden>
 <div class="between"><div><h2>Spark selection</h2><small id="offerName"></small></div><select id="offerPreset" aria-label="Compare preset"></select></div>
-<p id="offerInfo"></p><div id="rolls"></div><p id="offerLegend">Solid outlines mark must-have skills. Dashed outlines mark nice-to-haves.</p>
+<p id="offerInfo"></p><p id="rerollInfo"></p><div id="rolls"></div><p id="offerLegend">Solid outlines mark must-have skills. Dashed outlines mark nice-to-haves.</p>
 <section><div style="overflow:auto"><table id="matrix"></table></div></section>
 </div>
 <dialog id="transfer"><div class="between"><h2 id="transferTitle"></h2><button onclick="this.closest('dialog').close()">Close</button></div>
@@ -353,6 +353,9 @@ function compareOffers(){
  $('offerPreset').onchange=e=>choose(e.target.value);
  $('offerName').textContent=[offers[0].name,offerData.plan?.eventName].filter(Boolean).join(' · ');
  $('offerInfo').textContent=complete?'Each roll is ranked separately against eligible veterans. A smaller rank is better.':'Cannot verify both parents or the catalog. Full rankings are unavailable.';
+ const left=offerData.rerolls,odds=offerData.reroll?.[key];
+ $('rerollInfo').innerHTML=left==null?'':!left?'No rerolls left.':`<b>${left} reroll${left>1?'s':''} left.</b>`+
+  (odds?` ${(100*odds.better).toFixed(0)}% chance that ${left>1?'at least one':'it'} ${odds.qualified?'beats the best blue and pink so far':'meets the required blue and pink'}. Skill sparks and designated sparks are not counted.`:'');
  const matrix=options.map(name=>{
   const config=configs[name];
   const roster=complete?people.map(v=>rate(v,config)).filter(Boolean):[];

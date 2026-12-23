@@ -63,6 +63,7 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/finish.py` + `gm/update.py` – end-of-career screen, feedback export, update notice | **Milestone 11** |
 | `gm/wisdom_trial.py` – the Experimental advisor's adjustments | built, tested |
 | `gm/sparks.py`, `gm/spark_rating.py`, `gm/spark_catalog.py` – veteran roster, spark presets and roll ranking | built, tested |
+| `gm/spark_rolls.py` – blue / pink roll odds, spark selection advice, rerolls left | rerolls live; spark selection ready but off until Global has it ([notes](docs/future_sparks.md)) |
 | `gm/career.py`, `gm/live_setup.py`, `gm/skill_forecast.py` – career setup planner, live setup and skill forecasts | built, tested; estimates are approximate |
 | `gm/chain_value.py` – value of keeping or ending a support card's event chain | built, tested |
 | `gm/raceplan.py` – chance of meeting fan and result deadlines | built, tested |
@@ -144,6 +145,14 @@ Each rank is the position the new veteran would occupy if added alone to the
 eligible roster. Ties share a rank. A failed color requirement shows Excluded.
 Without both parent records or a usable catalog the advisor shows the sparks
 without claiming a rank. The comparison never submits an in-game choice.
+
+The page also shows how many rerolls the game still allows and the chance that they beat the best
+blue and pink so far under the selected preset. The chance needs the end of the career, so it is
+missing if you start the app on the selection screen, and for presets without blue or pink targets.
+
+**Spark selection** (JP only for now) lets you designate a blue or pink spark before completing the
+career. When Global gets it, set `spark_selection: enabled: true` in `config.yaml`. The final screen
+then names the best spark to designate for the run's preset. See [the notes](docs/future_sparks.md).
 
 ## Career setup
 
