@@ -537,6 +537,25 @@ The boards come from `data/planner_boards.json`, rebuilt with
 `py tools\build_planner_boards.py captures`. Settings are under `planner:` in `config.yaml`. How
 well the forecast matched recorded runs: [docs/planner_report.md](docs/planner_report.md).
 
+### Confidence cue and Simple view
+
+The suggestion carries a cue based on its lead over the runner-up (`gm/plain.py`):
+
+| cue | lead | strong players took the first pick |
+|---|---:|---:|
+| Close call | under 15 | about 60% |
+| Good pick | 15 to 30 | about 80% |
+| Clear pick | 30 or more | about 90% |
+
+The shares come from 1,363 recorded turns and hold on 242 boards rebuilt from Charles's streams.
+They say how often strong players agree, not how likely the pick is to be best. `tools/compare.py`
+prints the table again; check it after changing the scoring.
+
+**Full / Simple** in the Advisor bar switches the panel's view, and each browser or overlay remembers
+its own. Simple shows the turn, energy, mood, one action and one reason in plain words, plus the
+second option on a close call and a fail chance of 5% or more. Event choices, Wisdom advice and the
+**Skills** button stay. It changes only what is shown: the scores are the same.
+
 ## Milestone 9 / run report
 
 After a career, walk the capture folder into a report per career: every decision screen in
@@ -558,6 +577,10 @@ py tools\report.py captures --check          # also print the compare tools' hea
 - The career summary gives agreement per screen type, the total and largest value lost
   (main turns + events + races), the biggest misses with the score components behind each
   gap, and the final skill buy's overlap and value against the advisor's list.
+- `results.md` (**Past results** on the Reports page, `gm/results.py`) compares how your finished
+  careers ended: rating over time, by trainee, and which measures go with a better rating. Each
+  career is compared with your average for the same trainee, and it needs 8 complete careers from
+  trainees raised more than once. It shows links, not causes.
 - `index.md` lists every career and adds the cross-career rollup for tuning:
   - which score components drive the disagreements (the largest advisor − player
     difference per miss / near-tie);

@@ -220,6 +220,7 @@ class Career:
     screens: list[Screen] = field(default_factory=list)
     final: dict | None = None       # gm.finish.parse_finish of the career's end screen, if captured
     last_chara: dict | None = None  # the last captured turn's chara_info (gm.rating estimates from it)
+    milestones: dict[int, dict] = field(default_factory=dict)   # gm.results.CHECKPOINTS turn -> totals
     database: bool = True           # master.mdb was read when the report was made
     database_problem: str = ""      # why not (Master.problem)
     estimate: dict | None = None    # without an end screen: {"turn", "rank_score", "grade"} from last_chara
@@ -236,6 +237,7 @@ def careers_in(packets) -> list[Career]:
     """Every career in the capture (by run_id), first seen first: a cheap parse-only pass."""
     from .finish import parse_finish
     from .parse import default_master, parse_response
+    from .results import CHECKPOINTS, milestone
     master = default_master()
     seen: dict[str, Career] = {}
     finals: dict[str, dict] = {}
@@ -262,6 +264,9 @@ def careers_in(packets) -> list[Career]:
         c.last_ns = pk.ns
         c.turns = (min(c.turns[0], st.turn), max(c.turns[1], st.turn))
         c.chara = c.chara or st.chara_name
+        for t in CHECKPOINTS:
+            if t <= st.turn < t + 3 and t not in c.milestones:
+                c.milestones[t] = milestone(st)
         d = (pk.data.get("data") or pk.data) if isinstance(pk.data, dict) else None
         ci = d.get("chara_info") if isinstance(d, dict) else None
         if isinstance(ci, dict) and ci.get("skill_array") is not None and st.turn >= c.turns[1]:
@@ -415,6 +420,7 @@ def render_final(f: dict | None, est: dict | None = None) -> list[str]:
 def career_json(c: Career, version: str = "") -> dict:
     """The career's decision log as JSON (runs/feedback, for testers to send back): every
     screen with the advisor's pick, the player's pick and the gap, misses first by value lost."""
+    from .results import started
     screens = []
     for s in c.screens:
         screens.append({"kind": s.kind, "turn": s.turn, "title": s.title, "status": s.status,
@@ -425,6 +431,7 @@ def career_json(c: Career, version: str = "") -> dict:
     return {
         "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
         "career": c.index, "run_id": c.run_id, "chara": c.chara, "turns": list(c.turns),
+        "started": started(c.first_ns), "milestones": {str(t): m for t, m in c.milestones.items()},
         "game_database": c.database,       # false: names and several scores fell back to guesses
         "game_database_problem": c.database_problem,
         "final": final_json(c.final),

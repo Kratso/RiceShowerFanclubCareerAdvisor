@@ -39,6 +39,20 @@ body { padding: 12px 16px 24px; }
 #advisorBar input:checked + span { background: #203659; color: var(--text); box-shadow: inset 0 0 0 1px var(--blue); }
 #advisorBar input:focus-visible + span { outline: 2px solid var(--text); }
 #advisorBar label:hover span { color: var(--text); }
+html:not(.overlay) #viewMode { margin-left: auto; }   /* in the overlay the chibi stands on the right */
+html.simple :is(#advisorLabel, #advisors) { display: none; }
+html.simple #app:not(.skillfocus) > :is(#nextturns, #chains, #ancestors, #reminders, #races, #skillnow, #setup, #pace, #targets, #main, #skills, #inspiration) { display: none !important; }
+html.simple :is(#ratingbox, #goddess) { display: none; }
+html.simple #pick:not(.event,.race) :is(.gains > :not(.risk), .alt, .why:not(.plain)) { display: none; }
+#pick .plain { display: none; }
+html.simple #pick .plain { display: block; color: var(--text); font-size: 17px; }
+#pick .cue { justify-self: end; align-self: center; font-size: 13px; font-weight: 650; padding: 3px 10px; border-radius: 99px;
+  border: 1px solid var(--line); background: var(--panel2); color: var(--dim); white-space: nowrap; }
+#pick .cue.clear { color: #70ebba; border-color: #2c7a5c; background: #15332e; }
+#pick .cue.close { color: #ffd08a; border-color: #7d5c22; background: #35290f; }
+#pick .head2 { display: grid; gap: 4px; justify-items: end; }
+#pick .or { grid-column: 1 / -1; font-size: 13px; color: var(--dim); }
+html:not(.simple) #pick .or { display: none; }
 #advisorError { color: var(--bad); font-size: 13px; }
 
 /* top bar */
@@ -654,6 +668,10 @@ html.overlay.chibi:not(.compact) #chibi {
     <label title="Adjusts low-energy scores and Wisdom timing around races"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
   </fieldset>
   <div id="advisorError" role="alert"></div>
+  <fieldset id="viewMode" aria-label="View">
+    <label title="Everything the advisor knows"><input type="radio" name="view" value="full" checked><span>Full</span></label>
+    <label title="One action and one reason"><input type="radio" name="view" value="simple"><span>Simple</span></label>
+  </fieldset>
 </div>
 <div id="connection" class="card" role="status" hidden style="border-left:4px solid var(--warn);overflow-wrap:anywhere">
   <strong></strong><div></div>
@@ -1103,6 +1121,19 @@ function renderFinal(d) {
   $("fall").onclick = () => { finalShowAll = !finalShowAll; renderFinal(d); };
 }
 
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const actName = a => (a.absorb ? `Using the ${cap(a.absorb)} Wisdom, then ` : a.hold ? "Keeping your Wisdom, then " : "")
+  + (a.absorb || a.hold ? a.id : cap(a.id)).replace(/:.*/, "");
+function setView(simple) {
+  document.documentElement.classList.toggle("simple", simple);
+  for (const i of $("viewMode").querySelectorAll("input")) i.checked = (i.value === "simple") === simple;
+}
+$("viewMode").onchange = e => {
+  setView(e.target.value === "simple");
+  try { localStorage.setItem("gm-view", e.target.value); } catch {}
+};
+try { setView(localStorage.getItem("gm-view") === "simple"); } catch {}
+
 function renderPick(d) {
   $("pick").classList.remove("race");
   if (d.race_result) return renderRaceResult(d);
@@ -1116,9 +1147,15 @@ function renderPick(d) {
   if (a.fragment) chips.push(`<span class="chip icon">${fragmentIcon(a.fragment)}${TYPE[a.fragment.type]}${a.fragment.x2 ? " ×2" : ""}</span>`);
   if (a.fail_rate >= .05) chips.push(`<span class="chip risk">${Math.round(a.fail_rate * 100)}% fail</span>`);
   const alt = b ? `Runner-up · ${b.label || b.id} (−${(a.score - b.score).toFixed(1)})` : "";
+  const p = d.plain || {}, c = p.confidence;
+  const cue = !c ? "" : `<span class="cue ${c.level}" title="${c.agree
+    ? `Strong players took the first pick about ${c.agree}% of the time when it led by this much` : "Nothing else can be done this turn"}">${esc(c.text)}</span>`;
+  const race = a.kind === "race" && !a.objective && d.races?.[0];     // the simple view has no race list
   el.innerHTML = `<div class="tag">Suggested</div>
     <div class="what">${actLabel(a)}</div>
-    <div class="alt">${esc(alt)}</div>
+    <div class="head2">${cue}<div class="alt">${esc(alt)}</div></div>
+    <div class="why plain">${esc([p.wisdom, race && `Enter ${race.name} (${race.grade}).`, p.reason].filter(Boolean).join(" "))}</div>
+    ${c?.level === "close" ? `<div class="or">${esc(actName(b))} is a close second.</div>` : ""}
     <div class="gains" style="grid-column:2/-1">${chips.join("")}</div>
     <div class="why">${esc(a.reasons.join(" · ") || a.note || a.kind)}</div>`;
 }
