@@ -130,7 +130,8 @@ the energy-themed gaps in the current compare:
 
 ## What it doesn't do (yet)
 
-- **Red push.** The case the milestone was named for (t42) needs the tree in the forward
+- **Red push.** `gm/planner.py` now models the tree ([report](planner_report.md)), though it does not
+  change the t42 pick. The case the milestone was named for (t42) needs the tree in the forward
   model. That means which icons a rest or Wit turn gives up when the tree must take a Red or ×2
   every turn, not a flat per-turn flex price. `push_flex` is the stand-in, off by default.
 - **Wisdom holds beyond Red's energy.** A held Red's +50 is placed on its anchor turn, so

@@ -8,6 +8,7 @@ desktop overlay. Experimental adjusts low-energy scores and Wisdom timing around
 Before turn 77, at 50 energy or more, it adds 50% of the usable energy value for rest
 and outings, except on objective races or when absorbing Red. On turn 77 it caps the
 fifth Goddess outing's completion bonus at 75 points.
+In a Red push it also prices energy by what the tree still needs ([plan report](docs/planner_report.md)).
 Switching immediately reranks the current turn for all connected panels. The app remembers
 the choice across restarts in `runs/config.yaml.advisor`. Reports rescore the whole career
 using the advisor selected when the rebuild starts.
@@ -61,6 +62,7 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/activation.py` + `gm/ttlog.py` – Team Trials: how often each skill fires, and what rating is worth in TT | **built**: the TT skill list and session log ([notes](docs/sp_optimizer_exploration.md), `tools/compare_tt.py`, `tools/tt_stats.py`) |
 | `gm/overlay.py` + `gm/desktop.py` + `packaging/` – desktop app, overlay and installer | **Milestone 10** |
 | `gm/finish.py` + `gm/update.py` – end-of-career screen, feedback export, update notice | **Milestone 11** |
+| `gm/planner.py` – multi-turn plan: the "Next turns" card and the Experimental `push` term | built, tested ([report](docs/planner_report.md)) |
 | `gm/wisdom_trial.py` – the Experimental advisor's adjustments | built, tested |
 | `gm/sparks.py`, `gm/spark_rating.py`, `gm/spark_catalog.py` – veteran roster, spark presets and roll ranking | built, tested |
 | `gm/career.py`, `gm/live_setup.py`, `gm/skill_forecast.py` – career setup planner, live setup and skill forecasts | built, tested; estimates are approximate |
@@ -516,6 +518,18 @@ right: don't rest while holding a Red whose +50 lands next turn. Not fixed: rest
 Red push (`push_flex` can price it, but costs picks elsewhere, so it is off). Holds for Blue /
 Yellow boards and infirmary timing are not modelled. It adds about 0.5 ms per state. Details
 and sweeps: [docs/lookahead_report.md](docs/lookahead_report.md).
+
+### Next turns
+
+Under the suggested action, **Next turns** shows what the advisor expects to do next: the likely
+action for each turn, when that depends on the board, and the energy and shards you should have by
+then. While you fill a Red anchor tree it runs up to the anchor and shows the chance that Red is
+ready in time. Hover a step to see how often each action was best. It is a forecast, so follow the
+suggestion on each new turn.
+
+The boards come from `data/planner_boards.json`, rebuilt with
+`py tools\build_planner_boards.py captures`. Settings are under `planner:` in `config.yaml`. How
+well the forecast matched recorded runs: [docs/planner_report.md](docs/planner_report.md).
 
 ## Milestone 9 / run report
 

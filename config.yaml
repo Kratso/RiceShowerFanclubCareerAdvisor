@@ -346,6 +346,16 @@ lookahead:
   terminal_price: 0.35         # energy left past the horizon, per point (= weights.energy)
   jitter: 0                    # > 0: average over energy +-jitter (5 / 10: within 2 picks)
 
+# Multi-turn plan (gm/planner.py, docs/planner_report.md): the next turns played on recorded boards,
+# with the insight tree in the model. The panel's "Next turns" card, and a `push` term that
+# prices energy by what the Red anchor tree still needs.
+planner:
+  enabled: true                # the "Next turns" card
+  score: experimental          # the push term: true, false, or only for the Experimental advisor
+  weight: 1.0
+  horizon: 4                   # turns shown when no Red anchor is near (a push shows up to its anchor)
+  boards: 16                   # boards sampled per future turn; more is steadier and slower
+
 pacing:
   junior_red: false  # VF: Junior December Red is optional; don't sacrifice pace for it
   buffer: 1           # spare turns kept before a Red anchor tree must start

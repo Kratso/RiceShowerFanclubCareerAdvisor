@@ -74,6 +74,19 @@ body { padding: 12px 16px 24px; }
 .pill.hold { color: var(--dim); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
 
+/* next turns: the plan after the suggested click */
+#nextturns { margin-top: 10px; padding: 10px 14px 12px; }
+#nextturns .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+#nextturns .odds { margin-left: auto; font-size: 13px; color: var(--dim); }
+#nextturns .odds b { color: var(--text); font-size: 16px; }
+#nextturns ol { list-style: none; margin: 9px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+#nextturns li { background: var(--panel2); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; }
+#nextturns .when { font-size: 12px; color: var(--dim); }
+#nextturns .do { font-size: 16px; font-weight: 650; margin: 1px 0; }
+#nextturns .do::first-letter { text-transform: uppercase; }
+#nextturns .note { font-size: 13px; line-height: 1.35; }
+#nextturns .then { font-size: 12px; color: var(--dim); margin-top: 3px; }
+
 /* targets strip (Milestone 4) */
 #targets { margin-top: 10px; padding: 10px 14px 12px; }
 .thead { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; }
@@ -389,7 +402,7 @@ html.overlay #ovgrip { display: block; position: fixed; right: 0; bottom: 0; wid
 html.overlay #status { display: none; }
 /* folded: the top bar (turn, energy, mood, SP, goddess cards) and the suggestion; the window's height follows the content */
 html.overlay.compact body { padding-bottom: 6px; }
-html.overlay.compact :is(#setup, #pace, #targets, #main, #skills, #races, #ancestors, #skillnow, #reminders) { display: none !important; }
+html.overlay.compact :is(#setup, #pace, #targets, #main, #skills, #races, #nextturns, #ancestors, #skillnow, #reminders) { display: none !important; }
 html.overlay.compact #ovgrip { cursor: ew-resize; }
 
 /* Keep the mascot clear of the toolbar and let clicks reach the advice underneath. */
@@ -678,6 +691,7 @@ html.overlay.chibi:not(.compact) #chibi {
 
   <div id="final" class="card" hidden></div>
   <div id="pick" class="card"></div>
+  <section id="nextturns" class="card" aria-label="Next turns" hidden></section>
   <details id="chains" class="card" open hidden>
     <summary></summary>
     <div class="cards"></div>
@@ -1106,6 +1120,22 @@ function renderPick(d) {
     <div class="why">${esc(a.reasons.join(" · ") || a.note || a.kind)}</div>`;
 }
 
+const PLAN_KIND = {train: "train", wit: "Wit", rest: "rest or outing", race: "race"};
+function renderPlan(d) {
+  const p = d.plan, el = $("nextturns");
+  el.hidden = !p || !!d.race_result;
+  if (el.hidden) return;
+  // Recorded pushes forecast at 95-100% made it 91% of the time, so never claim more than 90%+.
+  const odds = p.ready == null ? "" : p.held ? `<span class="odds"><b>Red is ready</b></span>` : `<span class="odds" title="Share of simulated runs where the Red Wisdom is ready in time">Ready in time <b class="num">${p.ready >= .9 ? "90%+" : p.ready < .1 ? "under 10%" : "~" + Math.round(p.ready * 100) + "%"}</b></span>`;
+  el.innerHTML = `<div class="head"><span class="label">Next turns</span>${p.goal ? `<b>${esc(p.goal)}</b>` : ""}${odds}</div>
+    <ol>${p.steps.map(s => {
+      const share = Object.entries(s.share).filter(([, v]) => v >= .05).map(([k, v]) => `${PLAN_KIND[k] || k} ${Math.round(v * 100)}%`).join(", ");
+      return `<li title="Best on simulated boards: ${esc(share)}"><div class="when">T${s.turn} · ${esc(s.label)}</div>
+        <div class="do">${esc(s.do)}</div>${s.note ? `<div class="note">${esc(s.note)}</div>` : ""}
+        <div class="then num">~${s.energy} energy · ~${s.shards} shards</div></li>`;
+    }).join("")}</ol>`;
+}
+
 function renderActions(d) {
   const acts = d.actions;
   let maxPos = 1, maxNeg = 0;
@@ -1527,7 +1557,7 @@ function render(msg) {
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
   renderChains(d);
   renderInspiration(d);
-  renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderPlan(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
   reactToAdvice?.(d);

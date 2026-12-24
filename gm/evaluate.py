@@ -55,6 +55,7 @@ from dataclasses import dataclass, field
 from . import calendar as cal
 from . import lookahead
 from . import pacing
+from . import planner
 from .mechanics import (
     ARABIAN_ENERGY_DISCOUNT_PCT, BARB_HINT_RATE_PCT, MAX_LEVEL, STAT_CAPS, TRAINING_BONUS_PCT,
     TREE_SIZE, TURK_SUPPORT_EVENT_PCT, Color, Fragment, FragType,
@@ -114,6 +115,7 @@ class Advice:
     races: list = field(default_factory=list)       # Milestone 6: gm.racelist.RaceOption, best first
     race_result: object | None = None               # Milestone 6: (RaceResult, (retry?, why) | None)
     skills: object | None = None                    # Milestone 7: gm.skills.SkillAdvice
+    plan: dict | None = None                        # gm.planner.outline: the next turns after the top pick
 
 
 # ---------------------------------------------------------------- helpers
@@ -1512,6 +1514,13 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         recs = [score_command(c, state, cfg, target, press, wv, cv) for c in state.commands if c.enabled]
     if lookahead.enabled(cfg) and recs:
         lookahead.apply(state, cfg, recs)
+    plan = None
+    if recs and (planner.settings(cfg)["enabled"] or planner.scoring(cfg)):
+        fill = state.turn + pacing.min_collect_turns(len(state.tree))
+        plan = planner.build(state, cfg, recs, p,
+                             colour_values(state, cfg, target, p, fill) if cfg.get("wisdom") else None)
+        if planner.scoring(cfg):
+            planner.apply(state, cfg, recs, plan)
     races = race_list(state, cfg)
     apply_classic_pace(state, cfg, recs, races)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
@@ -1560,6 +1569,8 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
         race_result=(state.race_result, racelist.continue_advice(state, state.race_result, cfg))
         if state.race_result is not None else None,
         skills=skill_advice(state, cfg),
+        plan=planner.outline(state, cfg, ranked[0], plan)
+        if plan and ranked and planner.settings(cfg)["enabled"] else None,
     )
 
 

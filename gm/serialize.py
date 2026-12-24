@@ -219,6 +219,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "rating": rating_dict(state, advice),
         "final": final_dict(state, advice),
         "event": event_dict(advice.event) if advice.event is not None else None,
+        "plan": advice.plan,                  # the next turns after actions[0] (gm.planner.outline)
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],
     }
