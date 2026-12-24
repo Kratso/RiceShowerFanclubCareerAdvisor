@@ -34,7 +34,7 @@ py tools\pull_reports.py D:\path\to\uma-reports
 
 Reports land in `<name>-<install id>` folders. To file them by tester, map the full install ids
 (`npx wrangler d1 execute rice-advisor-reports --remote --command "SELECT DISTINCT install, tester FROM reports"`)
-in `installs.json` in that folder: `{"<install id>": "boss"}`.
+in `installs.json` in that folder: `{"<install id>": "tester-1"}`.
 
 ## Turn it off
 

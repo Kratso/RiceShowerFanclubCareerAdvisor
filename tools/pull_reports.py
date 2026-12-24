@@ -6,7 +6,7 @@
 Writes `<out>/<tester>/feedback/career-NN-<run>.json` and `<out>/<tester>/report/career-NN-<run>.md`,
 only what is new since the last pull (`<out>/pulled.json`). An install not listed in
 `<out>/installs.json` gets its own folder, `<name it gave>-<first 8 of its id>`; map ids to
-folders there: {"0123abcd...": "boss"}. The name is only what the sender typed. Keep the folder
+folders there: {"0123abcd...": "tester-1"}. The name is only what the sender typed. Keep the folder
 outside the repo: it is public.
 """
 from __future__ import annotations

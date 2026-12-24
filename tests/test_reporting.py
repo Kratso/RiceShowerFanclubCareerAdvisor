@@ -207,8 +207,8 @@ class Panel(Base):
             client = TestClient(create_app(JsonReplay(ROOT / "examples" / "turn_classic_june.json"), self.tmp / "config.yaml"))
         d = client.get("/api/reporting").json()
         self.assertEqual((d["available"], d["enabled"]), (True, True))
-        d = client.post("/api/reporting", json={"enabled": False, "tester": " Peko\n"}).json()
-        self.assertEqual((d["enabled"], d["tester"]), (False, "Peko"))
+        d = client.post("/api/reporting", json={"enabled": False, "tester": " Tester\n"}).json()
+        self.assertEqual((d["enabled"], d["tester"]), (False, "Tester"))
         self.assertEqual(client.get("/api/reporting").json(), d)
 
 
