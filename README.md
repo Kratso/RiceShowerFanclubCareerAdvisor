@@ -634,8 +634,13 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
 - Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
   mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Races**, **Presets** and **Reports** (each opens in your browser),
   **–** hide, **×** quit.
-- Click **the portrait beside the opacity slider** to pick Rice Shower, Oguri Cap, Inari One,
-  Copano Rickey, Narita Taishin or Mayano Top Gun. Picking a portrait shows that chibi.
+- Click **the portrait beside the opacity slider** to choose a chibi. Use the arrow keys
+  to browse the portraits and Enter to select one. In short windows, scroll the portraits
+  to see the rest of the roster. Picking a portrait shows that chibi.
+  - Rice Shower, Oguri Cap, Inari One, Copano Rickey, Narita Taishin, Mayano Top Gun
+  - Curren-chan, Smart Falcon, Mejiro McQueen, Gold Ship, Winning Ticket, Biwa Hayahide
+  - Agnes Tachyon, Mejiro Palmer, K.S. Miracle, Daiichi Ruby, Daitaku Helios, Haru Urara
+
   Turn off **Show chibi** to hide her without losing your selection. The overlay remembers
   both settings. While unfolded, your chibi runs, skips and jumps between visible sections, pausing for about
   9–14 seconds at each stop. She raises a trophy for a win, wipes a tear after a loss and

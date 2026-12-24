@@ -13,7 +13,11 @@ const assert = require("node:assert/strict");
     const overlay = page.frameLocator("iframe");
     const menu = overlay.locator("#chibiMenu"), toggle = overlay.locator("#ovchibi");
     const sprite = overlay.locator("#chibi canvas");
-    const names = ["Rice Shower", "Oguri Cap", "Inari One", "Copano Rickey", "Narita Taishin", "Mayano Top Gun"];
+    const names = [
+      "Rice Shower", "Oguri Cap", "Inari One", "Copano Rickey", "Narita Taishin", "Mayano Top Gun",
+      "Curren-chan", "Smart Falcon", "Mejiro McQueen", "Gold Ship", "Winning Ticket", "Biwa Hayahide",
+      "Agnes Tachyon", "Mejiro Palmer", "K.S. Miracle", "Daiichi Ruby", "Daitaku Helios", "Haru Urara"
+    ];
     const option = name => menu.getByRole("button", {name, exact: true});
     const sheet = () => sprite.evaluate(canvas => canvas.toDataURL());
 
@@ -32,12 +36,24 @@ const assert = require("node:assert/strict");
       sheets.add(await sheet());
       await sprite.evaluate(canvas => {
         const selected = document.querySelector('#chibiChoices [aria-pressed="true"]');
-        const {grid, name} = chibis[selected.value];
+        const {grid, name, detail} = chibis[selected.value];
         const portrait = selected.querySelector("canvas");
         if (grid.length !== 46 || grid.some(row => row.length !== 36)) throw Error(name + " grid size");
         if (canvas.height !== 46 || canvas.width !== 36 * 56) throw Error(name + " sheet size");
         const source = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
         const still = portrait.getContext("2d").getImageData(0, 0, 36, 46).data;
+        if (detail) {
+          // Both still and blink have the same head position. Glasses and bangs must not blink.
+          const [x, y, rows] = detail;
+          if (x < 0 || y < 0 || y + rows.length > 30 || rows.some(row => x + row.length > 36))
+            throw Error(name + " face detail outside head");
+          rows.forEach((row, j) => [...row].forEach((ink, i) => {
+            if (ink === ".") return;
+            const p = 4 * (canvas.width * (y + j) + x + i);
+            if (!source[p + 3] || source.subarray(p, p + 4).some((c, k) => c !== source[p + 36 * 4 + k]))
+              throw Error(name + " face detail changed during blink");
+          }));
+        }
         const occupied = new Set();
         for (let i = 0; i < source.length; i += 4) {
           const x = (i / 4) % canvas.width, y = Math.floor(i / 4 / canvas.width);
@@ -76,8 +92,32 @@ const assert = require("node:assert/strict");
           el.scrollWidth <= el.clientWidth && document.body.scrollWidth <= innerWidth &&
           document.getElementById("ovop").offsetWidth >= 30;
       }), "menu and toolbar at " + width);
+      await page.keyboard.press("Home");
+      await page.keyboard.press("ArrowDown");
+      assert.equal(await menu.locator("button:focus").textContent(), names[width === 820 ? 6 : 3]);
+      assert.equal(await option(names.at(-1)).getAttribute("aria-pressed"), "true");
       await toggle.click();
     }
+
+    // At the minimum overlay height the last row is offscreen. The switch must stay reachable.
+    await page.click('[data-width="320"]');
+    await page.evaluate(() => window.previewApi.resize(320 * devicePixelRatio, 240 * devicePixelRatio));
+    await toggle.click();
+    assert.equal(await menu.locator("button:focus").textContent(), names.at(-1));
+    await page.keyboard.press("Home");
+    await page.keyboard.press("End");
+    assert.ok(await menu.evaluate(el => {
+      const list = el.querySelector("#chibiChoices");
+      const last = list.lastElementChild.getBoundingClientRect();
+      const header = el.querySelector("label").getBoundingClientRect();
+      return list.scrollTop > 0 && last.bottom <= innerHeight && last.top >= header.bottom &&
+        header.top >= el.getBoundingClientRect().top && list.scrollWidth <= list.clientWidth;
+    }), "scroll choices without losing the visibility switch");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Enter");
+    await menu.waitFor({state: "hidden"});
+    assert.match(await toggle.getAttribute("title"), /Daitaku Helios/);
+    await page.evaluate(() => window.previewApi.resize(460 * devicePixelRatio, 720 * devicePixelRatio));
 
     await overlay.locator("#ovfold").click();
     await sprite.waitFor({state: "hidden"});
@@ -92,7 +132,8 @@ const assert = require("node:assert/strict");
     assert.match(await toggle.getAttribute("title"), /Inari One/);
     assert.equal(await sprite.evaluate(el => el.getAnimations().length), 0);
     assert.deepEqual(errors, []);
-    console.log("Chibi picker checks passed");
+    console.log("Chibi picker checks passed for " + names.length + " companions, " +
+      names.length * 56 + " frames and " + names.length * reactions.length + " reactions");
   } finally {
     await browser.close();
   }
