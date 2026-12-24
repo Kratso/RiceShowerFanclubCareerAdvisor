@@ -128,6 +128,7 @@ function ago(t) {
 function render() {
   const items = [];
   if (data.has_index) items.push(`<button class="item" data-file="index.html"><div class="t">All careers</div><div class="s">summary of every run</div></button>`);
+  if (data.has_results) items.push(`<button class="item" data-file="results.html"><div class="t">Past results</div><div class="s">what your better careers share</div></button>`);
   for (const c of data.careers)
     items.push(`<button class="item" data-file="${esc(c.file)}"><div class="t">#${c.career} ${esc(c.title.replace(/^Career \d+:\s*/, ""))}</div>`
       + `<div class="s">${esc(c.turns || "")} · ${ago(c.mtime)}</div></button>`);
@@ -136,6 +137,7 @@ function render() {
   $("open").hidden = $("pickSel").hidden = !items.length;
   document.querySelectorAll("nav .item").forEach(b => b.onclick = () => pick(b.dataset.file));
   $("pickSel").innerHTML = (data.has_index ? `<option value="index.html">All careers: summary of every run</option>` : "")
+    + (data.has_results ? `<option value="results.html">Past results: what your better careers share</option>` : "")
     + data.careers.map(c => `<option value="${esc(c.file)}">#${c.career} ${esc(c.title.replace(/^Career \d+:\s*/, ""))}`
       + ` · ${esc(c.turns || "")} · ${ago(c.mtime)}</option>`).join("");
   if (!data.careers.length && !data.has_index) {
@@ -144,7 +146,7 @@ function render() {
       : "No reports yet. Write them with <code>py tools/report.py captures</code>.";
   }
   const want = location.hash.slice(1);
-  const files = new Set([...(data.has_index ? ["index.html"] : []), ...data.careers.map(c => c.file)]);
+  const files = new Set([...(data.has_index ? ["index.html"] : []), ...(data.has_results ? ["results.html"] : []), ...data.careers.map(c => c.file)]);
   pick(files.has(want) ? want : (data.careers[0] || {}).file || (data.has_index ? "index.html" : null));
   building = data.building;
   $("build").disabled = !data.can_build || building;

@@ -891,6 +891,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         b = app.state.builder
         return JSONResponse({"careers": list_reports(app.state.reports),
                              "has_index": (app.state.reports / "index.html").is_file(),
+                             "has_results": (app.state.reports / "results.html").is_file(),
                              "can_build": b.captures is not None, "building": b.running, "last_build": b.last})
 
     @app.post("/api/reports/build")

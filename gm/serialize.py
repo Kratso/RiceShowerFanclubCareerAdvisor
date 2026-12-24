@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from . import calendar as cal
+from . import plain
 from .evaluate import Advice, Recommendation
 from .events import event_dict
 from .mechanics import (
@@ -221,6 +222,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "final": final_dict(state, advice),
         "event": event_dict(advice.event) if advice.event is not None else None,
         "plan": advice.plan,                  # the next turns after actions[0] (gm.planner.outline)
+        "plain": plain.summary(state, advice.ranked),    # the pick in plain words, and how sure it is
         "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
         "disabled": [c.id for c in state.commands if not c.enabled],
     }

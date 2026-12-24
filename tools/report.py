@@ -9,7 +9,8 @@
 
 Writes `<out>/career-NN-<run_id>.md` (+ .html) per career with decisions, `index.md` (+ .html)
 with the cross-career rollup, and `last.md` / `last.html`, a copy of the most recent career's
-report (the panel links to it at /report/last.html). See gm/report.py. Reports are generated
+report (the panel links to it at /report/last.html). `results.md` (+ .html) compares how the
+finished careers ended (gm/results.py). See gm/report.py. Reports are generated
 from raw captures: keep them under runs/ (git-ignored), never commit them.
 """
 from __future__ import annotations
@@ -25,6 +26,32 @@ sys.path.insert(0, str(ROOT))
 from gm import report  # noqa: E402
 from gm.io import load_config  # noqa: E402
 from gm.runlog import read_packets  # noqa: E402
+
+
+def write_results(out: Path, logs: Path | None, every: list, built: list) -> int:
+    """The past results page: every career of the capture, plus the decision logs written before
+    (careers whose captures are gone, and the ones not rebuilt this time)."""
+    import json
+
+    from gm import results
+    by = {}
+    for p in sorted(logs.glob("career-*.json")) if logs and logs.is_dir() else ():
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+            by[str(d["run_id"])] = d
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+    fresh = {c.run_id for c in built if c.screens}
+    for c in [*every, *built]:                         # `built` last: it has the decisions
+        new = report.career_json(c)
+        if c.run_id not in fresh and c.run_id in by:
+            new["screens"] = by[c.run_id].get("screens") or []
+        by[c.run_id] = new
+    rows = results.collect(by.values())
+    md = results.render(rows)
+    (out / "results.md").write_text(md.replace(results.CHART + "\n", ""), encoding="utf-8")
+    (out / "results.html").write_text(results.to_html(md, rows), encoding="utf-8")
+    return len(rows)
 
 
 def main(argv=None) -> int:
@@ -85,6 +112,7 @@ def main(argv=None) -> int:
         md = report.render_career(last)
         (a.out / "last.md").write_text(md, encoding="utf-8")
         (a.out / "last.html").write_text(report.md_to_html(md, f"Career {last.index}"), encoding="utf-8")
+    write_results(a.out, a.json, every, b.careers)
     if only is None:
         idx = report.render_index(b)
         (a.out / "index.md").write_text(idx, encoding="utf-8")

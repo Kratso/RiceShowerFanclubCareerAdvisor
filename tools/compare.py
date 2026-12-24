@@ -32,6 +32,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from gm import plain  # noqa: E402
 from gm.io import load_config  # noqa: E402
 from gm.master import no_master  # noqa: E402
 from gm.parse import default_master  # noqa: E402
@@ -57,6 +58,16 @@ def pct(t: tuple[int, int]) -> str:
     return f"{n}/{d} ({n / d:.0%})" if d else "0/0"
 
 
+def lead_table(rows: list[Row]) -> list[str]:
+    """How often the player took the first pick, by its lead (the panel's confidence cue)."""
+    by = {k: [] for k in ("close", "good", "clear")}
+    for r in rows:
+        if r.choices > 1:
+            by[plain.level(r.ranked[0][1] - r.ranked[1][1])].append(r.player_rank == 0)
+    return ["| confidence cue | turns | player took the first pick |", "|---|---:|---:|",
+            *(f"| {plain.TEXT[k]} | {len(v)} | {pct((sum(v), len(v)))} |" for k, v in by.items()), ""]
+
+
 def render(rows: list[Row], s: dict, brief: bool, top_gaps: int = 12) -> list[str]:
     L = []
     if not brief:
@@ -74,6 +85,7 @@ def render(rows: list[Row], s: dict, brief: bool, top_gaps: int = 12) -> list[st
     L.append(f"- Same action ignoring the absorb part: {pct(s['action_top1'])}")
     L.append(f"- Absorb-or-hold agreement on Wisdom-ready turns: {pct(s['absorb_turns'])}")
     L.append("")
+    L += lead_table(rows)
     dis = sorted((r for r in rows if r.player_rank not in (0,) and r.choices > 1),
                  key=lambda r: (r.player_score is not None, r.gap), reverse=True)[:top_gaps]
     if dis:
