@@ -1,0 +1,15 @@
+# Cloudflare Worker that receives testers' career reports. Setup: receiver/README.md.
+name = "rice-advisor-reports"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = false     # only reachable at the custom domain, not at <account>.workers.dev
+preview_urls = false
+routes = [{ pattern = "reports.pibardos.party", custom_domain = true }]
+
+[vars]
+ACCEPTING = "true"      # "false" = every advisor stops sending (they ask again once a day)
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rice-advisor-reports"
+database_id = "5fca5bbc-6178-4605-832d-4f12c6b7b80b"   # from `npx wrangler d1 create`

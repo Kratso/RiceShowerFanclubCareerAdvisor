@@ -626,10 +626,12 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         watcher = asyncio.create_task(watch_master())
         observer = asyncio.create_task(watch_probe())
         app.state.updater.start()                                          # update notice (gm/update.py)
+        app.state.reporter.start()                                         # tester builds (gm/reporting.py)
         try:
             yield
         finally:
             app.state.updater.stop()
+            app.state.reporter.stop()
             observer.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await observer
@@ -648,6 +650,11 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app.state.builder = ReportBuilder(captures, REPORTS, hub)
     hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
     app.state.updater = Updater(hub)
+    from gm.reporting import Reporter
+    app.state.reporter = Reporter(
+        hub.config_path.parent / "runs" / "reporting.json", lambda: FEEDBACK, feedback_pairs,
+        busy=lambda: app.state.builder.running,
+        allowed=lambda: ((hub.cfg or {}).get("reports") or {}).get("auto_send", True) is not False)
 
     import sys
     from capture.source import CarrotBlenderUdp
@@ -891,6 +898,18 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         ok = app.state.builder.start()
         return JSONResponse({"started": ok, "building": app.state.builder.running},
                             status_code=200 if ok else 409)
+
+    @app.get("/api/reporting")
+    def reporting():
+        return app.state.reporter.snapshot()
+
+    @app.post("/api/reporting")
+    def post_reporting(body: dict = Body(...)):
+        """The panel's switch and name field, and `seen`: the notice was on screen."""
+        try:
+            return app.state.reporter.configure(body.get("enabled"), body.get("tester"), body.get("seen") is True)
+        except OSError:
+            return JSONResponse({"error": "Could not save the setting."}, status_code=500)
 
     @app.get("/api/finish")
     async def finish():

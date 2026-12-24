@@ -4,3 +4,6 @@ __pycache__/
 captures/
 runs/
 build/
+receiver/node_modules/
+receiver/.wrangler/
+receiver/.dev.vars

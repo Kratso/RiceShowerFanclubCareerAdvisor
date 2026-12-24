@@ -683,6 +683,15 @@ zips every decision log, the readable reports and `config.yaml` to send back. It
 finished career has both its report and its decision log. If either is missing, **Rebuild
 reports** makes them from the captures. Captures are never included: they hold account data.
 
+**Automatic reports (tester builds).** With `TESTER_BUILD` on in `gm/version.py` and a
+`REPORT_URL` set, the installed app sends each finished career's decision log and report to the
+developer (`gm/reporting.py`, received by [receiver/](receiver/README.md)). Careers from before
+this version that were never sent go out too, newest first. At most one goes every 10 minutes,
+10 a day and 200 per install. Nothing is sent until the end screen or the Reports page has shown
+the notice, and both have a switch to turn it off. `config.yaml` and captures are never sent, and
+Windows user names in paths are masked. A checkout never sends (`GM_REPORT_URL` overrides that
+for testing).
+
 **Secret events for every trainee.** `tools\build_secret_events.py` reads GameTora's
 training-event data once and stores every character's secret events (Japanese-server
 characters included, so upcoming trainees are covered) in the `secret_events` table of

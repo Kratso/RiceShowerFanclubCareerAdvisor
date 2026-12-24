@@ -119,6 +119,14 @@ If you installed Rice Setup Probe, `hachimi\RiceSetupProbe.dll` is also there, a
   UmaLauncher or a second advisor panel. Close it, or set UmaLauncher's CarrotBlender port to another one (e.g. 17230).
 - Nothing arrives: check the `load_libraries` entry, and restart the game after any change.
 
+## Automatic reports
+
+Tester versions send the reports of your finished careers, including earlier ones, to the
+advisor's developer: the advisor's picks, your picks and the final result, with a random install
+id, the app version and your name if you typed one. Captures and account data are not sent.
+Turn it off on the end-of-career screen or the Reports page. Nothing is sent before one of them
+has shown you the notice.
+
 ## Updating and removing
 
 - New versions show a notice in the panel. **Update now** installs them between careers. If the

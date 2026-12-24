@@ -550,6 +550,8 @@ html.overlay.chibi:not(.compact) #chibi {
 #finish button, #finish a.btn { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 7px;
   padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; text-decoration: none; }
 #finish button:hover, #finish a.btn:hover { border-color: var(--blue); }
+#finish .freport { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; color: var(--dim); font-size: 13px; }
+#finish .freport span { flex: 1 1 240px; }
 #finish .fstats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
 #finish .fstat .v { font-size: 20px; font-weight: 700; }
 #finish .fstat .bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; margin-top: 4px; }
@@ -1397,6 +1399,7 @@ function renderFinish(f, adv, building, canBuild = false) {
           : canBuild ? '<button id="frebuild">Rebuild reports</button>' : ""}
         <button id="fback">Back to live</button></div>
     </div>
+    <div class="card freport" id="freporting" hidden></div>
     <div class="card"><div class="fstats">${stats}</div></div>
     <div class="card"><div class="label">Sparks</div><div class="sparks" style="margin-top:6px">${sparks || "<span class='fsub'>none</span>"}</div></div>
     ${secrets ? `<div class="card"><div class="label">Secret events</div><ul>${secrets}</ul></div>` : ""}
@@ -1417,6 +1420,31 @@ function renderFinish(f, adv, building, canBuild = false) {
   };
   const ext = id => { const a = $(id); if (a && window.pywebview && window.pywebview.api) a.onclick = e => { e.preventDefault(); window.pywebview.api.open_external(a.getAttribute("href")); }; };
   ext("frep"); ext("fexp");
+  loadReporting();
+}
+// Tester builds (gm/reporting.py): nothing is sent until this notice has been on screen.
+let reportingSeen = false;
+async function loadReporting(change) {
+  try {
+    const r = await fetch("/api/reporting", change ? {method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(change)} : {cache: "no-store"});
+    if (!r.ok) throw new Error();
+    renderReporting(await r.json());
+  } catch {
+    if (change && $("freptoggle")) { $("freptoggle").disabled = false; $("freptext").textContent = "Could not save the setting. Try again."; }
+  }
+}
+function renderReporting(s) {
+  const box = $("freporting");
+  if (!box) return;
+  box.hidden = !s.available;
+  if (!s.available) return;
+  box.innerHTML = `<span id="freptext">${s.enabled
+    ? "Finished careers, including earlier ones, are sent to the advisor's developer: your picks, the advisor's, and the result. No account data."
+    : "Automatic reports are off. Nothing is sent."}</span>
+    <button id="freptoggle">${s.enabled ? "Turn off" : "Turn on"}</button>`;
+  $("freptoggle").onclick = e => { e.currentTarget.disabled = true; loadReporting({enabled: !s.enabled}); };
+  if (s.enabled && !reportingSeen && !document.hidden && !$("finish").hidden) { reportingSeen = true; loadReporting({seen: true}); }
 }
 function showFinish(on) {
   $("finish").hidden = !on;

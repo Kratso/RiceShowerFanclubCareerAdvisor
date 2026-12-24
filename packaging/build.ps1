@@ -10,6 +10,8 @@ $build = Join-Path $root "build"
 $dist = Join-Path $build "dist\Rice Shower Advisor"
 $version = (& $py -c "import sys; sys.path.insert(0, r'$root'); from gm.version import VERSION; print(VERSION)").Trim()   # gm/version.py
 New-Item -ItemType Directory -Force $build | Out-Null
+$sends = (& $py -c "import sys; sys.path.insert(0, r'$root'); from gm.version import TESTER_BUILD, REPORT_URL; print(REPORT_URL if TESTER_BUILD else 'off')")
+if ($sends) { "Automatic reports: $sends" } else { Write-Warning "Tester build without REPORT_URL (gm/version.py): it won't send reports" }
 
 function Invoke-PyInstaller($spec, $distpath) {
     & $py -m PyInstaller --noconfirm --clean --log-level WARN --distpath $distpath `
