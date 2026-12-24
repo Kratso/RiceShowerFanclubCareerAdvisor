@@ -137,7 +137,8 @@ DEFAULTS: dict[str, dict] = {
                "junior_check": {"turn": 24, "bursts": 3, "shards": 4},
                "classic_check": {"turn": cal.WBC_TURN, "speed": 900, "power": 600, "wit": 600,
                                  "stamina_guts": 1000},
-               "max_power_deficit": 50},
+               "max_power_deficit": 50,
+               "late_power_weight": 0.5},
     "pure_passion": {"chance": {80: 0.46, 60: 0.12}, "value": 14, "turns": 4},
     "ramonu": {"max_skills": 5, "heads": 4, "rainbow_heads": 3, "min_hint": 4, "course_part_min_hint": 3},
     "hints": {"irrelevant_mult": 0.0, "unlock": 6, "sp_mult": 1.0, "default_cost": 160},
@@ -1225,6 +1226,9 @@ def classic_check(state: RunState, cfg: dict) -> str | None:
             f"Stamina + Guts {combined} (aim for ~{check['stamina_guts']} if needed).")
 
 
+CLASSIC_END = 48
+
+
 def capped_gain(state, gains, stat):
     return min(gains.get(stat, 0), max(0, state.cap(stat) - state.stats[stat]))
 
@@ -1362,12 +1366,32 @@ def prefer_late_wit(state, cfg, ranked):
         ranked.sort(key=lambda r: r.score, reverse=True)
 
 
+def late_power_pressure(ranked, gap, limit, weight, capped):
+    """After Classic: points per Power the gap past the limit grows or shrinks, instead of a ceiling."""
+    for r in ranked:
+        if r.command.kind != "train":
+            continue
+        after = gap + capped(r, "guts") - capped(r, "power")
+        change = max(0, after - limit) - max(0, gap - limit)
+        points = -round(weight * change * (1 - r.command.fail_rate), 1)
+        if points:
+            r.breakdown["power_gap"] = points
+            r.score = round(r.score + points, 6)
+            r.reasons.append(f"{'Narrows' if change < 0 else 'Widens'} Power deficit to {after} (limit {limit})")
+    ranked.sort(key=lambda r: r.score, reverse=True)
+
+
 def apply_power_limit(state, cfg, ranked):
-    """After all other scoring, keep unsafe previews below alternatives, even on burst turns."""
+    """After all other scoring, keep unsafe previews below alternatives, even on burst turns.
+    After Classic the limit is only a mild pressure (`pacing.late_power_weight`)."""
     limit = _c(cfg, "pacing", "max_power_deficit")
     if limit is None or not {"power", "guts"} <= state.stats.keys():
         return
     gap = state.stats["guts"] - state.stats["power"]
+    weight = _c(cfg, "pacing", "late_power_weight")
+    if weight is not None and state.turn > CLASSIC_END:
+        late_power_pressure(ranked, gap, limit, weight, lambda r, k: capped_gain(state, r.command.gains, k))
+        return
     unsafe = []
     allowed = []
     for r in ranked:

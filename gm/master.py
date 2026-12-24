@@ -204,6 +204,23 @@ class Master:
             except sqlite3.Error as e:      # locked / schema changed: run on formulas
                 self.error = f"{type(e).__name__}: {e}"
 
+    def problem(self) -> str:
+        """Why the game database isn't used and what to do about it; "" when it is (or none was asked for).
+        The user's folder is written %USERPROFILE%: reports carrying this line are sent to others."""
+        if self.available or self.path is None:
+            return ""
+        path = str(self.path)
+        home = str(Path.home())
+        if path.lower().startswith(home.lower()):
+            path = "%USERPROFILE%" + path[len(home):]
+        found = self.path.is_file()
+        what = f"couldn't be read ({self.error or 'it was missing at startup'}): {path}." if found else f"wasn't found at {path}."
+        fix = ("Restart the advisor. If this stays, update the game and the advisor." if found else
+               "Start the game once so it downloads its data. If it is installed elsewhere, set master_mdb in "
+               "config.yaml to the file and restart the advisor.")
+        return (f"The game database (master.mdb) {what} Names, fan counts, Race Bonus and skill fit are missing, "
+                f"so the advice is less reliable. {fix}")
+
     def _load(self) -> None:
         uri = f"file:{self.path.as_posix()}?mode=ro"
         con = sqlite3.connect(uri, uri=True)
@@ -545,7 +562,12 @@ def _unique(uniq, lvl: int, effect: int) -> int:
 def publish_master(candidate: Master) -> None:
     """Replace the shared lookup only after the new database passed validation."""
     if candidate.available:
-        _cache[str(candidate.path)] = candidate
+        _cache[str(candidate.path.resolve())] = candidate
+
+
+def published(old: Master) -> Master:
+    """The database read since `old` failed to load (the file appeared later), else `old`."""
+    return _cache.get(str(old.path.resolve()), old) if old.path and not old.available else old
 
 
 def get_master(path: str | Path | None = None, config: dict | None = None) -> Master:

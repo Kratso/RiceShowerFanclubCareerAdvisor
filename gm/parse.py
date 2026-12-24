@@ -21,7 +21,7 @@ from typing import Any
 
 from . import calendar as cal
 from .events import deck_chains, parse_event
-from .master import GODDESS_COLOR, Master, get_master, RAMONU_WIT
+from .master import GODDESS_COLOR, Master, get_master, published, RAMONU_WIT
 from .mechanics import Color, Crystal, Fragment, FragType
 from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
 
@@ -132,6 +132,7 @@ def default_master() -> Master:
         except Exception:       # noqa: BLE001 – no/invalid config: env var or default path
             pass
         _default_master = get_master(config=cfg)
+    _default_master = published(_default_master)
     return _default_master
 
 

@@ -247,7 +247,8 @@ previews) show as "skip" in the status line at the bottom right.
 evidence are in [docs/packet_schema.md](docs/packet_schema.md). Card types and objective-race
 turns come from the game's `master.mdb`, read-only: set `GM_MASTER_MDB` or `master_mdb:` in
 `config.yaml` if it isn't at `%USERPROFILE%\AppData\LocalLow\Cygames\Umamusume\master\master.mdb`.
-Without it the parser falls back to formulas (tree, icons and levels are unaffected).
+Without it the parser falls back to formulas (tree, icons and levels are unaffected), and the panel
+and the career report warn you and show where the advisor looked.
 
 ```powershell
 py tools\replay.py captures                  # one line per turn: levels, tree, Wisdom, icons, best action
@@ -360,10 +361,12 @@ From turns 37–48, `pacing.late_wit` lets Wit win close training decisions base
 next four turns of growth. It protects higher-ranked races and recovery, checks Speed
 and Power needs, and limits expected SP costs.
 
-Throughout the run, trainings that would leave Power more than 50 below Guts
+Through turn 48, trainings that would leave Power more than 50 below Guts
 (`pacing.max_power_deficit`) rank below safe options. If the gap is already too large
 and no training can fix it in one turn, the training that closes the most of it can
 still compete with rest, races and outings. This uses the game's preview and stat caps.
+From turn 49 the same limit is only a mild pressure: each point the gap past 50 grows or
+shrinks costs or earns `pacing.late_power_weight` (0.5). Set it to `null` for the strict limit all run.
 
 ## Milestone 5 / events
 
@@ -397,6 +400,9 @@ from earlier captures (135 stories) plus hand rows for the Progenitors events. V
 scorer: stat targets, SP and energy prices, and the shard's fragment value (so the Ancestors
 colour pick follows the plan). Mood, bond, hints and conditions are priced under `events:` in
 `config.yaml`.
+
+Some events are shared: each character has their own copy. For a character not seen before, the
+advisor uses the other characters' outcomes when at least two copies are known and all agree.
 
 A random option ("Randomly either") weighs its outcomes by their odds when the same database
 has any, and the panel shows "odds ~90% / ~10% (GameTora + 3 seen)":
@@ -671,7 +677,7 @@ live** does it at once.
 
 **Feedback log.** As the career ends, the app rebuilds its report and writes a decision log,
 `runs\feedback\career-NN-<run>.json`: every screen with the advisor's pick, the runner-up,
-your pick, the value lost and the score drivers, misses first (`gm.report.career_json`,
+your pick, the value lost, the score drivers, and the energy, mood and fail chances at that moment, misses first (`gm.report.career_json`,
 `tools\report.py --json DIR`). **Export feedback** on the end screen (or `/feedback.zip`)
 zips every decision log, the readable reports and `config.yaml` to send back. It appears once the
 finished career has both its report and its decision log. If either is missing, **Rebuild

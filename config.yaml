@@ -367,6 +367,9 @@ pacing:
   classic_races: true  # Include optional race stats, accounting for deadlines, recovery and nearby races.
   late_wit: true  # Compare close training choices against the next four turns of Wit pace in late Classic.
   max_power_deficit: 50
+  # From turn 49 the limit is a pressure of this many points per Power, not a ceiling: on stream
+  # Charles ran 100-280 behind Guts in late careers. null = the strict limit all run.
+  late_power_weight: 0.5
 
 # Ramonu Wit: Training Effectiveness per learned target-speed skill (up to max_skills; uniques and
 # evos count). VF checks the shop when she is on a 4-5 head training or rainbowed on a 3-head one:

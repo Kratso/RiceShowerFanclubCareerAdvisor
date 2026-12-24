@@ -55,6 +55,7 @@ class Screen:
     status: str                     # followed | near_tie | miss | unscored | no_choice
     lost: float | None = None       # top score − the player's option score
     note: str = ""
+    state: dict | None = None       # state_json: energy, mood and fail chances when it was decided
 
     @property
     def drivers(self) -> dict[str, float]:
@@ -64,6 +65,15 @@ class Screen:
         keys = set(self.top.breakdown) | set(self.player_option.breakdown)
         d = {k: round(self.top.breakdown.get(k, 0) - self.player_option.breakdown.get(k, 0), 1) for k in keys}
         return {k: v for k, v in sorted(d.items(), key=lambda kv: -abs(kv[1])) if v}
+
+
+def state_json(st) -> dict | None:
+    """What the trainee was like at the decision. `fail` = the fail chance the game showed per
+    training (0..1, before any Wisdom was absorbed); mood 1 (awful) .. 5 (great)."""
+    if st is None:
+        return None
+    return {"energy": st.energy, "max_energy": st.max_energy, "mood": st.mood,
+            "fail": {c.id: round(c.fail_rate, 2) for c in st.commands if c.kind == "train" and c.enabled}}
 
 
 def status_of(followed: bool, lost: float | None) -> str:
@@ -92,7 +102,7 @@ def turn_screens(rows: list[runlog.Row]) -> list[Screen]:
             st = status_of(r.player_rank == 0, lost)
         note = r.absorb_text or ""
         out.append(Screen("turn", r.d.run_id, r.d.ns, r.d.turn, "Main turn", top, opts[1] if len(opts) > 1 else None,
-                          r.d.label, mine, st, lost, note))
+                          r.d.label, mine, st, lost, note, state_json(r.d.state)))
     return out
 
 
@@ -112,7 +122,7 @@ def event_screens(rows: list[runlog.EventRow]) -> list[Screen]:
                           opt(scored[1]) if len(scored) > 1 else None,
                           f"#{r.player} {r.effects.get(r.player, '')}",
                           opt(mine) if mine is not None and mine.score is not None else None, st, lost,
-                          f"{r.n} choices, outcomes from {r.source}"))
+                          f"{r.n} choices, outcomes from {r.source}", state_json(r.state)))
     return out
 
 
@@ -131,7 +141,7 @@ def race_screens(records: list) -> list[Screen]:
             word = {True: "retry", False: "accept"}
             out.append(Screen("continue", x.run_id, x.ns, x.turn, "Continue after a loss",
                               Option(word[x.advice[0]], None, [x.advice[1]]), None, word[x.retry], None,
-                              "followed" if x.advice[0] == x.retry else "miss", None, x.advice[1]))
+                              "followed" if x.advice[0] == x.retry else "miss", None, x.advice[1], state_json(x.state)))
         elif isinstance(x, runlog.RaceEntry):
             def opt(r):
                 return Option(f"{r.name} {r.grade}", round(r.value, 1), list(r.reasons))
@@ -140,7 +150,8 @@ def race_screens(records: list) -> list[Screen]:
                 name = pick.name if pick else _race_name(x.program)
                 out.append(Screen("race", x.run_id, x.ns, x.turn, "Objective race" if x.kind == "objective" else "Race",
                                   None, None, name, None, "no_choice", None,
-                                  "objective race" if x.kind == "objective" else "no optional races listed"))
+                                  "objective race" if x.kind == "objective" else "no optional races listed",
+                                  state_json(x.state)))
                 continue
             top = opt(x.ranked[0])
             mine = opt(pick) if pick else None
@@ -148,7 +159,7 @@ def race_screens(records: list) -> list[Screen]:
             out.append(Screen("race", x.run_id, x.ns, x.turn, "Race entry", top,
                               opt(x.ranked[1]) if len(x.ranked) > 1 else None,
                               f"{pick.name} {pick.grade}" if pick else str(x.program), mine,
-                              status_of(x.ranked[0].program == x.program, lost), lost))
+                              status_of(x.ranked[0].program == x.program, lost), lost, state=state_json(x.state)))
     return out
 
 
@@ -167,7 +178,8 @@ def skill_screens(records: list, cfg: dict) -> list[Screen]:
             st = "followed" if not off else "miss"
             out.append(Screen("buy", x.run_id, x.ns, x.state.turn, "Skill buy", top, None,
                               ", ".join(f"{name(s)}{'' if s in x.plan else ' (not in plan)'}" for s in sorted(x.ids)),
-                              None, st, None, f"{len(x.ids & x.plan)}/{len(x.ids)} in the advisor's end-of-run plan"))
+                              None, st, None, f"{len(x.ids & x.plan)}/{len(x.ids)} in the advisor's end-of-run plan",
+                              state_json(x.state)))
         elif isinstance(x, runlog.FinalBuy):
             st_ = x.state
             vals = {o.id: o.value for o in skills.options(st_, cfg, m)}
@@ -186,12 +198,12 @@ def skill_screens(records: list, cfg: dict) -> list[Screen]:
                 notes.append("advisor only: " + ", ".join(f"{name(s)} ({vals.get(s, 0):.0f})" for s in only_a))
             out.append(Screen("final_buy", x.run_id, x.ns, st_.turn, "Final skill buy", top, None, mine.label, mine,
                               "followed" if (not only_p and not only_a) or lost <= 0 else status_of(False, lost), lost,
-                              "; ".join(notes)))
+                              "; ".join(notes), state_json(st_)))
         elif isinstance(x, runlog.EvoPick):
             out.append(Screen("evolution", x.run_id, x.ns, x.state.turn, "Evolution",
                               Option(", ".join(name(s) for s in sorted(x.ready)) or "none ready"), None,
                               ", ".join(name(s) for s in sorted(x.picked)), None,
-                              "followed" if x.picked == x.ready else "miss"))
+                              "followed" if x.picked == x.ready else "miss", state=state_json(x.state)))
     return out
 
 
@@ -208,6 +220,8 @@ class Career:
     screens: list[Screen] = field(default_factory=list)
     final: dict | None = None       # gm.finish.parse_finish of the career's end screen, if captured
     last_chara: dict | None = None  # the last captured turn's chara_info (gm.rating estimates from it)
+    database: bool = True           # master.mdb was read when the report was made
+    database_problem: str = ""      # why not (Master.problem)
     estimate: dict | None = None    # without an end screen: {"turn", "rank_score", "grade"} from last_chara
 
     @property
@@ -306,6 +320,7 @@ def build(packets, cfg: dict, only: set[str] | None = None, master=None, table=N
     for s in screens:
         by[s.run_id].append(s)
     for c in careers:
+        c.database, c.database_problem = master.available, master.problem()
         c.screens = sorted(by.get(c.run_id, []), key=lambda s: (s.ns, KINDS.index(s.kind)))
     return b
 
@@ -405,11 +420,13 @@ def career_json(c: Career, version: str = "") -> dict:
         screens.append({"kind": s.kind, "turn": s.turn, "title": s.title, "status": s.status,
                         "lost": s.lost, "advisor": _opt_json(s.top), "runner_up": _opt_json(s.runner),
                         "player": s.player, "player_option": _opt_json(s.player_option),
-                        "drivers": dict(list(s.drivers.items())[:5]), "note": s.note})
+                        "drivers": dict(list(s.drivers.items())[:5]), "note": s.note, "state": s.state})
     order = {"miss": 0, "near_tie": 1}
     return {
         "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
         "career": c.index, "run_id": c.run_id, "chara": c.chara, "turns": list(c.turns),
+        "game_database": c.database,       # false: names and several scores fell back to guesses
+        "game_database_problem": c.database_problem,
         "final": final_json(c.final),
         "estimate": c.estimate,
         "agreement": {k: agreement(c.of(k)) for k in KINDS if c.of(k)},
@@ -475,6 +492,8 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
          f"✓ followed the advice, ≈ near-tie (under {NEAR_TIE:g} points), ✗ real miss, "
          "? the player's option or the outcomes are unscored, · nothing to choose.", "",
          ]
+    if c.database_problem:
+        L += [f"**Warning:** {c.database_problem}", ""]
     L += render_final(c.final, c.estimate)
     L += ["## Summary", ""]
     L += summary_table(sc)
@@ -496,7 +515,9 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
         L += ["## Biggest misses", ""]
         for s in mm:
             L.append(f"- **t{s.turn} {KIND_LABEL[s.kind].lower()}{'' if s.kind == 'turn' else ': ' + s.title}** — "
-                     f"player `{s.player}` vs advisor `{s.top.label}`, lost **{s.lost:g}**")
+                     f"player `{s.player}` vs advisor `{s.top.label}`, lost **{s.lost:g}**"
+                     + (f" at {s.state['energy']}/{s.state['max_energy']} energy, mood {s.state['mood']}/5"
+                        if s.state else ""))
             L.append(f"  - advisor: {_opt(s.top, 3)}")
             if s.player_option is not None:
                 L.append(f"  - player:  {_opt(s.player_option, 3)}")

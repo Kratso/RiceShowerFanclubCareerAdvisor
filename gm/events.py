@@ -150,8 +150,21 @@ class EventTable:
     def lookup(self, story_id: int) -> dict | None:
         return self.events.get(story_id)
 
+    def shared(self, ev: PendingEvent) -> dict | None:
+        """A shared event of a character never captured: stories 501xxxNNN are per-character copies of
+        event NNN. Another character's copy is used only when 2+ are known, all with the same outcomes,
+        and one has this event id (many NNN are different events for each character)."""
+        if ev.story_id // 1_000_000 != 501:
+            return None
+        copies = [e for s, e in self.events.items() if s // 1_000_000 == 501 and s % 1000 == ev.story_id % 1000]
+        if len(copies) < 2 or ev.event_id not in {e["event_id"] for e in copies}:
+            return None
+        first = copies[0]
+        same = all((e["n_choices"], e["choices"]) == (first["n_choices"], first["choices"]) for e in copies)
+        return first if same and first["n_choices"] == ev.n_choices else None
+
     def choices(self, ev: PendingEvent) -> list[EventChoice]:
-        e = self.lookup(ev.story_id)
+        e = self.lookup(ev.story_id) or self.shared(ev)
         if not e:
             return []
         return choices_from_rewards(e.get("choices"), ev.n_choices, "table")

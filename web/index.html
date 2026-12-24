@@ -74,6 +74,8 @@ body { padding: 12px 16px 24px; }
 .pill.hold { color: var(--dim); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; vertical-align: -1px; margin-right: 4px; }
 
+#database { margin-top: 10px; padding: 10px 14px; border-left: 4px solid var(--warn); font-size: 13px; overflow-wrap: anywhere; }
+
 /* next turns: the plan after the suggested click */
 #nextturns { margin-top: 10px; padding: 10px 14px 12px; }
 #nextturns .head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
@@ -689,6 +691,7 @@ html.overlay.chibi:not(.compact) #chibi {
     <div id="goddess"></div>
   </div>
 
+  <div id="database" class="card" role="status" hidden></div>
   <div id="final" class="card" hidden></div>
   <div id="pick" class="card"></div>
   <section id="nextturns" class="card" aria-label="Next turns" hidden></section>
@@ -1555,6 +1558,7 @@ function renderInspiration(d) {
 function render(msg) {
   const d = msg.data;
   $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
+  $("database").hidden = !d.database_problem; $("database").textContent = d.database_problem || "";
   renderChains(d);
   renderInspiration(d);
   renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderPlan(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);

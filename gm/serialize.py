@@ -205,6 +205,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "absorb": advice.absorb,
         "ancestors_pick": advice.ancestors_pick,
         "reminders": list(advice.reminders),
+        "database_problem": _master().problem(),      # "" when master.mdb was read
         "chains": state.chains,
         "chain_run": state.start_time or state.run_id,
         "races": [{"program": r.program, "name": r.name, "grade": r.grade, "distance": r.distance,

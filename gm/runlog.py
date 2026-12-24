@@ -246,6 +246,7 @@ class EventRow:
     run_id: str = ""
     ns: int = 0
     ranked: list = field(default_factory=list)     # gm.events.ChoiceAdvice, best first
+    state: RunState | None = None
 
 
 def event_decisions(packets, cfg: dict, table=None, master=None) -> list[EventRow]:
@@ -282,7 +283,7 @@ def event_decisions(packets, cfg: dict, table=None, master=None) -> list[EventRo
         rows.append(EventRow(st.turn, ev.name or str(ev.event_id), ev.story_id, ev.n_choices, src,
                              best.number if best else None, int(o["choice_number"]), gap,
                              {r.number: ", ".join(r.effects) or "?" for r in adv.ranked}, st.energy,
-                             st.run_id, pk.ns, list(adv.ranked)))
+                             st.run_id, pk.ns, list(adv.ranked), st))
         tracker.last = None     # answered: the next response shows the next event / turn
     return rows
 
@@ -312,6 +313,7 @@ class ContinueCall:
     retry: bool                     # the player's answer
     advice: tuple[bool, str]        # (retry?, why)
     result: object = None           # gm.racelist.RaceResult
+    state: RunState | None = None
 
 
 @dataclass
@@ -334,7 +336,7 @@ def race_decisions(packets, cfg: dict) -> list:
                 retry = "continue_type" in data
                 if "is_short" in data:
                     continue            # watching the replay: no answer yet
-                out.append(ContinueCall(st.turn, st.run_id, pk.ns, retry, adv, res))
+                out.append(ContinueCall(st.turn, st.run_id, pk.ns, retry, adv, res, st))
                 pending = None
             if "program_id" in data and cur is not None:
                 pid = data["program_id"]
