@@ -65,6 +65,7 @@ class SourceEvent:
 
     phase: str = ""
     veterans: list | None = None
+    added_veterans: list | None = None
     lineage: tuple[int, int, int] | None = None  # trainee card and selected veteran IDs
     offers: list | None = None
     training: dict | None = None
@@ -222,6 +223,9 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
     event = _parse_career(data, origin, tracker)
     body = data.get("data", data) if isinstance(data, dict) else None
     if isinstance(body, dict):
+        additions = body.get("add_trained_chara_array")
+        if isinstance(additions, list):
+            event.added_veterans = additions
         reserved = body.get("reserved_race_info")
         if isinstance(reserved, dict) and isinstance(reserved.get("reserved_race_array"), list):
             event.agendas = reserved["reserved_race_array"]
@@ -229,7 +233,7 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
         event.races = extract(body) or None
         auto = body.get("progress_info") or body.get("idle_single_mode_load_info") or {}
         context = body.get("single_mode_start_common") or body.get("end_info") or auto or body
-        info = context.get("chara_info") if isinstance(context, dict) else None
+        info = (context.get("chara_info") or context.get("single_mode_chara_light")) if isinstance(context, dict) else None
         if isinstance(auto, dict) and auto.get("start_time") and auto.get("end_time"):
             from datetime import datetime, timezone
             info = auto.get("chara_info") or auto.get("single_mode_chara_light")
@@ -243,7 +247,8 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
                     pass
         if isinstance(info, dict) and info.get("single_mode_chara_id"):
             event.career_id = str(info["single_mode_chara_id"])
-        if isinstance(info, dict) and "succession_trained_chara_id_1" in info:
+        if isinstance(info, dict) and all(info.get(k) for k in ("card_id", "succession_trained_chara_id_1",
+                                                               "succession_trained_chara_id_2")):
             event.lineage = (info.get("card_id"), info.get("succession_trained_chara_id_1"),
                              info.get("succession_trained_chara_id_2"))
         if event.training:

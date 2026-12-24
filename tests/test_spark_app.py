@@ -103,9 +103,55 @@ class Presets(unittest.TestCase):
             self.assertTrue(result["complete"])
             self.assertEqual(len(result["offers"]), n)
         self.assertGreater(result["offers"][0]["points"][46], result["offers"][1]["points"][46])
-        self.assertFalse(self.store.offer_data(None, rolls)["complete"])
+        partial = self.store.offer_data(None, rolls)
+        self.assertFalse(partial["complete"])
+        self.assertTrue(partial["catalogReady"])
+        self.assertGreater(partial["offers"][0]["points"][46], partial["offers"][1]["points"][46])
         hub.handle(SourceEvent("skip", "finish", phase="idle"))
         self.assertIsNone(hub.offers)
+
+    def test_selection_retains_lineage_from_light_packet(self):
+        from web.app import Hub
+        hub = Hub(JsonReplay(self.root), None)
+        hub.sparks = self.store
+        info = dict(card_id=100101, succession_trained_chara_id_1=12,
+                    succession_trained_chara_id_2=34)
+        hub.handle(parse_packet({"data": {"single_mode_chara_light": info}}, "test"))
+        hub.handle(parse_packet({"data": {"progress_info": {
+            "chara_info": {"card_id": 100101}, "start_time": "2026-12-04 10:47:49",
+            "end_time": "2026-12-04 11:37:49"}}}, "test"))
+        hub.handle(parse_packet({"data": {"single_mode_factor_select_common": {
+            "factor_select_info_array": [{"lottery_id": 1, "factor_info_array": [{"factor_id": 102}]}]}}}, "test"))
+        self.assertEqual(hub.offers[0], (100101, 12, 34))
+
+    def test_new_veteran_available_for_live_and_resumed_rolls(self):
+        import asyncio
+        import msgpack
+        from gm.serve import resume_events
+        from web.app import Hub
+
+        parent = dict(trained_chara_id=12, card_id=100101, rank_score=10000,
+                      factor_info_array=[{"factor_id": 2004602}], succession_chara_array=[])
+        training = dict(progress_info=dict(chara_info=dict(card_id=100101,
+                        succession_trained_chara_id_1=12, succession_trained_chara_id_2=34),
+                        start_time="2026-12-04 10:47:49", end_time="2026-12-04 11:37:49"),
+                        add_trained_chara_array=[dict(parent, trained_chara_id=34)])
+        selection = dict(single_mode_factor_lottery_common=dict(factor_select_info_array=[
+            dict(lottery_id=i, factor_info_array=[{"factor_id": 2004600 + i}]) for i in (1, 2)]))
+        packets = [{"data": body} for body in (training, selection)]
+        for i, packet in enumerate(packets):
+            (self.root / f"{i}R.msgpack").write_bytes(msgpack.packb(packet))
+        for events in ([parse_packet(p, "test") for p in packets], resume_events(str(self.root))):
+            store = SparkStore(self.root / str(len(events)), lambda: {})
+            store.catalog = {"names": {20046: "Ramp Up"}, "cards": {}}
+            store.ingest([parent], 1)
+            hub = Hub(JsonReplay(self.root), None)
+            hub.sparks = store
+            asyncio.run(hub.process(events))
+            result = store.offer_data(*hub.offers)
+            self.assertTrue(result["complete"])
+            self.assertEqual(len(result["offers"]), 2)
+            self.assertEqual(len(store.people), 2)
 
     def test_resume_training_and_rolls(self):
         from gm.serve import resume_events
@@ -117,8 +163,9 @@ class Presets(unittest.TestCase):
         self.assertEqual(resume_events(str(self.root))[0].phase,"training")
         data = {"single_mode_factor_select_common":{"factor_select_info_array":[
             {"lottery_id":1,"factor_info_array":[{"factor_id":102}]}]}}
-        (self.root/"102R.msgpack").write_bytes(msgpack.packb({"data":data}))
-        event = resume_events(str(self.root))[0]
+        (self.root/"102R.msgpack").write_bytes(msgpack.packb({"data": {}}))
+        (self.root/"103R.msgpack").write_bytes(msgpack.packb({"data":data}))
+        event = resume_events(str(self.root), last=2)[0]
         self.assertEqual(event.lineage,(100101,12,34))
         self.assertEqual(event.phase,"selection")
 

@@ -195,11 +195,17 @@ class SparkStore:
                 self.warning = warning
                 self.stamp = None
 
-    def ingest(self, records, at=None):
+    def ingest(self, records, at=None, *, additions=False):
         with self.lock:
             if at and at <= self.roster.get("at", 0):
                 return
-            data = dict(at=at or time.time(), rows=compact(records))
+            rows = compact(records)
+            if additions:
+                # A training response can include only the newly finished veterans.
+                merged = {row["trained_chara_id"]: row for row in self.roster.get("rows", [])}
+                merged.update((row["trained_chara_id"], row) for row in rows)
+                rows = list(merged.values())
+            data = dict(at=at or time.time(), rows=rows)
             write_json(self.folder / "roster.json", data)
             self.roster = data
             self._rank()
@@ -233,6 +239,7 @@ class SparkStore:
             cards = {int(i): s for i, s in self.catalog.get("cards", {}).items()}
             names = {int(i): s for i, s in self.catalog.get("names", {}).items()}
             return {"offers": rank_inputs(rows, cards, names),
+                    "catalogReady": bool(names),
                     "complete": bool(names and a and b and all(legacies) and a != b)}
 
     def import_presets(self, entries):

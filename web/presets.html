@@ -345,19 +345,19 @@ function rate(v,config){
  return {...v,rows,white,bonus,score:white+bonus,pink:rows[0].pink.k,blue:rows[0].blue.k,green:green.k,uniqueBonus:green.value};
 }
 function compareOffers(){
- const {offers,complete}=offerData, configs=allPresets();
+ const {offers,complete,catalogReady}=offerData, configs=allPresets();
  if(!offers.length){$('rolls').textContent='Waiting for the next spark selection…';return}
  const ordered=[...offers].sort((a,b)=>a.id-b.id);
  const options=Object.keys(configs);
  $('offerPreset').innerHTML=options.map(n=>`<option ${n===key?'selected':''}>${esc(n)}</option>`).join('');
  $('offerPreset').onchange=e=>choose(e.target.value);
  $('offerName').textContent=[offers[0].name,offerData.plan?.eventName].filter(Boolean).join(' · ');
- $('offerInfo').textContent=complete?'Each roll is ranked separately against eligible veterans. A smaller rank is better.':'Cannot verify both parents or the catalog. Full rankings are unavailable.';
+ $('offerInfo').textContent=complete?'Each roll is ranked separately against eligible veterans. A smaller rank is better.':catalogReady?'Estimated rankings use known sparks only. Missing parent sparks can improve the scores.':'Waiting for the game catalog.';
  const matrix=options.map(name=>{
   const config=configs[name];
-  const roster=complete?people.map(v=>rate(v,config)).filter(Boolean):[];
+  const roster=catalogReady?people.map(v=>rate(v,config)).filter(Boolean):[];
   const cells=ordered.map(o=>{
-   const r=complete?rate(o,config):null;
+   const r=catalogReady?rate(o,config):null;
    return {roll:o,r,rank:r?1+roster.filter(x=>x.score>r.score).length:null};
   });
   const best=Math.max(...cells.map(c=>c.r?.score??-1));
@@ -365,9 +365,9 @@ function compareOffers(){
  });
  const active=matrix.find(m=>m.name===key)||matrix[0];
  function badge(c,m){
-  if(!complete)return 'Unranked';
-  if(!c.r)return 'Excluded';
-  return '#'+c.rank+' / '+m.size;
+  if(!catalogReady)return 'Unranked';
+  if(!c.r)return complete?'Excluded':'Requirements unverified';
+  return (complete?'#':'~#')+c.rank+' / '+m.size;
  }
  $('rolls').innerHTML=active.cells.map(c=>{
   const v=c.roll,top=c.r&&c.r.score===active.best;
@@ -378,7 +378,7 @@ function compareOffers(){
    return {order:color==='must'?1:color==='nice'?2:color?0:3,html:`<span class="chip ${color}">${esc(label)} ${'★'.repeat(n)}</span>`};
   }).sort((a,b)=>a.order-b.order);
   return `<section class="pad ${top?'best':''}"><div class="between"><b>Roll ${v.id}</b><strong class="${top?'mint':''}">${badge(c,active)}</strong></div>
-  <div class="between"><small>${c.r?'Rating '+c.r.score.toFixed(3):complete?'Required colors or stars missing':'Parent data incomplete'}</small><small class="mint">${top&&ordered.length>1?(active.cells.filter(x=>x.r?.score===active.best).length>1?'Tied':'Best fit'):''}</small></div>
+  <div class="between"><small>${c.r?(complete?'Rating ':'Estimated rating ')+c.r.score.toFixed(3):complete?'Required colors or stars missing':'Parent data incomplete'}</small><small class="mint">${top&&ordered.length>1?(active.cells.filter(x=>x.r?.score===active.best).length>1?'Tied':'Best fit'):''}</small></div>
   <div class="tags">${factors.filter(x=>x.order<3).map(x=>x.html).join('')}</div>
   <details><summary>All ${factors.length} sparks</summary><div class="tags">${factors.map(x=>x.html).join('')}</div>${c.r?lineage(c.r):''}</details></section>`;
  }).join('');
@@ -451,8 +451,8 @@ function showSource(){
 async function sync(force=false){
  try{
   const fresh=await request('/api/sparks?revision='+(force?-1:data.revision));
-  if(!fresh){showSource();return}
   if(offerMode)offerData=await request('/api/sparks/offers');
+  if(!fresh){if(offerMode)compareOffers();showSource();return}
   Object.assign(data,fresh);
   ({people,names,skills}=fresh);
   if(!dirty){

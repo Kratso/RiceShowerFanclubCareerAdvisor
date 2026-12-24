@@ -121,9 +121,10 @@ class Hub:
         if ev.lineage:
             self.lineage = ev.lineage
         if ev.training:
+            if not ev.lineage and self.training and self.training["start"] != ev.training["start"]:
+                self.lineage = None
             self.phase = "training"
             self.offers = self.latest = self.finish = self.last_state = None
-            self.lineage = ev.lineage
             card = ev.training["card"]
             cards = self.sparks.catalog.get("cards", {}) if self.sparks else {}
             name = cards.get(card) or cards.get(str(card)) or f"Trainee {card}"
@@ -317,9 +318,10 @@ class Hub:
 
     async def process(self, events: list[SourceEvent]) -> None:
         for ev in events:
-            if self.sparks and ev.veterans:
+            if self.sparks and (ev.veterans or ev.added_veterans):
                 try:
-                    await asyncio.to_thread(self.sparks.ingest, ev.veterans, ev.at)
+                    await asyncio.to_thread(self.sparks.ingest, ev.veterans or ev.added_veterans,
+                                            ev.at, additions=not ev.veterans)
                 except (KeyError, ValueError, TypeError, OSError):
                     import logging
                     logging.getLogger(__name__).exception("Invalid veteran snapshot, keeping previous list")

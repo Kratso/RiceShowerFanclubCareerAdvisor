@@ -41,7 +41,22 @@ if ($SkipApp) {
 }
 if (-not $SkipApp) {
     & $py -m pip install -q -r (Join-Path $root "requirements.txt") -r (Join-Path $PSScriptRoot "requirements-app.txt")
+    if ($LASTEXITCODE) { throw "Installing build dependencies failed ($LASTEXITCODE)" }
+    Push-Location $root
+    try {
+        & $py -m unittest discover -s tests -p "test_spark*.py"
+        if ($LASTEXITCODE) { throw "Spark ranking tests failed ($LASTEXITCODE)" }
+    } finally {
+        Pop-Location
+    }
     Invoke-PyInstaller "gm_advisor.spec" (Join-Path $build "dist")
+}
+
+# A rewrapped installer must include the current spark selection page too.
+$page = Join-Path $root "web\presets.html"
+$bundledPage = Join-Path $dist "_internal\web\presets.html"
+if ((Get-FileHash -LiteralPath $page).Hash -ne (Get-FileHash -LiteralPath $bundledPage).Hash) {
+    throw "The bundled spark page is stale. Rebuild the app without -SkipApp."
 }
 
 $stage = Join-Path $build "setup"

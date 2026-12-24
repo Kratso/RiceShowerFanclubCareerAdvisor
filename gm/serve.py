@@ -52,11 +52,12 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
     run = None
     history = []
     responses = 0
+    selection = False
     for f in reversed(files):
         if f.stem.endswith("Q"):
             history.append((f, None))
             continue
-        if run is None and responses >= last:
+        if run is None and responses >= last and not selection:
             break
         responses += 1
         try:
@@ -64,24 +65,32 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
                 break
             packet = msgpack.unpackb(f.read_bytes(), raw=False, strict_map_key=False)
             body = packet.get("data", packet)
-            chara = body.get("chara_info") or (body.get("end_info") or {}).get("chara_info") or {}
+            context = (body.get("single_mode_start_common") or body.get("end_info")
+                       or body.get("progress_info") or body.get("idle_single_mode_load_info") or body)
+            chara = context.get("chara_info") or context.get("single_mode_chara_light") or {}
         except Exception:
             continue
+        if any((body.get(k) or {}).get("factor_select_info_array") for k in
+               ("single_mode_factor_select_common", "single_mode_factor_lottery_common")):
+            selection = True
+        if selection and "friend_support_card_data" in body and "succession_trained_chara_data" in body:
+            break
         if "single_mode_finish_common" in body:
             if run is None:
                 history.append((f, packet))
             break
         if chara:
             current = (chara.get("single_mode_chara_id"), chara.get("start_time"))
-            if run is not None and current != run:
+            if run is not None and any(a and b and a != b for a, b in zip(current, run)):
                 break
             if any(current):
-                run = current
+                run = tuple(a or b for a, b in zip(current, run or (None, None)))
         history.append((f, packet))
     found = None
     replay = None
     lineage = None
     career_id = ''
+    additions = {}
     for f, packet in reversed(history):
         try:
             if packet is None:
@@ -97,6 +106,11 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
                                  at=f.stat().st_mtime, races=ev.races)
         if ev.agendas is not None and found and found.phase == "setup":
             found.agendas = ev.agendas
+        if ev.veterans:
+            additions.clear()
+        for row in ev.added_veterans or []:
+            if isinstance(row, dict) and isinstance(row.get("trained_chara_id"), int):
+                additions[row["trained_chara_id"]] = row
         if ev.career_id:
             career_id = ev.career_id
         if ev.lineage:
@@ -109,6 +123,7 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
         elif ev.phase == "idle" and ev.kind != "finish":
             found = None
             lineage = None
+            career_id = ""
         elif ev.phase == "career" and ev.kind != "state":
             ev.at = f.stat().st_mtime
             found = ev
@@ -125,6 +140,8 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
     if (found is None or time.time() - found.at > max_age_h * 3600
             or (found.kind == "state" and found.state.turn >= 78 and not found.state.final_phase)):
         return [replay] if replay else []
+    if found.offers and additions:
+        found.added_veterans = list(additions.values())
     if replay:
         found.races = replay.races
     return [found]
