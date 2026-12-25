@@ -89,6 +89,7 @@ class Hub:
         self.count = 0
         self.finish: dict | None = None        # the end-of-career screen (gm.finish), until the next run starts
         self.on_finish = None                  # callback(run_id): write that career's report and decision log
+        self.on_idle = None
 
     def _status(self, level: str, message: str, origin: str = "") -> dict:
         if self.phase != "career":
@@ -317,6 +318,7 @@ class Hub:
                 self.clients.discard(ws)
 
     async def process(self, events: list[SourceEvent]) -> None:
+        was_active = self.phase == "career"
         for ev in events:
             if self.sparks and (ev.veterans or ev.added_veterans):
                 try:
@@ -326,6 +328,8 @@ class Hub:
                     import logging
                     logging.getLogger(__name__).exception("Invalid veteran snapshot, keeping previous list")
             await self.broadcast(self.handle(ev))
+        if was_active and self.phase != "career" and not self.finish and self.on_idle:
+            self.on_idle()
 
     async def pump(self) -> None:
         while True:
@@ -437,21 +441,34 @@ class ReportBuilder:
         self.lock = threading.Lock()
         self.running = False
         self.last: dict | None = None          # {"ok", "at", "seconds", "message"}
-        self.queued: str | None = None
+        self.queued: list[tuple[str | None, bool]] = []
         self.feedback = FEEDBACK
 
-    def start(self, run_id: str | None = None) -> bool:
+    def repair(self) -> bool:
+        return self.start(repair=True)
+
+    def start(self, run_id: str | None = None, *, repair=False) -> bool:
         """Everything, or only the career `run_id` (when it ends: its report and decision log)."""
         if self.captures is None:
             return False
+        job = (run_id, repair or bool(run_id))
         with self.lock:
             if self.running:
-                if run_id:
-                    self.queued = run_id        # one career at a time: run it after the current job
+                if job not in self.queued:
+                    self.queued.append(job)
                 return True
             self.running = True
-        threading.Thread(target=self._run, args=(run_id,), daemon=True).start()
+        threading.Thread(target=self._drain, args=job, daemon=True).start()
         return True
+
+    def _drain(self, run_id, repair):
+        while True:
+            self._run(run_id, repair)
+            with self.lock:
+                if not self.queued:
+                    self.running = False
+                    return
+                run_id, repair = self.queued.pop(0)
 
     def _step(self, script: str, *args: str) -> tuple[bool, str]:
         from gm.paths import APP
@@ -465,28 +482,36 @@ class ReportBuilder:
         lines = ((r.stdout or r.stderr if ok else r.stderr or r.stdout) or "").strip().splitlines()
         return ok, lines[-1] if lines else f"{script}: exit {r.returncode}"
 
-    def _run(self, run_id: str | None = None) -> None:
+    def _run(self, run_id: str | None = None, repair=False) -> None:
         t0 = time.time()
         try:
             advisor = self.hub.advisor if self.hub else "stable"
-            ok, msg = self._step("build_event_db.py")
-            if ok:
-                import gm.events as _events
-                _events._table = None               # the next event screen reads the new database
+            refresh = bool(run_id) or not repair
+            ok, msg = self._step("build_event_db.py") if refresh else (True, "")
+            if ok or repair:
+                if refresh and ok:
+                    import gm.events as _events
+                    _events._table = None
+                refreshed = refresh and ok
                 only = ["--run-id", run_id] if run_id else []
+                if repair:
+                    only.append("--repair")
+                    if self.hub and self.hub.phase == "career" and self.hub.last_state:
+                        active = self.hub.last_state.run_id
+                        if active and active != run_id:
+                            only.extend(["--exclude-run", str(active)])
                 ok, msg = self._step("report.py", "--out", str(self.out), "--json", str(self.feedback),
                                      "--advisor", advisor, *only)
-                msg = f"{msg}; event database rebuilt" if ok else msg
+                if ok and refreshed:
+                    msg += "; event database rebuilt"
+                elif ok and refresh:
+                    msg += "; event database refresh failed"
             else:
                 msg = f"event database: {msg}"
             self.last = {"ok": ok, "message": msg}
         except Exception as e:      # noqa: BLE001
             self.last = {"ok": False, "message": f"{type(e).__name__}: {e}"}
         self.last.update(at=time.time(), seconds=round(time.time() - t0), run_id=run_id)
-        self.running = False
-        nxt, self.queued = self.queued, None
-        if nxt:
-            self.start(nxt)
 
 
 def list_reports(folder: Path) -> list[dict]:
@@ -510,21 +535,15 @@ def list_reports(folder: Path) -> list[dict]:
 
 def feedback_pairs(run_id: str | None = None):
     """Read the exact bytes we'll export. A report without decisions isn't ready."""
-    import json
+    from gm.reporting import read_pair
     for p in sorted(FEEDBACK.glob("career-*.json")):
         report = REPORTS / p.with_suffix(".md").name
         match = CAREER_FILE.fullmatch(report.name)
         if not match or (run_id is not None and match[2] != run_id):
             continue
-        try:
-            raw = p.read_bytes()
-            d = json.loads(raw)
-            md = report.read_bytes()
-        except (OSError, ValueError):
-            continue
-        if (isinstance(d, dict) and str(d.get("run_id")) == match[2]
-                and isinstance(d.get("screens"), list) and d["screens"] and md.strip()):
-            yield p, d, raw, md
+        pair = read_pair(p, report, match[2])
+        if pair:
+            yield pair
 
 
 def feedback_summary(run_id: str) -> dict | None:
@@ -627,6 +646,10 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         await asyncio.to_thread(restore_roster, sparks, live.folder)
         await hub.process(resume or [])                                   # the last saved state, if any
         await hub.process(await asyncio.to_thread(source.poll))   # snapshot ready before the first client
+        if hub.on_finish is None:
+            hub.on_finish = app.state.builder.start
+        hub.on_idle = app.state.builder.repair
+        hub.on_idle()
         task = asyncio.create_task(hub.pump())
         watcher = asyncio.create_task(watch_master())
         observer = asyncio.create_task(watch_probe())
@@ -653,7 +676,6 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app.state.live_setup = live
     app.state.reports = REPORTS
     app.state.builder = ReportBuilder(captures, REPORTS, hub)
-    hub.on_finish = app.state.builder.start          # a career ended: its report and decision log
     app.state.updater = Updater(hub)
     from gm.reporting import Reporter
     app.state.reporter = Reporter(

@@ -708,13 +708,15 @@ live** does it at once.
 your pick, the value lost, the score drivers, and the energy, mood and fail chances at that moment, misses first (`gm.report.career_json`,
 `tools\report.py --json DIR`). **Export feedback** on the end screen (or `/feedback.zip`)
 zips every decision log, the readable reports and `config.yaml` to send back. It appears once the
-finished career has both its report and its decision log. If either is missing, **Rebuild
-reports** makes them from the captures. Captures are never included: they hold account data.
+finished career has both its report and its decision log. At startup and between careers,
+the app checks saved captures for missing or damaged Markdown, HTML and decision logs.
+It skips the active career and healthy reports. **Rebuild reports** still refreshes every
+career manually. Repairs need the original captures, which are never included in feedback.
 
 **Automatic reports (tester builds).** With `TESTER_BUILD` on in `gm/version.py` and a
 `REPORT_URL` set, the installed app sends each finished career's decision log and report to the
 developer (`gm/reporting.py`, received by [receiver/](receiver/README.md)). Careers from before
-this version that were never sent go out too, newest first. At most one goes every 10 minutes,
+this version that were never sent go out too, newest first. At most one goes per minute,
 10 a day and 200 per install. Nothing is sent until the end screen or the Reports page has shown
 the notice, and both have a switch to turn it off. `config.yaml` and captures are never sent, and
 Windows user names in paths are masked. A checkout never sends (`GM_REPORT_URL` overrides that

@@ -16,7 +16,9 @@ from raw captures: keep them under runs/ (git-ignored), never commit them.
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -26,31 +28,82 @@ sys.path.insert(0, str(ROOT))
 from gm import report  # noqa: E402
 from gm.io import load_config  # noqa: E402
 from gm.runlog import read_packets  # noqa: E402
+from gm.reporting import FINAL_TURN, read_pair  # noqa: E402
+
+
+def publish(path: Path, text: str):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as f:
+        tmp = Path(f.name)
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def repair_kind(c, out: Path, logs: Path) -> str | None:
+    md, html = out / f"{c.slug}.md", out / f"{c.slug}.html"
+    log = logs / f"{c.slug}.json"
+    if not c.final and c.turns[1] < FINAL_TURN and not any(p.exists() for p in (log, md, html)):
+        return None  # don't create new reports for abandoned or active careers
+    pair = read_pair(log, md, c.run_id)
+    if not pair:
+        return "rebuild"
+    _, data, _, raw = pair
+    turns = data.get("turns", [0, 0])
+    pruned = (data.get("final") and not c.final) or turns[-1] > c.turns[1] or 0 < turns[0] < c.turns[0]
+    if not pruned:
+        if (c.final and not data.get("final")) or turns[-1] < c.turns[1] or turns[0] > c.turns[0]:
+            return "rebuild"
+        if data.get("game_database") is False:
+            from gm.parse import default_master
+            if default_master().available:
+                return "rebuild"
+        if not raw.startswith(f"# Career {c.index}:".encode()) or b"decision screens" not in raw:
+            return "rebuild"
+    try:
+        page = html.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return "html"
+    if not page.rstrip().endswith("</html>") or f"(run {c.run_id})" not in page:
+        return "html"
+    return None
+
+
+def update_last(out: Path, every: list):
+    for c in sorted(every, key=lambda c: c.last_ns, reverse=True):
+        try:
+            md, page = [(out / f"{c.slug}.{ext}").read_text(encoding="utf-8") for ext in ("md", "html")]
+        except (OSError, ValueError):
+            continue
+        if md.strip() and page.rstrip().endswith("</html>"):
+            publish(out / "last.md", md)
+            publish(out / "last.html", page)
+            return
 
 
 def write_results(out: Path, logs: Path | None, every: list, built: list) -> int:
     """The past results page: every career of the capture, plus the decision logs written before
     (careers whose captures are gone, and the ones not rebuilt this time)."""
-    import json
-
     from gm import results
     by = {}
     for p in sorted(logs.glob("career-*.json")) if logs and logs.is_dir() else ():
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
+            results.record(d)  # a damaged archived log must not block other careers
             by[str(d["run_id"])] = d
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
             continue
     fresh = {c.run_id for c in built if c.screens}
-    for c in [*every, *built]:                         # `built` last: it has the decisions
+    for c in every:  # build attaches decisions to the selected careers in place
         new = report.career_json(c)
         if c.run_id not in fresh and c.run_id in by:
             new["screens"] = by[c.run_id].get("screens") or []
         by[c.run_id] = new
     rows = results.collect(by.values())
     md = results.render(rows)
-    (out / "results.md").write_text(md.replace(results.CHART + "\n", ""), encoding="utf-8")
-    (out / "results.html").write_text(results.to_html(md, rows), encoding="utf-8")
+    publish(out / "results.md", md.replace(results.CHART + "\n", ""))
+    publish(out / "results.html", results.to_html(md, rows))
     return len(rows)
 
 
@@ -67,10 +120,14 @@ def main(argv=None) -> int:
     g.add_argument("--career", type=int, help="only the Nth career seen (1-based)")
     g.add_argument("--run-id", help="only this career (chara_info.single_mode_chara_id)")
     g.add_argument("--last", action="store_true", help="only the most recent career")
+    ap.add_argument("--repair", action="store_true", help="repair incomplete reports alongside any requested run")
+    ap.add_argument("--exclude-run", help="leave this active career alone during automatic repair")
     ap.add_argument("--until", type=int, help="ignore capture files with a later timestamp (ns)")
     ap.add_argument("--check", action="store_true", help="print the compare tools' headline numbers")
     ap.add_argument("--json", type=Path, help="also write each career's decision log as JSON here (runs/feedback)")
     a = ap.parse_args(argv)
+    if a.repair and (not a.json or a.last or a.career is not None):
+        ap.error("--repair requires --json and supports only --run-id as a selector")
     cfg = load_config(a.config)
     cfg["advisor"] = a.advisor
     t0 = time.time()
@@ -87,31 +144,41 @@ def main(argv=None) -> int:
         only = {a.run_id}
     elif a.last and every:
         only = {max(every, key=lambda c: c.last_ns).run_id}
-    b = report.build(packets, cfg, only)
-    if only is not None:                              # keep the career numbers of the whole capture
-        idx = {c.run_id: c.index for c in every}
-        for c in b.careers:
-            c.index = idx[c.run_id]
+    if a.repair:
+        only = only or set()
+        pages = 0
+        for c in every:
+            if c.run_id == a.exclude_run or c.run_id in only:
+                continue
+            kind = repair_kind(c, a.out, a.json)
+            if kind == "rebuild":
+                only.add(c.run_id)
+            elif kind == "html":
+                md = (a.out / f"{c.slug}.md").read_text(encoding="utf-8")
+                publish(a.out / f"{c.slug}.html", report.md_to_html(md, f"Career {c.index}"))
+                pages += 1
+        if not only:
+            if pages:
+                update_last(a.out, every)
+            print(f"Restored {pages} HTML reports" if pages else "No career reports need repair")
+            return 0
+    b = report.build(packets, cfg, only, careers=every)
     a.out.mkdir(parents=True, exist_ok=True)
     written = []
     for c in b.careers:
         if not c.screens:
             continue
         md = report.render_career(c)
-        (a.out / f"{c.slug}.md").write_text(md, encoding="utf-8")
-        (a.out / f"{c.slug}.html").write_text(report.md_to_html(md, f"Career {c.index}"), encoding="utf-8")
+        publish(a.out / f"{c.slug}.md", md)
+        publish(a.out / f"{c.slug}.html", report.md_to_html(md, f"Career {c.index}"))
         if a.json:
-            import json
             from gm.version import VERSION
             a.json.mkdir(parents=True, exist_ok=True)
-            (a.json / f"{c.slug}.json").write_text(json.dumps({**report.career_json(c, VERSION), "advisor": a.advisor}, ensure_ascii=False, indent=1),
-                                                  encoding="utf-8")
+            publish(a.json / f"{c.slug}.json", json.dumps(
+                {**report.career_json(c, VERSION), "advisor": a.advisor}, ensure_ascii=False, indent=1))
         written.append(c)
     if written:
-        last = max(written, key=lambda c: c.last_ns)
-        md = report.render_career(last)
-        (a.out / "last.md").write_text(md, encoding="utf-8")
-        (a.out / "last.html").write_text(report.md_to_html(md, f"Career {last.index}"), encoding="utf-8")
+        update_last(a.out, every)
     write_results(a.out, a.json, every, b.careers)
     if only is None:
         idx = report.render_index(b)
@@ -124,7 +191,7 @@ def main(argv=None) -> int:
     if a.check:
         for k, v in report.check(b).items():
             print(f"  {k}: {report.pct(*v)}")
-    if a.run_id and not written:
+    if a.run_id and not any(c.run_id == a.run_id for c in written):
         print(f"No decision screens found for career {a.run_id}. Check the capture folder and rebuild reports.")
         return 1
     return 0

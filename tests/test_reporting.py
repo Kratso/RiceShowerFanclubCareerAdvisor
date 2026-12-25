@@ -99,6 +99,7 @@ class Sending(Base):
         self.assertEqual(self.posted(), ["3", "1"])
 
     def test_rate_limit_and_caps(self):
+        self.assertEqual(GAP, 60)
         for run in range(1, 31):
             self.career(run)
         r = self.reporter()
@@ -151,7 +152,7 @@ class Sending(Base):
         r = self.reporter()
         self.fail = OSError("offline")
         waits = []
-        for _ in range(8):
+        for _ in range(10):
             r.step()
             waits.append(r.s["next_at"] - self.now)
             self.now = r.s["next_at"]
@@ -240,7 +241,7 @@ class WithReceiver(Base):
         self.assertFalse(r.step())
         self.assertEqual(list(r.s["sent"]), ["7"])
         self.assertFalse(r.step())                        # 8: real time, within the receiver's gap
-        self.assertEqual(r.s["next_at"], self.now + 3600)
+        self.assertEqual(r.s["next_at"], self.now + GAP)
 
         out = self.tmp / "pulled"
         self.assertEqual(pull(self.url, "test", out), 1)

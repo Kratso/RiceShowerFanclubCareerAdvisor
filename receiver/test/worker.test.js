@@ -43,7 +43,8 @@ test("rate limit and daily cap per install", async () => {
   await post(env, T);
   const early = await post(env, T + LIMITS.gap - 1, {run: "2"});
   assert.equal(early.status, 429);
-  assert.ok(early.headers.get("Retry-After"));
+  assert.equal(LIMITS.gap, 60);
+  assert.equal(early.headers.get("Retry-After"), "60");
   assert.equal((await post(env, T + 1, {install: B})).status, 201);
   for (let i = 1; i < LIMITS.installDay; i++)
     assert.equal((await post(env, T + i * LIMITS.gap, {run: String(i + 1)})).status, 201);

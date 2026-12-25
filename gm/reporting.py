@@ -32,7 +32,7 @@ from urllib.parse import quote
 from .version import REPORT_URL, TESTER_BUILD, VERSION
 
 GRACE = 120                 # after the notice was first shown: time to turn it off
-GAP = 600                   # between reports
+GAP = 60                    # between reports
 PER_DAY = 10
 TOTAL = 200                 # per install, ever
 MAX_BYTES = 1024 * 1024
@@ -48,6 +48,35 @@ class Refused(Exception):
     def __init__(self, status: int, retry_after: int = 0):
         super().__init__(f"HTTP {status}")
         self.status, self.retry_after = status, retry_after
+
+
+def read_pair(log: Path, report: Path, run: str):
+    """Shared readiness check for repairs, local exports and automatic uploads."""
+    try:
+        raw = log.read_bytes()
+        d = json.loads(raw)
+        md = report.read_bytes()
+        title = md.decode("utf-8").strip().split("\n", 1)[0]
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or str(d.get("run_id")) != run or not title:
+        return None
+    screens = d.get("screens")
+    if not isinstance(screens, list) or not screens or not all(isinstance(s, dict) and s for s in screens):
+        return None
+    turns = d.get("turns", [0, 0])
+    if not isinstance(turns, list) or len(turns) != 2 or not all(type(t) is int for t in turns):
+        return None
+    if d.get("final") is not None and not isinstance(d["final"], dict):
+        return None
+    match = re.search(r"\(run (\d+)\)", title)
+    if match and match[1] != run:
+        return None
+    if match:
+        rows = md.partition(b"## Turn by turn")[2].splitlines()
+        if sum(bool(re.match(rb"^\| \d+ \|", row)) for row in rows) != len(screens):
+            return None
+    return log, d, raw, md
 
 
 def endpoint() -> str:

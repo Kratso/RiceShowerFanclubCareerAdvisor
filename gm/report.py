@@ -302,12 +302,13 @@ class Build:
     skills_unfollowed: int = 0
 
 
-def build(packets, cfg: dict, only: set[str] | None = None, master=None, table=None) -> Build:
+def build(packets, cfg: dict, only: set[str] | None = None, master=None, table=None, *, careers=None) -> Build:
     """Per-career decision logs for every career (or only the run_ids in `only`)."""
     from .events import EventTable
     from .parse import default_master
     master = master or default_master()
-    careers = careers_in(packets)
+    if careers is None:
+        careers = careers_in(packets)
     if only is not None:
         careers = [c for c in careers if c.run_id in only]
     b = Build(careers)

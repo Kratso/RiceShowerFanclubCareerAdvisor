@@ -156,6 +156,34 @@ class FinalUma(unittest.TestCase):
         self.assertEqual((cs[0].final["grade"], cs[0].final["rank_score"]), ("UG6", 22400))
         self.assertIsNone(cs[1].final)
 
+    def test_selective_repair(self):
+        from unittest import mock
+        out, logs = self.tmp / "reports", self.tmp / "logs"
+        args = [str(self.tmp), "--out", str(out), "--json", str(logs)]
+        log = logs / "career-01-3944.json"
+        md = out / "career-01-3944.md"
+        page = md.with_suffix(".html")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(report_cli.main(args + ["--repair", "--exclude-run", "3944"]), 0)
+            self.assertFalse(log.exists())
+            self.assertEqual(report_cli.main(args + ["--repair"]), 0)
+            self.assertTrue(log.exists())
+            self.assertFalse((logs / "career-02-3949.json").exists())
+            self.assertEqual(report_cli.main(args), 0)
+            latest = (out / "last.md").read_bytes()
+            with mock.patch.object(report, "build", side_effect=AssertionError("healthy reports")):
+                self.assertEqual(report_cli.main(args + ["--repair"]), 0)
+            for path in (log, page, md):
+                path.write_bytes(path.read_bytes()[:200])
+                with mock.patch.object(report, "build", wraps=report.build) as build:
+                    self.assertEqual(report_cli.main(args + ["--repair"]), 0)
+                    if path == page:
+                        build.assert_not_called()
+                    else:
+                        self.assertEqual(build.call_args.args[2], {"3944"})
+                self.assertEqual((out / "last.md").read_bytes(), latest)
+                self.assertIsNone(report_cli.repair_kind(report.careers_in(self.packets)[0], out, logs))
+
     def test_rendered_in_report_index_and_json(self):
         import json
         b = report.build(self.packets, self.cfg, master=no_master())
@@ -292,6 +320,24 @@ except ImportError:
 
 @unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed")
 class PanelLink(unittest.TestCase):
+    def test_startup_and_leaving_career_schedule_repair(self):
+        from unittest import mock
+        import asyncio
+        from fastapi.testclient import TestClient
+        from capture.source import StateSource, SourceEvent
+        from web.app import create_app
+        source = StateSource()
+        source.poll = lambda: []
+        app = create_app(source)
+        hub = app.state.hub
+        with mock.patch.object(app.state.builder, "repair") as repair, TestClient(app):
+            repair.assert_called_once_with()
+            hub.phase = "career"
+            idle = SourceEvent("skip", "test", phase="idle")
+            asyncio.run(hub.process([idle]))
+            asyncio.run(hub.process([idle]))
+            self.assertEqual(repair.call_count, 2)
+
     def test_report_route(self):
         from fastapi.testclient import TestClient
 

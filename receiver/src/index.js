@@ -9,7 +9,7 @@
 
 export const LIMITS = {
   bytes: 1024 * 1024,              // one report
-  gap: 5 * 60,                     // seconds between reports of one install (the app waits 10 min)
+  gap: 60,                         // seconds between reports of one install
   installDay: 12,                  // per install in 24 hours (the app stops at 10)
   installTotal: 250,               // per install, ever (the app stops at 200)
   allDay: 300,                     // everyone together in 24 hours
@@ -87,7 +87,9 @@ async function receive(request, env, now) {
       AND (SELECT COALESCE(SUM(size), 0) FROM reports) + ?6 <= ${LIMITS.stored}`)
     .bind(install, run, version, testerName(request), now, body.byteLength, body.buffer).run();
   if (result.meta.changes) return json(201, {ok: true});
-  return json(429, {error: "limit reached"}, {"Retry-After": "3600"});
+  const recent = await env.DB.prepare("SELECT received FROM reports WHERE install = ? AND received > ? LIMIT 1")
+    .bind(install, now - LIMITS.gap).first();
+  return json(429, {error: "limit reached"}, {"Retry-After": recent ? String(LIMITS.gap) : "3600"});
 }
 
 async function sent(request, env) {
