@@ -103,12 +103,18 @@ def decode_gain(g: dict) -> EventEffect:
     return EventEffect("other", f"{d}:{v0}", v1, raw)
 
 
+def gains(choice: dict) -> list[dict]:
+    """The rewards of one `choice_reward_array` entry. The game sends an empty reward as `[]`
+    instead of a dict (seen once, 2026-12-07): it says nothing, so it is left out."""
+    return [g for g in choice.get("gain_param_array") or () if isinstance(g, dict)]
+
+
 def choices_from_rewards(arr, n_choices: int = 0, source: str = "preview") -> list[EventChoice]:
     """`choice_reward_array` (or a table entry in the same shape) -> one EventChoice per option."""
     by: dict[int, list[list[EventEffect]]] = {}
     for c in arr or ():
         idx = int(c.get("select_index", 0))
-        by.setdefault(idx, []).append([decode_gain(g) for g in c.get("gain_param_array") or ()])
+        by.setdefault(idx, []).append([decode_gain(g) for g in gains(c)])
     n = max([n_choices] + list(by))
     return [EventChoice(i, by.get(i, []), source if by.get(i) else "") for i in range(1, n + 1)]
 

@@ -10,7 +10,9 @@ from pathlib import Path
 
 from gm.eventdb import DB_PATH, PRIOR_WEIGHT, EventDB, connect, which_outcome
 from gm.state import EventChoice, EventEffect, RunState
-from tools.build_event_db import ODDS, SOURCE
+from gm.events import choices_from_rewards
+from gm.runlog import Packet
+from tools.build_event_db import ODDS, SOURCE, harvest_previews
 
 BOTTOMLESS = 501006516
 FIVE = ("speed", "stamina", "power", "guts", "wit")
@@ -29,6 +31,23 @@ def state(**kw) -> RunState:
     for k, v in kw.items():
         setattr(st, k, v)
     return st
+
+
+class EmptyRewardTest(unittest.TestCase):
+    """The game sent `[]` in place of a reward (2026-12-07): it stopped every rebuild after it."""
+    ARR = [{"select_index": 1, "gain_param_array": [
+                {"display_id": 1, "effect_value_0": 30, "effect_value_1": 11, "effect_value_2": 0}, []]},
+           {"select_index": 2, "gain_param_array": []}]
+
+    def test_rebuild_skips_it(self):
+        event = {"event_id": 7, "story_id": 42, "event_contents_info": {"choice_array": [{}, {}]}}
+        found = harvest_previews([
+            Packet(1, "R", {"data": {"chara_info": {"x": 1}, "unchecked_event_array": [event]}}),
+            Packet(2, "R", {"data": {"choice_reward_array": self.ARR}})])
+        self.assertEqual(found[42]["choices"][0]["gain_param_array"], self.ARR[0]["gain_param_array"][:1])
+
+    def test_live_choices_skip_it(self):
+        self.assertEqual([len(o) for o in choices_from_rewards(self.ARR, 2)[0].outcomes], [1])
 
 
 def db_with(observed=()) -> EventDB:

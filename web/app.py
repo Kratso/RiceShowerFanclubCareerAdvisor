@@ -459,8 +459,11 @@ class ReportBuilder:
         cmd = [sys.executable, "--tool", script] if getattr(sys, "frozen", False) else [sys.executable, str(APP / "tools" / script)]
         r = subprocess.run([*cmd, str(self.captures), *args], cwd=ROOT, capture_output=True, text=True, timeout=1800,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-        lines = (r.stdout or r.stderr or "").strip().splitlines()
-        return r.returncode == 0, lines[-1] if lines else f"{script}: exit {r.returncode}"
+        ok = r.returncode == 0
+        if not ok and r.stderr:
+            print(f"{script} failed:\n{r.stderr.strip()}")          # the whole trace goes to gm-advisor.log
+        lines = ((r.stdout or r.stderr if ok else r.stderr or r.stdout) or "").strip().splitlines()
+        return ok, lines[-1] if lines else f"{script}: exit {r.returncode}"
 
     def _run(self, run_id: str | None = None) -> None:
         t0 = time.time()

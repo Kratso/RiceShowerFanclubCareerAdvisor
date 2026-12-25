@@ -105,7 +105,12 @@ def run_tool(script: str, args: list[str]) -> None:
                                        errors="replace", buffering=1))
     path = APP / "tools" / Path(script).name
     sys.argv = [str(path), *args]
-    runpy.run_path(str(path), run_name="__main__")
+    try:
+        runpy.run_path(str(path), run_name="__main__")
+    except Exception:           # noqa: BLE001  (uncaught, a windowed exe shows it in a popup over the game)
+        import traceback
+        traceback.print_exc()
+        sys.exit(1)
 
 
 def panel_at(port: int) -> bool:

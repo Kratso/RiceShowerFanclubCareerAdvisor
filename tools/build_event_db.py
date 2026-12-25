@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from gm.eventdb import DB_PATH, connect, outcome_key, which_outcome  # noqa: E402
-from gm.events import EventTable, EventTracker, clean, fill_choices  # noqa: E402
+from gm.events import EventTable, EventTracker, clean, fill_choices, gains  # noqa: E402
 from gm.parse import default_master, parse_response  # noqa: E402
 from gm.runlog import read_packets  # noqa: E402
 
@@ -78,7 +78,7 @@ def harvest_previews(packets) -> dict[int, dict]:
                 arr = [{"select_index": c.get("select_index"),
                         "gain_param_array": [{k: g.get(k, 0) for k in
                                               ("display_id", "effect_value_0", "effect_value_1", "effect_value_2")}
-                                             for g in c.get("gain_param_array") or ()]}
+                                             for g in gains(c)]}
                        for c in d["choice_reward_array"]]
                 e = out.setdefault(sid, {"event_id": pending.get("event_id"), "n_choices": n, "seen": 0})
                 e["choices"] = arr

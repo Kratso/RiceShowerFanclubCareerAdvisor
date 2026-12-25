@@ -78,6 +78,22 @@ class HomeTest(unittest.TestCase):
 
 
 @unittest.skipUnless(os.name == "nt", "the overlay is Windows only")
+class ToolTest(unittest.TestCase):
+    def test_a_failing_tool_reports_instead_of_raising(self):
+        import contextlib
+        import io
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "tools").mkdir()
+            (Path(d) / "tools" / "bad.py").write_text("raise ValueError('boom')", encoding="utf-8")
+            err = io.StringIO()
+            with mock.patch.object(desktop, "APP", Path(d)), mock.patch.object(sys, "argv", []), \
+                    contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as stop:
+                desktop.run_tool("bad.py", [])
+        self.assertEqual(stop.exception.code, 1)
+        self.assertIn("ValueError: boom", err.getvalue())
+
+
 class HotkeyTest(unittest.TestCase):
     def test_parse(self):
         from gm.overlay import parse_hotkey
