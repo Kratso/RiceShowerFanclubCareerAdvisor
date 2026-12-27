@@ -4,7 +4,10 @@ Read-only helper for the Umamusume Global **Grand Masters** scenario: reads the 
 state each turn and ranks what to click, with reasons. It never clicks for you.
 
 Choose **Stable** (default) or **Experimental** in the Advisor bar on the Live page or
-desktop overlay. Experimental adjusts low-energy scores and Wisdom timing around races.
+desktop overlay. Below 50 energy, both give 25% more weight to energy gained or spent
+before turn 77, except on objective races or when absorbing Red. Training bond gains,
+including Blue's extra bond, are weighted by the chance of success.
+Experimental also adjusts Wisdom timing around races.
 Before turn 77, at 50 energy or more, it adds 50% of the usable energy value for rest
 and outings, except on objective races or when absorbing Red. On turn 77 it caps the
 fifth Goddess outing's completion bonus at 75 points.
@@ -20,9 +23,9 @@ game from one screen to the next:
 |---|---|
 | Between careers | [Spark presets](#spark-presets) |
 | Career setup | [Career setup](#career-setup): parents, affinity, skill forecast and agenda |
-| Independent training | Countdown and the confirmed lineup's forecast |
-| Spark selection | Every offered roll ranked against your veterans |
-| A normal career turn | Ranked actions, events, races, skills and [inspirations](#inspirations) |
+| Independent training | Countdown, confirmed lineup forecast and optional Windows completion alert |
+| Spark selection | Ranks, scarce sparks and next-roll estimates for your preset |
+| A normal career turn | [Career decisions](#career-decisions), ranked actions, events, races, skills and [inspirations](#inspirations) |
 | Skill learning screen | Skill purchases in front (needs Rice Setup Probe) |
 | Race replay | [Race Watch](#race-watch) (follows the game with Rice Setup Probe) |
 | Career finished | [End-of-career screen](#milestone-11--testers-end-of-career-feedback-secret-events-releases) and feedback export |
@@ -68,8 +71,9 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/career.py`, `gm/live_setup.py`, `gm/skill_forecast.py` – career setup planner, live setup and skill forecasts | built, tested; estimates are approximate |
 | `gm/chain_value.py` – value of keeping or ending a support card's event chain | built, tested |
 | `gm/raceplan.py` – chance of meeting fan and result deadlines | built, tested |
-| `gm/inspiration.py` – which family sparks hit in each inspiration | built, tested |
-| `gm/race_watch.py` + `web/races.html` – Race Watch replay decoding and playback | built, tested |
+| `gm/inspiration.py` – family spark estimates, distance S outlook and confirmed hits | built, tested |
+| `gm/reroll.py` and `web/presets.html` – next-roll estimates and roster rarity | built, tested |
+| `gm/race_watch.py`, `gm/race_review.py`, `gm/trial_history.py` and `web/races.html` – Race Watch playback, finish reviews and personal Team Trials | built, tested |
 | `gm/connection.py` – checks that the running game loaded CarrotBlender | built, tested |
 | `plugins/setup_probe/` – optional Hachimi plugin that reads career setup, the skill screen and the replay clock | experimental ([developer notes](plugins/setup_probe/README.md)) |
 
@@ -89,6 +93,7 @@ py -m gm.cli examples\turn_classic_june.json
 ```powershell
 py -m unittest plugins.setup_probe.test_probe   # setup probe installer and viewer
 node tests\race_spacing.cjs                     # Race Watch marker layout
+node tests\race_review.cjs                      # finish reviews, event jumps, overlay and Team Trials (Playwright and Chrome)
 node tests\skill_selection.cjs                  # needs Playwright and Chrome
 node tests\career_refresh.cjs                   # needs Playwright and Chrome
 ```
@@ -124,6 +129,10 @@ grandparent color independently, **Require one** accepts either grandparent and
 **Require both** checks each. Below-minimum stars never earn a bonus. Expand a
 ranked veteran to inspect each contribution.
 
+**New** means no veteran in the loaded roster has that spark directly. **Rare**
+means at most 5% carry it. Counts include all star levels and exclude copies
+on grandparents. The app hides the badges until a roster is available.
+
 The server checks the local game database on startup and checks for file changes
 every 30 seconds. It also checks the content fingerprint every ten minutes.
 **Refresh DB** forces a check immediately. A failed extraction keeps the last
@@ -139,13 +148,42 @@ Use RSP1 for full advisor settings. UMASP1 shares UmaLadder skill priorities
 only. The importer resolves game skill IDs to white spark targets and warns about
 additional settings it cannot represent. An unknown skill blocks the import.
 
-During independent training the live page shows the time remaining and local
-finish time. The game must send the results before the advisor can compare rolls.
+During Independent Training the live page shows the time remaining and local
+finish time. On Windows, expand the overlay and check **Notify me on Windows
+when training finishes** to enable a [Windows notification](https://learn.microsoft.com/en-us/windows/win32/shell/notification-area).
+Alerts start off. The preference applies to future runs and is shared by the
+desktop view and browser tabs. Keep the advisor running. A completed timer
+first seen on startup stays quiet, and Windows notification settings can suppress
+delivery. The game must send the results before the advisor can compare rolls.
 The comparison lists every offered set, including earlier choices on a reroll.
 Each rank is the position the new veteran would occupy if added alone to the
 eligible roster. Ties share a rank. A failed color requirement shows Excluded.
-Without both parent records or a usable catalog the advisor shows the sparks
-without claiming a rank. The comparison never submits an in-game choice.
+With a missing parent, ranks are marked as estimates. Without a usable catalog
+the app shows the sparks alone. The comparison never submits an in-game choice.
+
+**Next roll estimate** appears only while the game reports a reroll available.
+Switch presets to compare the same roll under different priorities. Expand the
+line to see which missing must-haves can appear.
+
+| Estimate | Meaning |
+|---|---|
+| Better rating | The next roll qualifies and beats the best eligible offer. Ties do not improve it. |
+| Qualify | When every offer is excluded, the chance of meeting all required colors and star minima. |
+| New must-have | At least one direct must-have absent from every offer appears, regardless of color rules. |
+| Top 5 | The next roll qualifies and ties or beats fifth place. Shown with at least five eligible veterans. |
+
+The model uses the final build and both family branches. It weights every blue,
+pink and green outcome by its star odds, then applies the same filters and
+bonuses as the rankings. Skill sparks use the highest learned tier in each
+group, with the existing ancestor bonus. Up to seven relevant rollable skills
+are enumerated exactly. Larger lists use 16,384 repeatable samples for the
+rating estimates. The missing-spark calculation combines the individual
+probabilities directly. Missing data or a conflict with the offered sparks
+can suppress the forecast without interrupting comparison.
+
+These are community estimates. The [parenting guide](https://uma.guide/guides/parenting-in-umamusume)
+describes the stat thresholds and ancestor bonus. The [spark reference](https://uma.guide/guides/sparks)
+covers pink stars, high-rank star odds and inspiration rates.
 
 ## Career setup
 
@@ -166,6 +204,11 @@ estimates the chance of at least one hint from inspirations, events and support 
 (`gm/skill_forecast.py`). Select a skill to see its sources. The event and card rates come from
 independent training results in your captures. With little history they lean on fixed priors.
 
+**Deck coverage.** Once the probe sees the trainee and all six supports, including the friend,
+and both family lines are known, one warning flags must-haves with no matching support hint,
+recorded chain reward, family spark or trainee skill. Select it to see the gaps in **Must-have**.
+Other events can still give a hint. The warning clears while the lineup is incomplete or offline.
+
 **Agenda.** The calendar compares the scheduled G1s with each parent's wins and lists the missing
 shared ones. A repeated race counts once. Open **Edit Agenda** in the independent training
 confirmation for the live agenda, or choose a saved agenda when the game has sent them. When the
@@ -174,12 +217,48 @@ editor closes, the last agenda seen stays on screen with its time.
 During independent training the same page shows the forecast for the confirmed lineup, including
 the skills you prioritized. It needs the start request in the captures folder.
 
+## Career decisions
+
+When the top two actions are less than 15 points apart, **Close call** shows what each
+offers. For example, Wit might leave 28 more energy while Guts gives two Red fragments.
+Energy accounts for the cap and using Red before training. A ~ marks an estimate. Hover
+the comparison for the runner-up and score gap. Both advisors keep their usual rankings.
+
+In Full view, hover an action or focus its shard to preview the **Insight tree**. Outlined
+slots are new. The percentages compare the live Wisdom odds with the odds after success.
+The preview uses the visible shards, excludes random extra drops, and marks uncertain
+crystal types with ?. Click or tap a shard to compare actions in a larger preview, even
+when the overlay is folded. Press Escape to return to the live tree.
+
+Open **Career check** beside Skills to review projected stat gaps, distance S for CM
+and LoH, remaining inspirations, priority skills and evolutions. After the last inspiration,
+a Team Trials note appears if the projected stats and aptitudes also fit that goal.
+For a parent preset, the check compares expected target sparks on the parent list with
+the most distinct target sparks on one saved veteran before enhancements.
+
+**Evo now** and **Evo T…** call out a time-sensitive condition on this turn or the next.
+Open the button for the requirement. Skills shows the full set of alternatives. Checks
+use live counters, the race calendar and objectives, named story choices, remaining
+training and rest days, and the final shop. An alert can concern just one route to an
+evolution. Unknown event timing stays unconfirmed. Projected purchases only count as
+learned once the game confirms them.
+
 ## Inspirations
 
-The panel tracks the two inspiration events, on turns 31 and 55. It lists the sparks in the
-selected family, marks the ones that hit and gives the hit rate for each event and for both
-together. Rates leave out blue sparks, which are guaranteed. The rate needs both parents in the
-saved veteran list. Otherwise the panel shows the hits alone.
+In Full view, expand the line under Skills to preview the Classic and Senior
+inspirations on turns 31 and 55. Hover over a star count to identify its
+source. Each percentage uses that relative's affinity, including shared G1
+wins. **Any** combines duplicate copies for a single inspiration. The
+[spark reference](https://uma.guide/guides/sparks) gives 1% for a one-star
+pink before affinity, while the [parenting guide](https://uma.guide/guides/parenting-in-umamusume)
+gives 2%. The advisor uses 1%.
+
+With the target distance at A, the headline estimates the chance of reaching S
+over the remaining inspirations. Below A it shows the grade and opportunities
+left because the size of an aptitude increase can vary. A pending roll counts
+until its result arrives. The panel opens during the event and keeps confirmed
+hits separate from upcoming estimates. Hit rates exclude blue stat sparks.
+If the family cannot be verified, the panel still shows captured hits.
 
 ## Race Watch
 
@@ -197,7 +276,44 @@ positions, running order, gaps, speed, HP and skill activations. Playback only a
 - **Missed replays.** If the clock matches no captured race, the advisor looks for it among
   horseACT's files from the last 12 hours in `Documents\Saved races`. It only reads them.
 
-Trainer names are shown on this page. Account IDs are left out.
+### Reviewing a finish
+
+Select **Review finish** in Race Watch or use **Review** on a matching career result.
+Skipped races work when the game sends a replay. The full page opens the review at the
+finish. During playback the overlay shows current flags beside the runners. Its compact
+finish summary leaves with the game clock so the advisor can return.
+
+- Switch runners by gate. The skills count compares distinct activated skills with the
+  equipped list. Repeat activations each have their own timestamp. A missing or inconsistent
+  loadout leaves the inactive list unavailable. Some passive skills show a fixed condition
+  mismatch when the game database and race data establish one.
+- **Spurt delay** measures metres from the start of late race, two thirds of the course,
+  to the recorded start. The final sixth has a separate course marker.
+  [GameTora explains the race phases](https://gametora.com/umamusume/race-mechanics).
+  HP at spurt is interpolated from the surrounding samples. The distance alone cannot
+  diagnose a stamina shortage.
+- Open **Race events** to pause at a skill, spurt, duel, spot struggle, charge, HP depletion,
+  block, rush or received debuff. Seeking affects Race Watch only. Block and rush times
+  are estimates. Debuffs require a recorded target and a recognized opponent effect.
+  [Replay event notes](https://github.com/ayaliz/hakuraku/blob/main/public/notes/events.md)
+  explain why some multi-effect skills omit targets.
+
+### Personal Team Trials
+
+Open **Races → Team Trials** to compare your runners over the latest 30 recorded races per
+category. Expand a runner for finish and activation averages, recent scores, the point
+breakdown against both teammates and a replay link when that race is still loaded.
+The comparison uses points before bonuses. A retrained runner or a change of style
+starts a separate entry. Earlier recorded builds remain available for comparison.
+
+**Review** requires at least three races with all three scores, a lower average than
+the other two runners and a strictly lower score than both in at least two thirds
+of those races. Ties never count as last place. The flag is a prompt to investigate.
+
+Race Watch shows trainer names during playback and leaves out account IDs. The Team Trials
+view reads saved local responses on demand and keeps a score summary in memory. It adds
+no new history file or upload. Live feeds without saved captures retain results until
+the advisor closes.
 
 ## Milestone 1 / live panel
 
@@ -426,8 +542,10 @@ Coverage, decoding and the comparison: [docs/events_report.md](docs/events_repor
 The race list opens without a packet, so the races on offer come with the main turn. On a turn
 where racing is allowed (and not an objective race), the **If you race** card ranks races
 whose fan minimum you meet. If all listed races are locked, the advisor skips racing. Each
-race is valued by grade and course fit, expected fans while behind the fan curve, secret
-events and career objectives. The fan estimate weights first place by course fit times
+race is valued by grade, course fit, secret events and career objectives. All modes plan
+for explicit fan deadlines. Team Trials also rewards progress toward the next unique
+skill fan threshold while behind the configured pace.
+The fan estimate weights first place by course fit times
 `races.entry.win_prob` and other places by their frequency among 15 recorded non-wins.
 Both payouts include the deck's Fan Bonus and a 1.07 multiplier from the recorded wins.
 If finish data is missing, a non-win is estimated at 23.46% of first place. These empirical
@@ -448,15 +566,34 @@ py tools\compare_races.py captures             # race entries and continues vs t
 
 ## Milestone 7 / skills
 
-The **Skills** card sits at the bottom of the panel, collapsed to one line (SP now, projected
-SP at turn 78, the end-of-run list's size and cost); it opens by itself on turn 78. Inside are
-the trainee's evolutions and the end-of-run list (the best set of skills for that SP). When
-something should be bought now, a single "Skills, buy now" line shows near the top instead. The
-shop opens without a packet, so everything comes from the turn's data:
+Select **Skills** in any view, including Simple and the folded overlay. **Back to advisor**
+returns to the turn. The optional Rice Setup Probe can switch views with the game's skill screen.
+The full panel also has a collapsed Skills card and a short buy-now line when a purchase can help.
+
+**Edit plan** searches the entire current shop, including skills outside the suggested lists.
+Select **Required** to reserve SP for a skill and its prerequisites, or **Excluded** to skip it
+and any upgrades that need it. You can also click a recommendation once to require it and again
+to exclude it. Use **Edited only** to find exclusions and switch them back to **Auto**.
+**Reset edits** restores all automatic choices.
+
+Edits apply to the goal, rating and parent lists together. The advisor shows changes from Auto
+at the same prices and budget, including expected sparks and Team Trials points where applicable.
+If required skills cost too much, it shows the shortfall until the plan fits. Confirmed purchases
+and new hints update costs. Edits stay local to the current career in `runs/targets.skills.json`
+by default. The advisor never buys a skill in the game.
+
+**Targets** follows the run's spark preset. The counter includes learned skills and those available
+in the shop. Open it for individual hint levels, remaining inspirations, support cards and known
+chain rewards. Select an available target to edit it directly. A small hint badge in Full view
+marks a training that could give a missing must-have.
+Targets are a checklist. Only **Required** reserves SP.
+
+The shop opens without a packet, so everything comes from the turn's data.
 
 - **On offer:** hinted skills (`skill_tips_array`) and the trainee's own skills (by talent rank).
   A gold needs its white, and ◎ needs ○. A gold or ◎ is shown with its full cost, including any
-  lower tier not yet owned ("Killer Tunes + Up-Tempo · 180 SP").
+  lower tier not yet owned ("Killer Tunes + Up-Tempo · 180 SP"). For a negative skill already
+  held, **Remove** shows the cost of clearing the penalty and its rating benefit.
 - **Price:** base × (1 − hint discount: 10/20/30/35/40% at hint 1–5; Fast Learner another 10%),
   rounded down per skill. This matches every recorded purchase.
 - **Value:** tier × effect × fit. Fit covers the run's style, distance and ground. Course,

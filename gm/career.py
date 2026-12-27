@@ -184,4 +184,5 @@ class CareerSetup:
         if name in loopas or name in EXAMPLES:
             targets = preset(loopas.get(name) or EXAMPLES[name], name)
         return dict(goal=goal, eventName=event["name"] if event else "", preset=name,
-                    must=(targets or {}).get("must", []), nice=(targets or {}).get("nice", []))
+                    must=(targets or {}).get("must", []), nice=(targets or {}).get("nice", []),
+                    watch=(targets or {}).get("watch", []))

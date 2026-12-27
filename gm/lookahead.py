@@ -244,6 +244,7 @@ def apply(state, cfg: dict, recs) -> Model:
         r.breakdown["lookahead"] = round(la, 1)
         if abs(la) >= 5:
             line = " → ".join(model.plan(e1, later))
-            r.reasons.append(f"lookahead: {e1} energy after, then {line} ({la:+.0f})")
+            future = f"then {line}" if line else "no training turns left"
+            r.reasons.append(f"lookahead: {e1} energy after, {future} ({la:+.0f})")
         r.score = round(r.score + la, 1)
     return model

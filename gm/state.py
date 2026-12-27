@@ -64,7 +64,7 @@ class EventEffect:
 
 @dataclass
 class EventChoice:
-    number: int                # choice_number the game sends (1 = top option)
+    number: int                # visible position (1 = top option), after mapping any reward IDs
     outcomes: list[list[EventEffect]] = field(default_factory=list)   # possible outcomes; [] = unknown
     source: str = ""           # preview (server, this event) | table (data/events.sqlite) | "" (no data)
 
@@ -79,6 +79,7 @@ class PendingEvent:
     support_card_id: int = 0
     name: str = ""
     choices: list[EventChoice] = field(default_factory=list)
+    reward_indices: tuple[int, ...] = ()  # gain_select_id_index in screen order
 
     @property
     def is_choice(self) -> bool:

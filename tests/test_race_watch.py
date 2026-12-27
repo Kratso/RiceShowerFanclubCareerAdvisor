@@ -148,6 +148,7 @@ class RaceWatch(unittest.TestCase):
         self.assertEqual(len(ev.races), 2)
         race = ev.races[0]
         self.assertEqual(race["frames"][1][1], [20, 20, 899])
+        self.assertEqual(race["runners"][1]["review"]["blocked"], 0)
         self.assertEqual(race["runners"][1]["style"], "Late")
         self.assertEqual(race["runners"][1]["rank"], 1)
         self.assertEqual([e[:2] for e in race["events"]], [[.25, 1], [.75, 1]])

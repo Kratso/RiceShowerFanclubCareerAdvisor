@@ -4,14 +4,16 @@ Where the outcomes come from (docs/packet_schema.md, "Events"):
 
 1. **The server's preview.** When an event with choices is on screen the client asks for
    `{event_id}` and gets `data.choice_reward_array`: per `select_index` (= the request's
-   `choice_number`, 1 = top option) a `gain_param_array` of `{display_id, effect_value_0..2}`.
+   `choice_number`, usually 1 = top option) a `gain_param_array` of `{display_id, effect_value_0..2}`.
+   Those Who Ran Before uses reward IDs in both places. Screen order comes from the event packet.
    A choice listed twice has two possible outcomes (random success / failure). These are
    exact for this run, and `EventTracker` attaches them to the state on screen.
 2. **`data/events.sqlite`** (gm.eventdb): previews harvested from earlier captures
    (`tools/build_event_db.py`) plus hand rows (`hand = 1`) for the Progenitors /
    goddess events. Used when the client didn't ask for a preview (about 2 in 3 picks in the
    recorded runs).
-3. Nothing: the choices are listed with "no outcome data".
+3. Character and scenario rules for unrecorded trainee stories and Those Who Ran Before.
+   Other unknown choices are listed with "no outcome data".
 
 A random choice's outcomes count equally unless the same database has odds for them: GameTora's
 "~NN%" where published, moved by every outcome seen in the captures (gm.eventdb.EventDB.weights).
@@ -29,7 +31,8 @@ types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
 | 9, 37 | condition gained (37 seen once: Slow Metabolism) | condition id (text_data 142; 1-6, 12, 19-21 are bad) |
 | 24 | goddess shard (Change of Pace) | 9040 Red / 9041 Blue / 9042 Yellow |
 | 12 | ends the support chain (text_data 394) | |
-| 8, 10, 13, 21 | not decoded | shown as "other", valued 0 |
+| 13 | all five stats | amount per stat / unused |
+| 8, 10, 21 | not decoded | shown as "other", valued 0 |
 """
 from __future__ import annotations
 
@@ -50,6 +53,10 @@ PARAM_TARGET = {1: "speed", 2: "stamina", 3: "power", 4: "guts", 5: "wit",
 STATS = ("speed", "stamina", "power", "guts", "wit")
 BAD_CONDITIONS = {1, 2, 3, 4, 5, 6, 12, 19, 20, 21}
 CHANGE_OF_PACE = 830137003     # Progenitors card: "A Change of Pace with the Goddesses" (the Ancestors colour pick)
+THOSE_WHO_RAN_BEFORE = 205023
+RESOLUTIONS_STATS = {501053101: "guts", 501056101: "wit", 501064101: "speed", 501069101: "wit"}
+EAT_EM_AND_WEEP = 830108002
+LUCKY_CARD = 501056524
 
 DEFAULTS = {
     "max_energy_value": 1.5,    # one point of max energy, x energy price
@@ -96,6 +103,8 @@ def decode_gain(g: dict) -> EventEffect:
         return EventEffect("hint", str(v0), v1, raw)
     if d == 12:
         return EventEffect("drop", raw=raw)
+    if d == 13:
+        return EventEffect("all_stats", amount=v0, raw=raw)
     if d in (9, 37):            # 37: seen once with Slow Metabolism (4) next to Speed -5 / Power +5
         return EventEffect("status", str(v0), 1, raw)
     if d == 24 and v0 in GODDESS_COLOR:
@@ -114,7 +123,15 @@ def choices_from_rewards(arr, n_choices: int = 0, source: str = "preview") -> li
     by: dict[int, list[list[EventEffect]]] = {}
     for c in arr or ():
         idx = int(c.get("select_index", 0))
-        by.setdefault(idx, []).append([decode_gain(g) for g in gains(c)])
+        outcome = []
+        for g in gains(c):
+            effect = decode_gain(g)
+            if effect.kind == "all_stats":
+                # Expand before scoring so each stat uses its own cap and target.
+                outcome.extend(EventEffect("stat", stat, effect.amount, effect.raw) for stat in STATS)
+            else:
+                outcome.append(effect)
+        by.setdefault(idx, []).append(outcome)
     n = max([n_choices] + list(by))
     return [EventChoice(i, by.get(i, []), source if by.get(i) else "") for i in range(1, n + 1)]
 
@@ -131,7 +148,9 @@ def parse_event(data: dict, master: Master | None = None) -> PendingEvent | None
     name = (master.story_names.get(story, "") if master else "") or ""
     return PendingEvent(event_id=int(e.get("event_id") or 0), story_id=story, n_choices=n,
                         chara_id=int(e.get("chara_id") or 0),
-                        support_card_id=int(info.get("support_card_id") or 0), name=clean(name))
+                        support_card_id=int(info.get("support_card_id") or 0), name=clean(name),
+                        reward_indices=tuple(int(c.get("gain_select_id_index") or 0)
+                                             for c in info.get("choice_array") or () if isinstance(c, dict)))
 
 
 def clean(text: str) -> str:
@@ -171,9 +190,41 @@ class EventTable:
 
     def choices(self, ev: PendingEvent) -> list[EventChoice]:
         e = self.lookup(ev.story_id) or self.shared(ev)
-        if not e:
-            return []
-        return choices_from_rewards(e.get("choices"), ev.n_choices, "table")
+        if e:
+            return choices_from_rewards(e.get("choices"), ev.n_choices, "table")
+        # Mystery Fortune Ritual! Captured preview for installs that haven't seen it yet.
+        if ev.story_id == 830078001 and ev.event_id == 10002 and ev.n_choices == 2:
+            return choices_from_rewards([
+                dict(select_index=1, gain_param_array=[dict(display_id=4, effect_value_0=1056, effect_value_1=7),
+                                                       dict(display_id=13, effect_value_0=7)]),
+                dict(select_index=1, gain_param_array=[dict(display_id=1, effect_value_0=5, effect_value_1=4),
+                                                       dict(display_id=12)]),
+                dict(select_index=2, gain_param_array=[dict(display_id=4, effect_value_0=1056, effect_value_1=5),
+                                                       dict(display_id=1, effect_value_0=10, effect_value_1=5),
+                                                       dict(display_id=12)])], 2, "table")
+        # Character-specific rewards and sources are documented in docs/events_report.md.
+        if ev.story_id in RESOLUTIONS_STATS and ev.event_id == 3001 and ev.n_choices == 3:
+            return [EventChoice(i, [[effect]], "table") for i, effect in enumerate((
+                EventEffect("stat", RESOLUTIONS_STATS[ev.story_id], 25), EventEffect("energy", "energy", 20),
+                EventEffect("sp", "sp", 20)), 1)]
+        if ev.story_id == 501069520 and ev.n_choices == 2:
+            return [EventChoice(1, [[EventEffect("stat", "speed", 10), EventEffect("stat", "guts", 5)]], "table"),
+                    EventChoice(2, [[EventEffect("hint", "201532", 1)]], "table")]
+        if ev.story_id == EAT_EM_AND_WEEP and ev.n_choices == 2:
+            return [EventChoice(i, [[EventEffect("bond", "30108", 10)]], "table") for i in (1, 2)]
+        if ev.story_id == 501053516 and ev.n_choices == 2:
+            meal = [EventEffect("energy", "energy", 30), EventEffect("sp", "sp", 10)]
+            downside = [EventEffect("stat", "speed", -5), EventEffect("stat", "power", 5),
+                        EventEffect("status", "4", 1)]
+            return [EventChoice(1, [[EventEffect("energy", "energy", 10), EventEffect("sp", "sp", 5)]], "table"),
+                    EventChoice(2, [meal, meal + downside], "table")]
+        if ev.story_id == LUCKY_CARD and ev.n_choices == 3:
+            outcomes = [[EventEffect("energy", "energy", 10), EventEffect("stat", "speed", 10),
+                         EventEffect("stat", "stamina", 10)],
+                        [EventEffect("mood", "mood", 1), EventEffect("sp", "sp", 30)],
+                        [EventEffect("mood", "mood", -1)]]
+            return [EventChoice(i, outcomes, "table") for i in range(1, 4)]
+        return []
 
 
 _table: EventTable | None = None
@@ -186,8 +237,54 @@ def default_table() -> EventTable:
     return _table
 
 
+def choice_position(ev: PendingEvent, number: int) -> int | None:
+    """Translate a request's reward ID to the visible position on this particular screen."""
+    if ev.event_id != THOSE_WHO_RAN_BEFORE or ev.n_choices != 3:
+        return number
+    ids = ev.reward_indices
+    if len(ids) == 3 and all(ids) and len(set(ids)) == 3:
+        return ids.index(number) + 1 if number in ids else None
+    return None  # The order varies. An ID alone doesn't identify the button.
+
+
+def _goddess_choices(levels: dict[Color, int], ids: tuple[int, ...]) -> list[EventChoice]:
+    """Grandmasters endgame rewards, https://uma.guide/guides/grand-masters."""
+    gold_level = 3 if sum(levels.values()) >= 12 else 1
+    choices = []
+    goddesses = ((Color.RED, 210261), (Color.BLUE, 210271), (Color.YELLOW, 210281))
+    order = [(idx - 1) // 2 for idx in ids]
+    if sorted(order) != [0, 1, 2]:
+        order = [0, 1, 2]
+    for i, index in enumerate(order, 1):
+        color, gold = goddesses[index]
+        level = levels[color]
+        effects = []
+        if level != 4:
+            effects.append(EventEffect("hint", str(gold + 1), 1))
+        if level >= 4:
+            effects.extend([EventEffect("hint", str(gold), gold_level), EventEffect("sp", "sp", 40)])
+            effects.extend(EventEffect("stat", stat, 10) for stat in STATS)
+        choices.append(EventChoice(i, [effects], "table"))
+    return choices
+
+
 def fill_choices(ev: PendingEvent, preview=None, table: EventTable | None = None) -> PendingEvent:
     """Attach outcomes: the server preview when given, else the table, else unknown."""
+    if preview and ev.event_id == THOSE_WHO_RAN_BEFORE and ev.n_choices == 3:
+        # Each goddess has two reward IDs. Only one per pair appears on screen.
+        ids = ev.reward_indices
+        if len(ids) != 3 or not all(ids):
+            ids = tuple(dict.fromkeys(int(c.get("select_index") or 0) for c in preview))
+            if ids != (1, 2, 3) and sorted((i + 1) // 2 for i in ids) != [1, 2, 3]:
+                ids = ()
+        positions = {idx: i for i, idx in enumerate(ids, 1)}
+        mapped = []
+        for row in preview:
+            idx = row.get("select_index")
+            if idx not in positions:
+                continue
+            mapped.append(dict(row, select_index=positions[idx]))
+        preview = mapped if len(positions) == 3 and {r["select_index"] for r in mapped} == {1, 2, 3} else None
     if preview:
         ev.choices = choices_from_rewards(preview, ev.n_choices, "preview")
     else:
@@ -241,7 +338,7 @@ class EventTracker:
     def request(self, data: dict) -> None:
         ev = self.last.event if self.last else None
         if ev and isinstance(data, dict) and data.get("event_id") == ev.event_id and "choice_number" in data:
-            self.choice = data["choice_number"]
+            self.choice = choice_position(ev, data["choice_number"])
 
     def state(self, st: RunState) -> None:
         prev = self.last
@@ -456,6 +553,14 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
             outcome_labels.append(label)
             t += v
             bd[k] = bd.get(k, 0.0) + v * wi
+        # Keep equal gains together in the four-label summary, within this outcome only.
+        for amount in {e.amount for e in outcome if e.kind == "stat" and e.target == "speed"}:
+            group = [f"{STAT_LABEL[s]} {amount:+d}" for s in STATS]
+            if all(label in outcome_labels for label in group):
+                first = min(outcome_labels.index(label) for label in group)
+                for label in group:
+                    outcome_labels.remove(label)
+                outcome_labels.insert(first, f"All stats {amount:+d}")
         per.append(outcome_labels)
         totals.append(t)
     # Effects common to every outcome first, then "or: ..." per outcome that adds something.
@@ -506,6 +611,9 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
         return None
     if not ev.choices:
         fill_choices(ev)
+    if (ev.event_id == THOSE_WHO_RAN_BEFORE and ev.n_choices == 3
+            and not any(c.outcomes for c in ev.choices) and all(c in state.goddess_levels for c in Color)):
+        ev.choices = _goddess_choices(state.goddess_levels, ev.reward_indices)
     if not ev.name and master is not None:
         ev.name = clean(master.story_names.get(ev.story_id, ""))
     db = default_table().db
@@ -513,7 +621,11 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
     if any(e.kind == "drop" for c in ev.choices for o in c.outcomes for e in o):
         from .chain_value import drop_cost
         cost = drop_cost(state, cfg, master)
-    ranked = [score_choice(c, state, cfg, ctx, master, db.weights(ev.story_id, c), cost) for c in ev.choices]
+    # Lucky Card draws from the same pool whichever card is selected. Individual
+    # pick histories must not imply that one position has better odds.
+    ranked = [score_choice(c, state, cfg, ctx, master,
+                           None if ev.story_id == LUCKY_CARD else db.weights(ev.story_id, c), cost)
+              for c in ev.choices]
     from .characters import choice_bonus
     for r in ranked:
         bonus, why = choice_bonus(ev.name, r.number, ev.n_choices, state, cfg, ev.story_id)
@@ -521,11 +633,20 @@ def advise_event(state: RunState, cfg: dict, ctx: dict, master: Master | None = 
             r.score = round(r.score + bonus, 1)
             r.breakdown["secret"] = round(bonus, 1)
         r.reasons.extend(why)
+        if ev.story_id == EAT_EM_AND_WEEP and ev.n_choices == 2:
+            r.reasons.insert(0, "Upping the Ante: higher success chance, Nothing Ventured hint Lv1 on success"
+                             if r.number == 1 else
+                             "Upping the Ante: lower success chance, larger stats and Nothing Ventured hint Lv3 on success")
     ranked.sort(key=lambda r: (r.score is None, -(r.score or 0.0)))
     best = ranked[0]
     name = ev.name or f"event {ev.event_id}"
     if best.score is None:
         summary = f"{name}: no outcome data ({ev.n_choices} choices). Pick by hand."
+    elif ev.story_id == LUCKY_CARD:
+        summary = f"{name}: pick any card. All three have the same random rewards."
+    elif ev.story_id == EAT_EM_AND_WEEP and ev.n_choices == 2 and ranked[1].score == best.score:
+        summary = (f"{name}: pick choice 1 for a better chance of success in Upping the Ante. "
+                   "Choice 2 offers a larger reward at higher risk.")
     else:
         nxt = next((r for r in ranked[1:] if r.score is not None), None)
         if nxt and best.score - nxt.score < 3:
@@ -550,6 +671,8 @@ def event_dict(adv: EventAdvice) -> dict:
         "n_choices": ev.n_choices,
         "summary": adv.summary,
         "known": best is not None and best.score is not None,
+        "interchangeable": ev.story_id == LUCKY_CARD and ev.n_choices == 3,
+        "chain_tradeoff": ev.story_id == EAT_EM_AND_WEEP and ev.n_choices == 2 and best.score == adv.ranked[1].score,
         "choices": [{"number": r.number, "position": position(r.number, ev.n_choices), "rank": i,
                      "score": r.score, "effects": list(r.effects), "reasons": list(r.reasons),
                      "drop_probability": r.drop_probability,

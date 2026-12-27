@@ -11,6 +11,9 @@ A new client first gets the latest advice (if any) and the latest status.
 default for its character, `"scope": "character"`), or clears it (`"reset": true`), then
 re-scores the latest state and pushes the new advice to every page.
 
+`POST /api/skills` accepts the current run and sequence with required and excluded skill
+ids. Only the purchase lists and their projections change. The automatic advice stays cached.
+
 `GET /report/<file>` (Milestone 9) serves the run reports `tools/report.py` writes to
 runs/report/ (`/report/` = the index, `/report/last.html` = the most recent career).
 `/reports` is a page of its own for browsing them: `GET /api/reports` lists the careers,
@@ -26,6 +29,7 @@ import subprocess
 import sys
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
@@ -34,13 +38,17 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
-from gm.sparks import SparkStore
+from gm.sparks import SparkStore, read_json, write_json
+from gm import skills
 from gm.career import CareerSetup, planner_data
 from gm.live_setup import LiveSetup, read_probe, restore_roster, skill_selection, BAD
 from gm.inspiration import inspiration_panel
 from gm.mechanics import Color, FragType
-from gm.serialize import MOOD_LABELS, advice_to_dict
+from gm import viability
+from gm.serialize import MOOD_LABELS, advice_to_dict, final_dict, rating_dict, skills_dict
 from gm.state import DISTANCES, STATS, STYLES, RunState
+from gm.training_alert import TrainingAlerts
+from gm.trial_history import TrialHistory
 from gm.targets import GOAL_KINDS, TargetStore, default_store, event_variants, pvp_events, run_key
 
 INDEX = Path(__file__).resolve().parent / "index.html"
@@ -65,6 +73,7 @@ class Hub:
         self.source = source
         self.races = []
         self.race_revision = ""
+        self.trials = TrialHistory()
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
         self.store_path = Path(store_path) if store_path else None
         self.advisor_path = self.config_path.parent / "runs" / (self.config_path.name + ".advisor")
@@ -74,6 +83,7 @@ class Hub:
                 self.advisor = "experimental"
         self.cfg: dict | None = None
         self.last_state: RunState | None = None
+        self.automatic = None            # unedited advice for this board, including the original buy lists
         self.last_origin = ""
         self.latest: dict | None = None        # last "advice" message
         self.phase = "idle"
@@ -82,8 +92,10 @@ class Hub:
         self.planner = None
         self.lineage = None
         self.offers = None
+        self.reroll = self.state_lineage = None
         self.offer_seq = 0
         self.training = None
+        self.alerts = TrainingAlerts(self.advisor_path.with_suffix(".training-alert.json"), getattr(source, "name", ""))
         self.status: dict = self._status("waiting", "waiting for the first state")
         self.clients: set[WebSocket] = set()
         self.count = 0
@@ -110,6 +122,8 @@ class Hub:
 
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
+        if ev.trials:
+            self.trials.observe(ev.trials, int(ev.at * 1_000_000_000))
         if ev.races:
             self.races = ev.races
             self.race_revision = str(time.time_ns())
@@ -121,15 +135,21 @@ class Hub:
                 return [self.status]
         if ev.lineage:
             self.lineage = ev.lineage
+        elif ev.state and self.last_state and (
+                run_key(ev.state) != run_key(self.last_state) or ev.state.start_time != self.last_state.start_time):
+            self.lineage = None
         if ev.training:
             if not ev.lineage and self.training and self.training["start"] != ev.training["start"]:
                 self.lineage = None
             self.phase = "training"
+            self.reroll = None
             self.offers = self.latest = self.finish = self.last_state = None
             card = ev.training["card"]
             cards = self.sparks.catalog.get("cards", {}) if self.sparks else {}
             name = cards.get(card) or cards.get(str(card)) or f"Trainee {card}"
             self.training = dict(ev.training, name=name)
+            if self.alerts.available:
+                self.training["notify"] = self.alerts.enabled
             if self.planner:
                 self.training["plan"] = self.planner.context(self.store(), self.cfg)
             self.status = self._status("ok", "Independent training", ev.origin)
@@ -137,6 +157,18 @@ class Hub:
         if ev.offers or ev.phase or ev.kind in ("finish", "state"):
             self.training = None
         if ev.offers:
+            # A lottery response repeats the previous rolls but omits rank_score.
+            # Never carry a build across careers or a different selection.
+            state = ev.offer_state or (self.last_state if self.state_lineage == self.lineage else None)
+            score = ev.rank_score
+            if (self.offers and self.offers[0] == self.lineage and self.reroll
+                    and all(o in ev.offers for o in self.offers[1])):
+                state = self.reroll["state"]
+                score = score or self.reroll["score"]
+            if ev.career_id and state and state.run_id != ev.career_id:
+                state = None
+            self.reroll = dict(remaining=ev.lottery_remaining, score=score,
+                               state=state if ev.lottery_remaining else None)
             self.phase = "selection"
             self.last_state = self.latest = self.finish = None
             self.offers = (self.lineage, ev.offers)
@@ -144,7 +176,7 @@ class Hub:
             self.status = self._status("ok", "Comparing spark choices", ev.origin)
             return [self.status]
         if ev.phase or ev.kind in ("finish", "state"):
-            self.offers = None
+            self.offers = self.reroll = None
             self.phase = ev.phase or ("idle" if ev.kind == "finish" else "career")
             if self.phase != "career":
                 self.lineage = None
@@ -163,19 +195,42 @@ class Hub:
         if self.finish and ev.state.run_id and ev.state.run_id != self.finish.get("run_id"):
             self.finish = None                 # a new career started
         self.last_state, self.last_origin = ev.state, ev.origin
+        self.state_lineage = self.lineage
+        self.automatic = None
         try:
             plan = self.planner.context(self.store(), self.cfg) if self.planner else {}
             if self.planner and self.sparks:           # the parent skill list (gm.skills.ParentGoal)
                 self.cfg["parent_goal"] = dict(
-                    name=plan.get("preset"), must=plan.get("must"), nice=plan.get("nice"),
+                    name=plan.get("preset"), must=plan.get("must"), nice=plan.get("nice"), watch=plan.get("watch"),
+                    roster_best=viability.roster_best(plan, self.sparks.roster.get("rows", [])),
                     parents=self.sparks.legacies(self.lineage, self.planner.rentals, self.planner.rental_ids))
-            data = advice_to_dict(ev.state, advise(ev.state, self.cfg, self.store()), self.cfg)
+            automatic = advise(ev.state, self.cfg, self.store())
+            advice = automatic
+            if automatic.skills:
+                saved = read_json(self._skill_path(), {})
+                if isinstance(saved, dict) and saved.get("career") == self._skill_career():
+                    # Confirmed purchases disappear from the shop and release their reservation.
+                    with contextlib.suppress(ValueError, TypeError):
+                        advice = self._customize(automatic, saved, restoring=True)
+            data = advice_to_dict(ev.state, advice, self.cfg)
+            if ev.races and data.get("race_result"):
+                from gm.race_watch import career_review
+                result = data["race_result"]
+                result["review"] = career_review(result, ev.races, self.race_revision)
             if self.planner:
                 data["careerPlan"] = plan
                 data["sparkPresets"] = self.planner.preset_names()
-            if ev.state.inspirations:
-                roster = self.sparks.roster.get("rows", []) if self.sparks else []
-                data["inspiration"] = inspiration_panel(ev.state, self.lineage, roster)
+            if ev.state.inspirations or (self.lineage and self.sparks and ev.state.turn <= 55):
+                goal = ev.state.stat_model.targets.goal if ev.state.stat_model else None
+                panel = inspiration_panel(
+                    ev.state, self.lineage, self.sparks.roster.get("rows", []) if self.sparks else [],
+                    parents=self.cfg["parent_goal"]["parents"] if self.planner and self.sparks else None,
+                    tables=self.sparks.catalog.get("affinity") if self.sparks else None,
+                    names=self.sparks.catalog.get("names") if self.sparks else None,
+                    distance=goal.distance if goal else None)
+                if panel.get("preview") or ev.state.inspirations:
+                    data["inspiration"] = panel
+            self.automatic = automatic
         except Exception as e:      # noqa: BLE001 – a bad hand-made state must not kill the server
             self.status = self._status("error", f"advise failed: {type(e).__name__}: {e}", ev.origin)
             return [self.status]
@@ -213,7 +268,7 @@ class Hub:
 
     def select_advisor(self, advisor: str) -> list[dict]:
         """Switch all connected panels together, including while waiting for a run."""
-        previous = self.advisor, self.cfg, self.latest, self.status, self.count
+        previous = self.advisor, self.cfg, self.latest, self.status, self.count, self.automatic
         self.advisor = advisor
         self.cfg = {**self.cfg, "advisor": advisor}
         try:
@@ -231,8 +286,56 @@ class Hub:
             tmp.replace(self.advisor_path)
             return messages
         except Exception:
-            self.advisor, self.cfg, self.latest, self.status, self.count = previous
+            self.advisor, self.cfg, self.latest, self.status, self.count, self.automatic = previous
             raise
+
+    def _skill_path(self):
+        # A skill edit must not create a stat override or change the character defaults.
+        return self.store().path.with_suffix(".skills.json")
+
+    def _skill_career(self):
+        s = self.last_state
+        return [run_key(s), s.start_time, s.card_id]
+
+    def _customize(self, automatic, body, *, restoring=False):
+        offered = {o.id for o in automatic.skills.options}
+
+        def ids(key):
+            values = body.get(key)
+            if not isinstance(values, list) or not all(type(v) is int for v in values):
+                raise ValueError("Choose skills from the current shop.")
+            chosen = frozenset(values)
+            return chosen & offered if restoring else chosen
+
+        rules = skills.SkillRules(ids("required"), ids("excluded"))
+        shop = skills.customize(self.last_state, self.cfg, automatic.skills, rules)
+        return replace(automatic, skills=shop)
+
+    def edit_skills(self, body):
+        """Only recalculate purchase lists. Never mutate the game state or the automatic baseline."""
+        state = self.last_state
+        if (self.phase != "career" or self.finish or not state or not self.latest
+                or not self.automatic or not self.automatic.skills
+                or type(body.get("seq")) is not int or body["seq"] != self.count
+                or body.get("run") != run_key(state)):
+            return 409, {"error": "The shop changed. Check the latest list and try again."}
+        try:
+            advice = self._customize(self.automatic, body)
+        except ValueError as exc:
+            return 400, {"error": str(exc)}
+        data = self.latest["data"]
+        shop = skills_dict(advice.skills, state)
+        shop["targets"] = data["skills"].get("targets")
+        updated = dict(data, skills=shop, career_check=viability.assess(state, advice.stats, shop),
+                       rating=rating_dict(state, advice), final=final_dict(state, advice))
+        try:
+            write_json(self._skill_path(), dict(career=self._skill_career(),
+                                                required=shop["required"], excluded=shop["excluded"]))
+        except OSError:
+            return 500, {"error": "Could not save skill choices. Previous plan kept."}
+        self.count += 1
+        self.latest = dict(self.latest, data=updated, meta=dict(self.latest["meta"], seq=self.count))
+        return 200, {"ok": True, "seq": self.count}
 
     def save_targets(self, body: dict) -> tuple[int, dict]:
         """Validate and store a target edit. Returns (HTTP status, response body)."""
@@ -304,6 +407,8 @@ class Hub:
                     if not self.planner or name not in self.planner.preset_names():
                         return 400, {"ok": False, "error": "Choose an existing spark preset."}
                     entry["spark_preset"] = name
+                else:
+                    entry.pop("spark_preset", None)
             store.set_run(run_key(state), entry)
         else:
             store.set_character(state.chara_id, entry)
@@ -338,6 +443,7 @@ class Hub:
             except Exception as e:  # noqa: BLE001
                 events = [SourceEvent("error", self.source.describe(), message=f"poll failed: {e}")]
             await self.process(events)
+            self.alerts.check(self.training, time.time())
             await asyncio.sleep(self.source.interval)
 
     def snapshot(self) -> list[dict]:
@@ -720,6 +826,11 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
 
     next_replay_search = 0.0
 
+    @app.get("/api/races/trials")
+    async def trial_history():
+        loaded = {r["trial"] for r in hub.races if r.get("trial")}
+        return await asyncio.to_thread(hub.trials.snapshot, captures, loaded)
+
     @app.get("/api/races")
     async def races(revision: str = "", follow: bool = False):
         nonlocal next_replay_search
@@ -797,6 +908,14 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
             resp["stats"] = data.get("stats")
         return JSONResponse(resp, status_code=code)
 
+    @app.post("/api/skills")
+    async def post_skills(body: dict = Body(...)):
+        code, result = hub.edit_skills(body)
+        if code == 200:
+            # A connected panel can refresh just the lists. Reconnects still get a full snapshot.
+            await hub.broadcast([dict(hub.latest, skill_edit=True)])
+        return JSONResponse(result, status_code=code)
+
     @app.get("/report/{name}")
     @app.get("/report/", include_in_schema=False)
     async def run_report(name: str = "index.html"):
@@ -818,6 +937,24 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
                     pending=planner.data.get("pending"), phase=hub.phase, seq=planner.seq,
                     warning=sparks.warning, training=hub.training)
         return JSONResponse(data, headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/training-alert")
+    async def training_alert(body: dict = Body(...)):
+        if not hub.alerts.available:
+            return JSONResponse({"error": "Windows alerts unavailable."}, status_code=400)
+        if not hub.training or hub.training["start"] != body.get("start"):
+            return JSONResponse({"error": "Independent run changed."}, status_code=409)
+        if type(body.get("enabled")) is not bool:
+            return JSONResponse({"error": "Choose whether to enable alerts."}, status_code=400)
+        try:
+            hub.alerts.configure(body["enabled"])
+        except OSError:
+            return JSONResponse({"error": "Could not save notification preference."}, status_code=500)
+        hub.training["notify"] = hub.alerts.enabled
+        hub.alerts.check(hub.training, time.time())
+        hub.status = hub._status("ok", "Independent training")
+        await hub.broadcast([hub.status])
+        return {"enabled": hub.alerts.enabled}
 
     @app.post("/api/training-preset")
     async def training_preset(body: dict = Body(...)):
@@ -873,10 +1010,10 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         return Response(status_code=204) if data is None else JSONResponse(data, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/sparks/offers")
-    def spark_offers():
+    async def spark_offers():
         snapshot = hub.offers
-        result = sparks.offer_data(*snapshot, rentals=hub.planner.rentals,
-                                   rental_ids=hub.planner.rental_ids) if snapshot else {"offers": []}
+        result = await asyncio.to_thread(sparks.offer_data, *snapshot, rentals=hub.planner.rentals,
+                                         rental_ids=hub.planner.rental_ids, reroll=hub.reroll) if snapshot else {"offers": []}
         result["plan"] = hub.planner.context(hub.store(), hub.cfg)
         return result
 
@@ -889,11 +1026,13 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         return {"ok": True}
 
     @app.post("/api/sparks/presets")
-    def save_preset(body: dict = Body(...)):
+    async def save_preset(body: dict = Body(...)):
         try:
             sparks.save(body)
         except ValueError as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
+        if hub.phase == "career" and hub.latest and hub.latest["data"].get("careerPlan", {}).get("preset") == body["name"]:
+            await hub.broadcast(hub.rescore())
         return {"ok": True}
 
     @app.post("/api/sparks/roster")

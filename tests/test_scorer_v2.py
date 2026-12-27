@@ -357,10 +357,12 @@ class ValueTerms(Base):
         self.assertIn("SP with the events after it", why[0])
         free = Command("race", "race")
         s.turn, s.fans = 40, 1000
-        bd, _ = ev.race_value(free, s, self.cfg)
+        self.assertNotIn("fans", ev.race_value(free, s, self.cfg)[0])
+        tt = {**self.cfg, "goal": {"type": "tt"}}
+        bd, _ = ev.race_value(free, s, tt)
         self.assertGreater(bd["fans"], 0)
         s.fans = 10 ** 7
-        self.assertNotIn("fans", ev.race_value(free, s, self.cfg)[0])
+        self.assertNotIn("fans", ev.race_value(free, s, tt)[0])
 
     def test_race_rewards_by_grade_and_race_bonus(self):
         from gm import targets as tg

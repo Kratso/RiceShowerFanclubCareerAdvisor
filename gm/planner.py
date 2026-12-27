@@ -13,7 +13,8 @@ Two uses:
 
       push = [V_tree(e1) - V_tree(e0)] - [V_plain(e1) - V_plain(e0)]
 
-  e0 = energy now, e1 = after the option, both with the tree the option leads to. V_plain is the
+  e0 = energy now, e1 = after the option. Average the tree term over success and failure,
+  keeping the original tree on failed training. V_plain is the
   same boards without a tree. The shard itself keeps its value in `fragments`, so nothing is
   counted twice, and every other turn scores exactly as before.
 * `outline` (`planner.enabled`): the plan the panel shows after the suggested action, one step per
@@ -229,10 +230,12 @@ class Plan:
             return [(1.0, add_shards(tree, (False,) * n))]
         return [(1 / 3, add_shards(tree, (True,) * n)), (2 / 3, add_shards(tree, (False,) * n))]
 
-    def walk(self, e: int, tree: tuple) -> tuple[list[dict], dict]:
+    def walk(self, e: int, tree: tuple | dict[tuple, float]) -> tuple[list[dict], dict]:
         """Follow the best play forward. Per turn: the share of boards each kind of action wins, mean
         energy and shards at its start. Then the state distribution at the start of `end`."""
-        dist, steps = {(e, tree): 1.0}, []
+        trees = tree if isinstance(tree, dict) else {tree: 1.0}
+        dist = {(e, tr): p for tr, p in trees.items()}
+        steps = []
         for t in range(self.turn + 1, self.end):
             nxt, share, pop = {}, {}, 0.0
             icon = {True: [0.0, 0.0], False: [0.0, 0.0]}      # a wanted recovery icon? -> [seen, taken]
@@ -301,6 +304,19 @@ def tree_after(rec, state, red_push: bool) -> tuple:
     return tree
 
 
+def tree_outcomes(rec, state, red_push: bool) -> dict:
+    """Tree probabilities after today's action, before planning tomorrow."""
+    after = tree_after(rec, state, red_push)
+    cmd = rec.command
+    if cmd.kind == "train" and cmd.fail_rate and not (rec.absorb or state.absorbed_this_turn):
+        before = tree_key(state.tree_colors, Color.RED if red_push else None)
+        if before != after:
+            if cmd.fail_rate >= 1:
+                return {before: 1.0}
+            return {after: 1 - cmd.fail_rate, before: cmd.fail_rate}
+    return {after: 1.0}
+
+
 def grid(e: int) -> int:
     return 5 * round(e / 5)
 
@@ -316,8 +332,9 @@ def apply(state, cfg: dict, recs, plan: Plan) -> None:
         e1 = grid(lookahead.energy_after(r, state, cfg))
         if e1 == e0:
             continue
-        tree = tree_after(r, state, True)
-        v = plan.value(t, e1, tree) - plan.value(t, e0, tree) - plain.value(t, e1) + plain.value(t, e0)
+        v = sum(p * (plan.value(t, e1, tree) - plan.value(t, e0, tree))
+                for tree, p in tree_outcomes(r, state, True).items())
+        v += plain.value(t, e0) - plain.value(t, e1)
         v = round(weight * v, 1)
         if v:
             r.breakdown["push"] = v
@@ -359,8 +376,8 @@ def outline(state, cfg: dict, best, plan: Plan) -> dict | None:
     held = best.hold and red and best.breakdown.get("wait", 0) > 0
     if held:                              # a full Red tree waits for its anchor: only energy is left to play
         plan = replace(plan, end=state.turn + best.wait, with_tree=False, _memo={})
-    tree = FULL if best.hold else tree_after(best, state, plan.red_push)
-    steps, end = plan.walk(grid(lookahead.energy_after(best, state, cfg)), tree)
+    trees = {FULL: 1.0} if best.hold else tree_outcomes(best, state, plan.red_push)
+    steps, end = plan.walk(grid(lookahead.energy_after(best, state, cfg)), trees)
     out = {"steps": [_step(s, plan) for s in steps], "goal": "", "ready": None}
     if plan.red_push or held:
         ready = 1.0 if held else sum(p * target_odds(tr) for (_, tr), p in end.items() if tr[0] >= TREE_SIZE)

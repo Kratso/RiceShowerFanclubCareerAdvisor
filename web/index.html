@@ -213,7 +213,14 @@ html:not(.simple) #pick .or { display: none; }
 #races .rc .nm { font-weight: 600; } #races .rc .sc { text-align: right; font-family: var(--mono); color: var(--dim); }
 #races .rc .r { grid-column: 1 / -1; color: var(--dim); font-size: 12px; }
 #pick.race { border-left-color: var(--warn); }
+#pick.race .reviewLink { padding: 3px 7px; color: var(--good); border: 1px solid #377563; background: #15332e;
+  border-radius: 6px; font-size: 12px; margin-left: 7px; cursor: pointer; }
 #inspiration { margin-top: 10px; font-size: 13px; }
+#inspiration summary { cursor:pointer; color:var(--text); font-weight:600; }
+#inspiration[open] summary { margin-bottom:8px; }
+#inspiration summary span { color:var(--good); }
+#rollList b { overflow-wrap:anywhere; font-weight:500; }
+#rollList .odds { color:var(--good); font-weight:600; }
 html.compact #inspiration:not(.active) { display:none; }
 #inspiration .rolls, #rollStats { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 #inspiration button { background:var(--panel2); color:var(--dim); border:1px solid var(--line);
@@ -233,19 +240,89 @@ html.compact #inspiration:not(.active) { display:none; }
 #skills .head { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); margin-bottom: 6px; }
 #skillnow { margin-top: 6px; font-size: 13px; }
 #skillnow:empty { display: none; }
-#skillToggle { background:var(--panel2); color:var(--gold); border:1px solid var(--line); border-radius:6px; padding:5px 12px; cursor:pointer; margin-bottom:6px }
-#app.skillfocus > :not(#skillToggle,#skillnow,#skills,#final),
+#skillToggle, #checkToggle { background:var(--panel2); color:var(--gold); border:1px solid var(--line); border-radius:6px; padding:5px 12px; cursor:pointer; margin-bottom:6px }
+#app.skillfocus > :not(#skillToggle,#checkToggle,#skillnow,#skills,#final),
 #app.skillfocus.finalmode > :is(#skillnow,#skills),
 #app.skillfocus #fall { display:none !important }
 html.overlay.compact #app.skillfocus:not(.finalmode) :is(#skills,#skillnow):not(:empty) { display:block !important }
 #app.skillfocus #skillnow { color:var(--gold); margin:4px 0 10px }
-#app.skillfocus #skills .sk { padding:7px 0; border-top:1px solid var(--line); gap:4px; grid-template-columns:minmax(0,1fr) 54px 30px 42px 44px; overflow-wrap:anywhere }
+#app.skillfocus #skills .sk { padding:7px 0; border-top:1px solid var(--line); gap:4px; overflow-wrap:anywhere }
 #app.skillfocus #final .flists { order:-1 }
 #skills .evo { margin-top: 4px; } #skills .evo .ok { color: var(--good); } #skills .evo .no { color: var(--warn); }
-#skills .sk { display: grid; grid-template-columns: 1fr 52px 40px 44px 50px; gap: 8px; padding: 2px 4px; }
-#skills .sk .p, #skills .sk .v, #skills .sk .rt { text-align: right; font-family: var(--mono); color: var(--dim); }
+#checkToggle { color:var(--dim); max-width:100%; overflow-wrap:anywhere; text-align:left }
+#checkToggle:hover, #skillToggle:hover { border-color:#80b0ff }
+#checkToggle.due, #skills .evo.due { color:#ffd08a; border-color:#7d5c22; background:#35290f }
+#skills .evo.due { border-left:3px solid var(--warn); padding:6px 9px }
+#skills .evo .deadline { display:block; font-weight:600; color:#ffd08a }
+dialog.decision { color:var(--text); background:var(--panel); width:min(440px,calc(100% - 16px)); max-width:none;
+  padding:14px; border:1px solid #39465d; border-radius:12px; max-height:calc(100dvh - 16px); overflow:auto;
+  box-shadow:0 12px 40px #0007; font-size:14px; overscroll-behavior:contain }
+dialog.decision::backdrop { background:#070b13a6 }
+.decision header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px }
+.decision :is(button,select) { background:var(--panel2); color:var(--text); padding:5px 9px; border:1px solid #424e64;
+  font:inherit; border-radius:6px; cursor:pointer; max-width:100% }
+.decision header button { font-size:13px }
+.decision .note { color:var(--dim); font-size:12px; margin:9px 0 0 }
+#checkGoal { margin:2px 0 12px; font-size:17px }
+#checkRows > div { display:grid; grid-template-columns:20px minmax(0,1fr); gap:1px 5px;
+  padding:8px 0; border-top:1px solid var(--line); overflow-wrap:anywhere }
+#checkRows .detail { grid-column:2; color:var(--dim); font-size:13px }
+#checkRows .mark { font-weight:700; color:#8db7ff; text-align:center }
+#checkRows .met .mark { color:#70ebba }
+#checkRows :is(.watch,.urgent) .mark, #checkRows .urgent .detail { color:#ffd08a }
+#pick .trade { white-space:normal; max-width:440px; line-height:1.35 }
+#pick .trade b, #pick .or b { color:var(--text); font-weight:600 }
+@media (max-width:760px) {
+  #pick .head2:has(.trade) { display:contents }
+  #pick .head2 .alt.trade { grid-column:1/-1; text-align:left; max-width:none }
+  #pick .head2 .alt { grid-column:1 }
+  #pick .head2:has(.trade) .cue { grid-area:2/2 }
+  #pick .what { min-width:0; overflow-wrap:break-word }
+}
+#skills .sk { display: grid; grid-template-columns: minmax(0,1fr) 54px 30px 50px 44px; gap: 8px; padding: 2px 4px; }
+#skills .sk :is(.p,.v,.rt) { text-align: right; font-family: var(--mono); color: var(--dim); white-space:nowrap; }
 #skills .sk .w { grid-column: 1 / -1; color: var(--dim); font-size: 12px; margin-top: -2px; }
 #skills summary { cursor: pointer; color: var(--dim); margin-top: 6px; }
+/* The editor and target list share one expandable space in the current shop. */
+#skillTools { min-width:0; font-size:13px; overflow-wrap:anywhere; margin:6px 0; }
+#app.skillfocus #final #skillTools { order:-2; }
+#skillTools .toolrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+#skillTools :is(button,input,select) { border:1px solid #39465d; border-radius:7px; color:var(--text); background:var(--panel2);
+  font:inherit; font-size:12px; padding:5px 9px; min-width:0; color-scheme:dark; }
+#skillTools button,#skillTools select { cursor:pointer; }
+#skillTools button[aria-expanded=true] { border-color:#80b0ff; background:#203659; }
+#skillTools button:hover,#skillTools select:hover { border-color:#80b0ff; }
+#skillTools [aria-pressed=true] { color:var(--gold); border-color:var(--gold); }
+#skillTools .sub,#skillChanges,#skillCount { color:var(--dim); font-size:12px; }
+#skillTools .sub { margin:5px 0; }
+#skillChanges:not(:empty),#skillProblem:not(:empty) { margin-top:6px; }
+#skillProblem { color:#ffc175; }
+#skillTools .tray { background:var(--bg); border-radius:8px; padding:9px 10px 4px; margin-top:6px; }
+#skillSearch { flex:1 1 125px; }
+#skillTools .traylist { overflow:auto; max-height:min(340px,43vh); scrollbar-color:#495672 var(--bg); scrollbar-width:thin; }
+#skillTools .entry { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 2px; border-top:1px solid var(--line); }
+#skillTools .entry small { font-size:12px; display:block; color:var(--dim); }
+#skillTools .entry select { flex:none; width:95px; }
+#skillTools .entry .source { text-align:right; max-width:52%; font-size:12px; }
+#skillTools .entry .ready { color:#70ebba; }
+#skillTools .entry .unresolved { color:#ffcb83; }
+#trackRows button.entry { width:100%; text-align:left; background:none; border-width:1px 0 0; border-radius:0; }
+#trackRows button.entry:hover { background:#17342d; }
+#skillTools :is(input,select,button):focus-visible { outline-offset:0; }
+#skillTools select.required,.skillPin { color:#70ebba; border-color:#2c7a5c; }
+#skillTools select.excluded { color:#ff9999; border-color:#86484e; }
+.skillPin { font-size:11px; font-weight:600; }
+.skpick { background:none; color:inherit; font:inherit; border:0; text-align:left; cursor:pointer; width:100%;
+  min-width:0; overflow-wrap:anywhere; padding-inline:0; }
+.skpick:hover,.skpick:focus-visible { background:#223045; border-radius:4px; }
+.skpick:focus-visible { outline-offset:0; }
+.chip.targetHint { color:#75efbf; border:1px solid #347455; background:#17342d; white-space:normal; overflow-wrap:anywhere; }
+@media(max-width:540px) {
+  #skills .sk { grid-template-columns:minmax(0,1fr) 48px 20px 46px 38px; gap:4px; }
+  #skills .sk :is(.p,.v,.rt) { font-size:12px; }
+  #final .fl .row.tt { grid-template-columns:minmax(0,1fr) 38px 40px 48px; gap:4px; }
+  #skills,#final { padding:9px; }
+}
 
 /* main */
 #main { display: grid; grid-template-columns: minmax(440px, 30%) 1fr; gap: 12px; margin-top: 10px; align-items: start; }
@@ -260,6 +337,18 @@ html.overlay.compact #app.skillfocus:not(.finalmode) :is(#skills,#skillnow):not(
 .node.empty.tint-red { border-color: color-mix(in srgb, var(--red) 45%, transparent); }
 .node.empty.tint-yellow { border-color: color-mix(in srgb, var(--yellow) 45%, transparent); }
 .node.next { outline: 2px solid var(--text); outline-offset: 1px; }
+.node.projected { outline:2px solid #70ebba; outline-offset:-1px; background:#17342d }
+.tree.preview .next { outline:none }
+#treeLabel.preview { color:#70ebba }
+.oddsDelta { display:flex; gap:4px 10px; justify-content:space-between; color:var(--dim); font-size:12px; flex-wrap:wrap }
+.oddsDelta b { display:block; font-size:11px; font-weight:600 }
+.oddsDelta .blue { color:#8db7ff } .oddsDelta .red { color:#ff9898 } .oddsDelta .yellow { color:#f5d679 }
+#peekAction { width:100% }
+.decision .tree { grid-template-columns:repeat(8,minmax(0,1fr)) }
+button[data-preview] { color:inherit; cursor:pointer; font:inherit }
+.shard button[data-preview] { background:none; padding:2px; border:none; border-radius:5px }
+#pick button[data-preview]:hover, .shard button[data-preview]:hover { background:#273b55; box-shadow:0 0 0 1px #80b0ff }
+#rows tr.preview td.act { color:#70ebba }
 .node .sub { font-size: 10px; font-weight: 600; opacity: .75; }
 .node .slotno { position: absolute; top: -8px; left: 3px; font-size: 9px; color: var(--faint); font-weight: 600; }
 .node.anchor .slotno { color: var(--text); }
@@ -349,6 +438,10 @@ html.overlay.compact #trainingFrame{display:none}
 #trainingClock { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; color:#69ebc7 }
 #trainingPage progress { width:82%; height:9px; accent-color:#69ebc7; margin:14px 0 }
 #trainingNote { color:var(--dim); margin:8px 0; font-size:13px }
+#trainingAlert { color:var(--dim); font-size:13px; cursor:pointer; }
+#trainingAlert input { accent-color:var(--good); vertical-align:middle; }
+#trainingAlertError { color:var(--warn); font-size:12px; }
+html.overlay.compact :is(#trainingAlert,#trainingAlertError) { display:none; }
 html.overlay.compact #trainingPage { margin:0;padding:4px }
 html.overlay.compact #trainingPage :is(h2,progress,#trainingNote) {display:none}
 html.overlay.compact #trainingClock {font-size:20px}
@@ -540,10 +633,12 @@ html.overlay.chibi:not(.compact) #chibi {
 .want.nice { border: 1px dashed var(--dim); color: var(--dim); }
 #final .fl { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
 #final .fl.best { border-color: var(--gold); }
-#final .fl .h { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-#final .fl .h .t { font-weight: 650; font-size: 14px; }
-#final .fl .h .r { margin-left: auto; text-align: right; }
-#final .fl .h .r b { font-size: 18px; }
+#final .fl .h { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:0 8px; margin-bottom:6px; }
+#final .fl .h .rk { grid-row:1/3; }
+#final .fl .h .t { font-weight:650; font-size:14px; overflow-wrap:anywhere; }
+#final .fl .h .r { font-size:18px; }
+#final .fl .h .step { grid-column:2/-1; }
+#final .fl .h .details { grid-column:1/-1; margin-top:4px; }
 #final .row { display: grid; grid-template-columns: 1fr 52px 54px; gap: 8px; padding: 2px 0; border-bottom: 1px solid var(--line); }
 #final .row > span:not(:first-child) { text-align: right; font-family: var(--mono); color: var(--dim); }
 #final .row .g { color: var(--gold) !important; }
@@ -660,7 +755,7 @@ html.overlay.chibi:not(.compact) #chibi {
     <div id="chibiChoices"></div>
   </div>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
-  <button id="ovraces" title="Open race playback in your browser">Races</button>
+  <button id="ovraces" title="Open race playback, finish reviews and Team Trials in your browser">Races</button>
   <button id="ovpresets" title="Open spark presets">Presets</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
@@ -675,7 +770,7 @@ html.overlay.chibi:not(.compact) #chibi {
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
     <label title="Standard action ranking"><input type="radio" name="advisor" value="stable"><span>Stable</span></label>
-    <label title="Adjusts low-energy scores and Wisdom timing around races"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
+    <label title="Adjusts recovery at 50+ energy and Wisdom timing around races"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
   </fieldset>
   <div id="advisorError" role="alert"></div>
   <fieldset id="viewMode" aria-label="View">
@@ -691,6 +786,10 @@ html.overlay.chibi:not(.compact) #chibi {
   <div class="label">Independent training</div><h2 id="trainingName"></h2>
   <div id="trainingRing"><div><small>Remaining</small><div id="trainingClock"></div><small id="duration"></small></div></div><progress hidden id="trainingProgress" max="1"></progress>
   <div id="trainingNote"></div>
+  <label id="trainingAlert" hidden title="Applies to this and future independent runs while the advisor is running.">
+    <input type="checkbox" id="trainingNotify"> Notify me on Windows when training finishes
+  </label>
+  <div id="trainingAlertError" role="status"></div>
 </div>
 <iframe id="trainingFrame" title="Training lineup and forecasts" hidden></iframe>
 <iframe id="careerFrame" title="Career setup" hidden></iframe>
@@ -701,8 +800,23 @@ html.overlay.chibi:not(.compact) #chibi {
 </div>
 <div id="waiting">Waiting for the advisor…</div>
 <div id="finish" hidden></div>
+<dialog id="careerCheck" class="decision" aria-labelledby="checkGoal">
+  <header><span class="label" id="checkLabel">Career check</span><button type="button" autofocus>Close</button></header>
+  <h2 id="checkGoal"></h2>
+  <div id="checkRows"></div>
+  <p class="note">Estimates change as you play. Skills on a list still need to be bought.</p>
+</dialog>
+<dialog id="wisdomPeek" class="decision" aria-labelledby="peekTitle">
+  <header><b id="peekTitle">Wisdom preview</b><button type="button">Close</button></header>
+  <select id="peekAction" aria-label="Preview action" autofocus></select>
+  <div id="peekTree" class="tree"></div>
+  <div id="peekProbs" class="probbar"></div>
+  <div id="peekDelta" class="flat" aria-live="polite"></div>
+  <p class="note">On success, with the displayed fragments. Crystal types marked ? are estimates.</p>
+</dialog>
 <div id="app" hidden>
   <button id="skillToggle" hidden>Skills</button>
+  <button id="checkToggle" aria-haspopup="dialog" aria-controls="careerCheck" hidden>Career check</button>
   <div id="top" class="card">
     <div>
       <div id="turn"></div>
@@ -752,7 +866,7 @@ html.overlay.chibi:not(.compact) #chibi {
 
   <div id="main">
     <div class="card">
-      <div class="label">Insight tree</div>
+      <div class="label" id="treeLabel">Insight tree</div>
       <div id="tree" class="tree"></div>
       <div class="label" style="margin-top:12px">Next Wisdom colour</div>
       <div id="probs" class="probbar"></div>
@@ -769,13 +883,36 @@ html.overlay.chibi:not(.compact) #chibi {
     </div>
   </div>
   <div id="skills" class="card" hidden></div>
-  <section id="inspiration" class="card" hidden aria-label="Inspiration sparks">
+  <section id="skillTools" aria-label="Skill plan" hidden>
+    <div class="toolrow">
+      <button id="editSkills" aria-controls="skillEdit" aria-expanded="false">Edit plan</button>
+      <button id="showTargets" aria-controls="skillTrack" aria-expanded="false">Targets</button>
+      <button id="clearSkills" hidden>Reset edits</button>
+      <span id="skillCount"></span>
+    </div>
+    <div id="skillProblem" role="alert"></div>
+    <div id="skillChanges" role="status"></div>
+    <div id="skillEdit" class="tray" hidden>
+      <div class="toolrow">
+        <input id="skillSearch" type="search" placeholder="Search all available skills" aria-label="Search all available skills" autocomplete="off">
+        <button id="editedOnly" aria-pressed="false">Edited only</button>
+      </div>
+      <div class="sub">Edits apply to all lists this career. Required includes lower tiers. Excluded blocks upgrades.</div>
+      <div class="traylist" id="skillOptions"></div>
+    </div>
+    <div id="skillTrack" class="tray" hidden>
+      <div id="trackNote" class="sub"></div>
+      <div class="traylist" id="trackRows"></div>
+    </div>
+  </section>
+  <details id="inspiration" class="card" hidden aria-label="Inspiration sparks">
+    <summary id="rollSummary">Inspiration</summary>
     <div class="rolls" role="group" aria-label="Choose inspiration">
       <button>Classic · Inspiration 1</button><button>Senior · Inspiration 2</button>
     </div>
     <div id="rollStats" aria-live="polite"></div>
     <div id="rollList"></div>
-  </section>
+  </details>
 </div>
 <div id="status" role="status"><span class="conn"></span><span class="msg">connecting…</span></div>
 
@@ -888,8 +1025,20 @@ function fragmentIcon(f) {
   return `<img class="fragment" src="/img/grandmasters/fragment-${esc(f.color)}-${esc(f.type)}.webp" alt="${label}" title="${label}">`;
 }
 
-function renderTree(d) {
-  const t = d.tree, h = [];
+function previewName(a) {
+  return a.id === "outing:goddess" ? "Goddess outing" : cap(a.id.split(":")[0]);
+}
+function shardChip(a, pick=false) {
+  const f = a.fragment;
+  if (!f) return "";
+  const content = fragmentIcon(f) + (pick ? TYPE[f.type] + (f.x2 ? " ×2" : "") : f.x2 ? '<span class="x2">x2</span>' : "");
+  const cls = pick ? "chip icon" : "icon";
+  if (!a.preview) return `<span class="${cls}">${content}</span>`;
+  const label = esc(`Preview Wisdom after ${previewName(a)} · ${f.count} ${f.color} ${TYPE[f.type]}`);
+  return `<button type="button" class="${cls}" data-preview="${a.rank}" title="${label}" aria-label="${label}" aria-haspopup="dialog">${content}</button>`;
+}
+function renderTree(d, a=null, popup=false) {
+  const t = a?.preview || d.tree, h = [];
   h.push(`<div class="rowlabel">Divine Wisdom</div>`);
   const probs = Object.entries(t.wisdom.probs).filter(([, p]) => p > 0).sort((a, b) => b[1] - a[1]);
   const stars = probs.map(([color, p]) => {
@@ -899,7 +1048,7 @@ function renderTree(d) {
   const left = t.size - t.filled;
   const outcome = probs.length === 1 ? esc(probs[0][0].toUpperCase())
     : probs.length === 2 && probs[0][1] === 0.5 ? "coin flip" : "";
-  const status = t.wisdom.ready ? "WISDOM READY" + (outcome ? " · " + outcome : "")
+  const status = t.wisdom.ready ? (a ? "WOULD FILL" : "WISDOM READY") + (outcome ? " · " + outcome : "")
     : `${left} more shard${left === 1 ? "" : "s"}`;
   h.push(`<div class="node wisdom c8 ${t.wisdom.ready ? "ready" : "empty"}">${stars}<span>${status}</span></div>`);
 
@@ -909,19 +1058,84 @@ function renderTree(d) {
   for (const c of t.crystals) h.push(crystalNode(c, "c2"));
   h.push(`<div class="rowlabel">Fragments · ${t.filled}/${t.size}</div>`);
   for (const f of t.fragments) {
-    const cls = `${f.anchor ? "anchor" : ""} ${f.next ? "next" : ""}`;
+    const added = f.filled && f.slot > d.tree.filled;
+    const cls = `${f.anchor ? "anchor" : ""} ${f.next ? "next" : ""} ${added ? "projected" : ""}`;
     const inner = `<span class="slotno">${f.slot}</span>` + (f.filled ? fragmentIcon(f) + TYPE[f.type] : "");
     h.push(`<div class="node ${cls}${f.filled ? " piece c-" + f.color : " empty"}" title="slot ${f.slot}${f.anchor ? " (colour anchor)" : ""}">${inner}</div>`);
   }
-  $("tree").innerHTML = h.join("");
-
-  $("probs").innerHTML = ["blue", "red", "yellow"].map(c => {
-    const p = d.wisdom_probs[c] || 0;
+  const tree = $(popup ? "peekTree" : "tree"), flat = $(popup ? "peekDelta" : "flat");
+  tree.classList.toggle("preview", !!a);
+  tree.innerHTML = h.join("");
+  const colors = ["blue", "red", "yellow"];
+  $(popup ? "peekProbs" : "probs").innerHTML = colors.map(c => {
+    const p = t.wisdom.probs[c] || 0;
     return p > 0 ? `<div style="width:${100 * p}%;background:${COLOR[c]}" title="${c} ${(100 * p).toFixed(1)}%">${p >= .08 ? Math.round(100 * p) + "%" : ""}</div>` : "";
   }).join("");
+  if (!popup) {
+    $("treeLabel").textContent = a ? `Preview · ${previewName(a)} on success` : "Insight tree";
+    $("treeLabel").classList.toggle("preview", !!a);
+  }
+  if (a) {
+    const odds = p => (Math.round(1000 * p) / 10) + "%";
+    flat.innerHTML = '<div class="oddsDelta">' + colors.map(c =>
+      `<span><b class="${c}">${cap(c)}</b>${odds(d.tree.wisdom.probs[c])} → ${odds(t.wisdom.probs[c])}</span>`).join("") + "</div>";
+    return;
+  }
   const fb = Object.entries(t.flat_bonus || {});
   $("flat").textContent = fb.length ? "Tree flat bonus per training: " + fb.map(([k, v]) => `${TYPE[k]} +${v}`).join("  ") : "";
   $("plan").innerHTML = (d.plan_status || []).slice(0, 4).map(s => `<li class="${/OVERDUE/.test(s) ? "st-overdue" : ""}">plan · ${esc(s)}</li>`).join("");
+}
+
+// Never change the live advice. The transient preview ends with its row or board.
+let previewRow = null;
+function previewHover(row) {
+  const d = lastAdvice?.data;
+  if (!d || row === previewRow) return;
+  const action = row && d.actions.find(a => a.rank === Number(row.dataset.rank));
+  previewRow?.classList.remove("preview");
+  previewRow = action?.preview ? row : null;
+  previewRow?.classList.add("preview");
+  renderTree(d, previewRow ? action : null);
+}
+function previewButton(e) {
+  const button = e.target.closest("button[data-preview]");
+  if (!button || !lastAdvice) return;
+  const actions = lastAdvice.data.actions.filter(a => a.preview);
+  const select = $("peekAction");
+  select.replaceChildren(...actions.map(a => new Option(
+    `${previewName(a)} · ${a.fragment.count} ${cap(a.fragment.color)} ${TYPE[a.fragment.type]}${a.fail_rate ? " · " + pct(a.fail_rate) + " fail" : ""}`, a.rank)));
+  select.value = button.dataset.preview;
+  previewHover(null);
+  select.onchange();
+  $("wisdomPeek").showModal();
+}
+$("peekAction").onchange = () => {
+  const d = lastAdvice?.data, action = d?.actions.find(a => a.rank === Number($("peekAction").value));
+  if (action?.preview) renderTree(d, action, true);
+};
+for (const el of [$("rows"), $("pick")]) el.addEventListener("click", previewButton);
+for (const event of ["pointerover", "focusin"]) $("rows").addEventListener(event, e => {
+  if (e.pointerType === "touch" || (event === "focusin" && !e.target.matches(":focus-visible"))) return;
+  previewHover(e.target.closest("tr[data-rank]"));
+});
+for (const event of ["pointerout", "focusout"]) $("rows").addEventListener(event, e => {
+  if (previewRow && !previewRow.contains(e.relatedTarget)) previewHover(null);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") previewHover(null);
+});
+for (const dialog of document.querySelectorAll("dialog.decision")) {
+  dialog.querySelector("button").onclick = () => dialog.close();
+  dialog.addEventListener("click", e => {
+    const box = dialog.getBoundingClientRect();
+    if (e.target === dialog && (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom))
+      dialog.close();
+  });
+}
+function closeDecisions() {
+  $("wisdomPeek").close();
+  $("careerCheck").close();
+  previewHover(null);
 }
 
 function actLabel(a) {
@@ -932,13 +1146,14 @@ function actLabel(a) {
 function renderEvent(d) {
   const el = $("pick"), e = d.event, best = e.choices[0];
   el.classList.add("event");
-  const what = e.known ? `Choice ${best.number} <span style="font-size:16px;color:var(--dim)">(${esc(best.position)} option)</span>` : "pick by hand";
+  const what = e.interchangeable ? "Pick any card" : e.known ? `Choice ${best.number} <span style="font-size:16px;color:var(--dim)">(${esc(best.position)} option)</span>` : "pick by hand";
   const nxt = e.choices.find((c, i) => i > 0 && c.score != null);
-  const alt = e.known && nxt ? `${best.score - nxt.score < 3 ? "Near tie ·" : "Next ·"} choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
+  const alt = e.chain_tradeoff ? "Safer follow-up · Choice 2 offers a larger reward at higher risk"
+    : e.interchangeable ? "Same random rewards for all three" : e.known && nxt ? `${best.score - nxt.score < 3 ? "Near tie ·" : "Next ·"} choice ${nxt.number} (−${(best.score - nxt.score).toFixed(1)})` : `${e.n_choices} choices`;
   const warning = c => c.drop_probability >= 1 ? "Ends chain" : `~${Math.round(c.drop_probability * 100)}% chance to end chain`;
   const chips = e.known ? best.effects.map(x => `<span class="chip ${x.includes("Ends chain") ? "dropwarn" : /[-−]\d/.test(x) || /^bad /.test(x) ? "neg" : ""}">${esc(x)}</span>`) : [];
-  const src = { preview: "server preview", table: "outcome table (data/events.sqlite)", "": "no data" };
-  const rows = e.choices.slice().sort((x, y) => x.number - y.number).map(c => `<div class="ch${c.rank === 1 && e.known ? " best" : ""}">
+  const src = { preview: "server preview", table: "outcome table", "": "no data" };
+  const rows = e.choices.slice().sort((x, y) => x.number - y.number).map(c => `<div class="ch${c.rank === 1 && e.known && !e.interchangeable ? " best" : ""}">
       <span class="n">${c.number} · ${esc(c.position)}</span><span class="sc">${c.score == null ? "?" : c.score.toFixed(1)}</span>
       <span>${c.drop_probability ? `<strong class="dropwarn">${warning(c)}</strong>` : ""}${esc(c.effects.join(", ") || "unknown").replaceAll("Ends chain", '<strong style="color:#ff7777">Ends chain</strong>')}${c.reasons.length ? ` <span class="r">— ${esc(c.reasons.join(" · "))}</span>` : ""}</span></div>`);
   el.innerHTML = `<div class="tag">Event</div>
@@ -958,6 +1173,18 @@ function renderRaceResult(d) {
     <div class="what">${what}</div>
     <div class="alt">${ord(r.finish)} of ${r.runners}</div>
     <div class="why">${esc(r.why || "1st place: nothing to retry")}</div>`;
+  if (r.review) {
+    const b = document.createElement("button"), v = r.review;
+    b.className = "reviewLink";
+    b.textContent = v.equipped == null ? "Review race ›" : "Review · " + v.activated + "/" + v.equipped + " skills ›";
+    b.title = "Open the finish review and jump to recorded events";
+    b.onclick = () => {
+      const path = "/races?" + new URLSearchParams({review:v.revision, race:v.index});
+      if (window.pywebview?.api) window.pywebview.api.open_external(path);
+      else window.open(path, "_blank", "noopener");
+    };
+    el.querySelector(".tag").append(b);
+  }
 }
 
 function renderRaces(d) {
@@ -971,6 +1198,157 @@ function renderRaces(d) {
 
 let skillsOpen = false, skillsView = "goal";
 let skillFocus = false, shopDetected = false;
+const skillTools = $("skillTools");
+let skillRun, skillPane = "", editingSkills = false, editedOnly = false, skillError = "";
+let markedChains = new Set();
+const ruleFor = (k,id) => k.required?.includes(id) ? "required" : k.excluded?.includes(id) ? "excluded" : "auto";
+const skillModes = {auto:"Auto", required:"Required", excluded:"Excluded"};
+const skillNext = {auto:"required", required:"excluded", excluded:"auto"};
+const skillProgress = t => t?.rows?.length
+  ? `${t.rows.filter(r=>r.status !== "missing").length}/${t.rows.length}` : "";
+
+// Keep one editor for both the mid-career lists and the final comparison.
+function skillButton(k, o, cls, html) {
+  if (!k?.options) return `<div class="${cls}">${html}</div>`;
+  const mode = ruleFor(k,o.id);
+  const label = `${o.name} · ${skillModes[mode]} · click for ${skillModes[skillNext[mode]]}`;
+  return `<button class="${cls} skpick" data-skill="${o.id}" title="${esc(label)}">${html}</button>`;
+}
+function pinLabel(k,o) {
+  const pin = k?.required?.includes(o.id) ? "Required" : o.needs?.some(n=>k?.required?.includes(n)) ? "Required base" : "";
+  return pin ? ` <span class="skillPin">${pin}</span>` : "";
+}
+function planChange(k,tab) {
+  const diff = k?.changes?.[tab];
+  if (!diff) return "";
+  const delta = n => (n>0?"+":"")+fmt(n);
+  const changes = [k.rating_available && !!diff.rating && delta(diff.rating)+" rating",
+    !!diff.tt && delta(diff.tt)+" TT pts", !!diff.sparks && delta(diff.sparks)+(k.parent?.preset?" wanted sparks":" white sparks")];
+  return changes.some(Boolean) ? changes.filter(Boolean).join(" · ")+" vs Auto" : "Same totals as Auto";
+}
+function fillOptions() {
+  const k = lastAdvice?.data.skills;
+  if (!k?.options) return;
+  const q = $("skillSearch").value.trim().toLowerCase();
+  const list = k.options.filter(o=>(!editedOnly || ruleFor(k,o.id)!=="auto") &&
+    [o.name,...o.need_names].some(n=>n.toLowerCase().includes(q)));
+  const container = $("skillOptions"), top = container.scrollTop;
+  container.innerHTML = list.map(o=>{
+    const mode = ruleFor(k,o.id), lower = o.need_names.length ? " incl. "+o.need_names.join(", ") : "";
+    const blocked = o.needs.some(id=>k.excluded.includes(id));
+    const label = [o.total+" SP"+lower,o.hint ? "Hint "+o.hint : "",blocked ? "Base excluded" : ""].filter(Boolean).join(" · ");
+    return `<label class="entry"><span>${esc(o.name)}${wantTag(o)}<small>${esc(label)}</small></span>
+      <select aria-label="${esc(o.name)}" class="${mode}" data-option="${o.id}">${Object.entries(skillModes)
+      .map(([id,name])=>`<option value="${id}" ${mode===id?"selected":""}>${name}</option>`).join("")}</select></label>`;
+  }).join("") || `<div class="sub">${editedOnly&&!q?"No edits yet.":"No matching skills."}</div>`;
+  container.scrollTop = top;
+}
+function fillTargets(t) {
+  const labels = {must:"Must",nice:"Nice",watch:"Track"};
+  const shop = new Map((lastAdvice.data.skills.options||[]).map(o=>[o.id,o]));
+  const learned = t.rows.filter(r=>r.status==="learned").length;
+  const available = t.rows.filter(r=>r.status==="available" || r.status==="hinted").length;
+  $("trackNote").textContent = [t.preset,learned+" learned",available+" available",
+    t.incomplete && "Incomplete family or deck",t.unmapped && t.unmapped+" unknown targets"].filter(Boolean).join(" · ");
+  const top = $("trackRows").scrollTop;
+  $("trackRows").innerHTML = t.rows.map(r=>{
+    const sources = [...r.cards.map(c=>c.name),...r.chains.filter(c=>!markedChains.has(c.id)).map(c=>c.name+" chain"),
+                     r.inspirations && r.inspirations+" inspiration"+(r.inspirations>1?"s":"")].filter(Boolean);
+    const state = {learned:"Learned",hinted:"Hint Lv"+r.hint,available:"Available"}[r.status];
+    const missing = !t.training ? "Unavailable" : t.incomplete ? "Source unknown" : "No known source";
+    const option = shop.get(r.id);
+    const label = `<span>${esc(r.name)} <b class="want ${r.priority==="must"?"":"nice"}">${labels[r.priority]}</b></span>`;
+    if (option && state && r.status!=="learned") {
+      return `<button class="entry" data-target="${r.id}" title="Edit in the skill plan">${label}
+        <span class="source ready">${state} · ${option.total} SP ›</span></button>`;
+    }
+    return `<div class="entry">${label}<span class="source ${state?"ready":sources.length?"":"unresolved"}"
+      title="${sources.length?"Possible hint sources":""}">${esc(state||sources.join(" · ")||missing)}</span></div>`;
+  }).join("");
+  $("trackRows").scrollTop = top;
+}
+function drawTools(d) {
+  const k = d.skills, t = k?.targets, count = (k?.required?.length||0)+(k?.excluded?.length||0);
+  const key = JSON.stringify([d.targets?.run_key,d.chain_run]);
+  if (key !== skillRun) {
+    skillRun = key; skillPane = ""; editedOnly = false; skillError = "";
+    $("skillSearch").value = "";
+    $("skillOptions").scrollTop = $("trackRows").scrollTop = 0;
+  }
+  const canEdit = !!k?.options?.length, canTrack = !!(t?.rows.length || t?.unmapped);
+  skillTools.hidden = !canEdit && !canTrack;
+  if ((!canEdit && skillPane==="edit") || (!canTrack && skillPane==="track")) skillPane="";
+  $("editSkills").hidden = !canEdit;
+  $("editSkills").textContent = "Edit plan"+(count?" · "+count:"");
+  $("showTargets").hidden = !canTrack;
+  $("showTargets").textContent = "Targets"+(skillProgress(t)?" · "+skillProgress(t):"");
+  $("showTargets").title = "Learned or available in the shop";
+  $("clearSkills").hidden = !count;
+  $("skillCount").textContent = count ? [k.reserved && fmt(k.reserved)+" SP reserved", k.excluded.length && k.excluded.length+" excluded"].filter(Boolean).join(" · ") : "";
+  $("skillProblem").textContent = skillError || (k?.short ? `${fmt(k.short)} SP short of required skills. Release a requirement to see a plan.` : "");
+  $("skillChanges").textContent = d.final ? "" : planChange(k,skillsView);
+  $("editSkills").setAttribute("aria-expanded",skillPane==="edit");
+  $("showTargets").setAttribute("aria-expanded",skillPane==="track");
+  $("skillEdit").hidden = skillPane!=="edit";
+  $("skillTrack").hidden = skillPane!=="track";
+  if (!count) editedOnly = false;
+  $("editedOnly").hidden = !count;
+  $("editedOnly").setAttribute("aria-pressed",editedOnly);
+  if (skillPane==="edit") fillOptions();
+  if (skillPane==="track") fillTargets(t);
+}
+function togglePane(which) {
+  skillPane = skillPane===which ? "" : which;
+  drawTools(lastAdvice.data);
+  if (skillPane==="edit") $("skillSearch").focus({preventScroll:true});
+}
+$("editSkills").onclick = ()=>togglePane("edit");
+$("showTargets").onclick = ()=>togglePane("track");
+$("trackRows").onclick = e=>{
+  const row = e.target.closest("button[data-target]");
+  if (!row) return;
+  const option = lastAdvice.data.skills.options.find(o=>o.id===Number(row.dataset.target));
+  if (!option) return;
+  editedOnly = false;
+  $("skillSearch").value = option.name;
+  $("skillOptions").scrollTop = 0;
+  togglePane("edit");
+  $("skillOptions").querySelector(`[data-option="${option.id}"]`)?.focus({preventScroll:true});
+};
+$("skillSearch").oninput = ()=>{ $("skillOptions").scrollTop=0; fillOptions(); };
+$("editedOnly").onclick = ()=>{ editedOnly=!editedOnly; drawTools(lastAdvice.data); };
+async function setSkillMode(id,mode) {
+  if (!lastAdvice?.data.skills || editingSkills) return;
+  const {data:d,meta} = lastAdvice, k = d.skills;
+  const body = {run:d.targets.run_key,seq:meta.seq};
+  for (const key of ["required","excluded"]) {
+    body[key] = id==null ? [] : k[key].filter(n=>n!==id);
+    if (mode===key) body[key].push(id);
+  }
+  skillError = ""; editingSkills=true;
+  skillTools.setAttribute("aria-busy","true");
+  try {
+    const res = await fetch("/api/skills",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const result = await res.json();
+    if (!res.ok) throw Error(result.error||"Could not edit this plan.");
+  } catch(e) {
+    if (lastAdvice?.data.targets?.run_key===body.run) {
+      skillError=e.message; drawTools(lastAdvice.data);
+    }
+  } finally { editingSkills=false; skillTools.removeAttribute("aria-busy"); }
+}
+$("clearSkills").onclick = ()=>setSkillMode(null);
+$("skillOptions").onchange = e=>{
+  const id = Number(e.target.dataset.option), mode=e.target.value;
+  e.target.value=ruleFor(lastAdvice.data.skills,id);
+  setSkillMode(id,mode);
+};
+$("app").addEventListener("click", e=>{
+  const row = e.target.closest(".skpick");
+  if (!row) return;
+  const id=Number(row.dataset.skill);
+  setSkillMode(id,skillNext[ruleFor(lastAdvice.data.skills,id)]);
+});
 function focusSkills(active) {
   if (active === skillFocus) return;
   skillFocus = active;
@@ -978,6 +1356,24 @@ function focusSkills(active) {
   window.scrollTo(0, 0);
 }
 $("skillToggle").onclick = () => focusSkills(!skillFocus);
+$("checkToggle").onclick = () => $("careerCheck").showModal();
+function renderCheck(d) {
+  const check = d.career_check, button = $("checkToggle");
+  button.hidden = !check;
+  if (!check) { $("careerCheck").close(); return; }
+  const due = check.alert;
+  button.classList.toggle("due", !!due);
+  button.textContent = !due ? "Career check" : (due.when === "now" ? "Evo now · " : "Evo T" + (d.turn+1) + " · ")
+    + due.brief;
+  button.setAttribute("aria-label", due ? "Career check · " + due.name + " · " + due.text : "Career check");
+  button.title = due ? due.name + " · " + due.text : "Check this run against your goals";
+  $("checkLabel").textContent = "Career check · T" + d.turn;
+  $("checkGoal").textContent = check.title;
+  const mark = {met:"✓", estimate:"≈", watch:"!", urgent:"!", info:"·"};
+  $("checkRows").innerHTML = check.rows.map(r => `<div class="${esc(r.level)}">
+    <span class="mark" aria-hidden="true">${mark[r.level]}</span><b>${esc(r.label)}</b>
+    <span class="detail">${esc(r.text)}</span></div>`).join("");
+}
 function syncShop(meta) {
   const active = meta.phase === "career" && !!meta.skill_selection;
   if (active !== shopDetected || meta.phase !== "career") focusSkills(active);
@@ -1010,34 +1406,40 @@ function renderSkills(d) {
   const focused = skillFocus && !!(k || d.final);
   $("app").classList.toggle("skillfocus", focused);
   $("skillToggle").hidden = !k && !d.final;
-  $("skillToggle").textContent = focused ? "Back to advisor" : "Skills";
+  const progress = skillProgress(k?.targets);
+  $("skillToggle").textContent = focused ? "Back to advisor" : "Skills" + (k?.short ? " · "+k.short+" SP short" : progress ? " · "+progress+" targets" : "");
+  $("skillToggle").title = k?.short ? "Required skills exceed the projected budget" : progress ? "Targets learned or available in the shop" : "";
   if (!k) { el.hidden = true; $("skillnow").innerHTML = ""; return; }
   const now = mergeTiers(k.now);
   $("skillnow").innerHTML = now.length && (focused || !d.event)
     ? `<div>▸ Skills, buy now (${esc(k.now_why)}): ` + now.map(o => `${esc(o.name)} ${o.total} SP`
         + (o.incl.length ? ` (incl. ${esc(o.incl.join(", "))})` : "")).join(" · ") + `</div>`
-    : focused && !d.final ? "Save your SP · No purchases recommended right now." : "";
+    : focused && !d.final && !k.short ? "Save your SP · No purchases recommended right now." : "";
   el.hidden = false;
   const old = el.querySelector("details");
   if (old && !old.hasAttribute("data-focused")) skillsOpen = old.open;
-  const tt = k.objective === "tt", rview = skillsView === "rating" && k.rating_plan.length;
+  const ratingAvailable = k.rating_available ?? !!k.rating_plan.length;
+  if ((skillsView==="parent" && !k.parent) || (skillsView==="rating" && !ratingAvailable)) skillsView="goal";
+  const tt = k.objective === "tt", rview = skillsView === "rating" && ratingAvailable;
   const pview = skillsView === "parent" && k.parent;
   const val = o => tt ? `<span class="v" title="TT points per session: ${o.tt} from activations + ${o.rating} rating at ${k.tt.points_per_rating} per point">${fmt(o.tt_score)}</span>`
                       : `<span class="v">${o.value.toFixed(1)}</span>`;
-  const row = o => `<div class="sk"><span>${esc(o.name)}${pview ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+  const row = o => skillButton(k,o,"sk",`<span>${esc(o.name)}${pinLabel(k,o)}${pview ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
     + `<span class="p">${o.cost} SP</span><span class="p">h${o.hint}</span>${pview ? sparkOdds(o) : val(o)}`
     + `<span class="rt" title="Rating it adds (lower tiers it needs included)">${o.rating ? "+" + o.rating : ""}</span>`
-    + (o.why.length && !pview ? `<span class="w">${esc(o.why.join(" · "))}</span>` : "") + `</div>`;
+    + (o.why.length && !pview ? `<span class="w">${esc(o.why.join(" · "))}</span>` : ""));
   const evo = k.evolutions.map(e => {
-    const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.current}/${c.total}</span>`).join(" or ")).join(" · ");
+    const conds = e.groups.map(g => g.map(c => `<span class="${c.met ? "ok" : "no"}">${esc(c.text)} ${c.total ? c.current + "/" + c.total : "?"}</span>`).join(" or ")).join(" · ");
     const base = e.base ? (e.base_owned ? `${esc(e.base)} ✓` : `<span class="no">buy ${esc(e.base)}</span>`) : "";
-    return `<div class="evo"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}: ${base}${base && conds ? " · " : ""}${conds}</div>`;
+    const due = ["now","next","event"].includes(e.check?.status);
+    const note = due || e.check?.status === "closed" ? `<span class="deadline">${esc(e.check.note)}</span>` : "";
+    return `<div class="evo${due ? " due" : ""}"><b>${esc(e.name)}</b> (rank ${e.rank}${e.unlocked ? "" : ", locked"}) ${e.ready ? `<span class="ok">ready</span>` : ""}${note} ${base}${base && conds ? " · " : ""}${conds}</div>`;
   }).join("");
   const list = pview ? k.parent_plan : rview ? k.rating_plan : k.plan;
   const cost = pview ? k.parent_plan_cost : rview ? k.rating_plan_cost : k.plan_cost;
   const goal = tt ? `TT · ${esc(k.tt.slot)}` : "goal";
-  const tabs = k.rating_plan.length || k.parent ? `<div class="sktabs"><button data-v="goal" class="${rview || pview ? "" : "on"}">${goal} list</button>`
-    + (k.rating_plan.length ? `<button data-v="rating" class="${rview ? "on" : ""}">rating list</button>` : "")
+  const tabs = !k.short && (ratingAvailable || k.parent) ? `<div class="sktabs"><button data-v="goal" class="${rview || pview ? "" : "on"}">${goal} list</button>`
+    + (ratingAvailable ? `<button data-v="rating" class="${rview ? "on" : ""}">rating list</button>` : "")
     + (k.parent ? `<button data-v="parent" class="${pview ? "on" : ""}">parent list</button>` : "")
     + `<span class="w">${pview ? `+${fmt(k.parent_plan_gain)} rating` : rview ? `+${fmt(k.rating_plan_gain)} rating` : `+${fmt(k.plan_rating_gain)} rating`}`
     + (tt && !pview ? ` · ≈${fmt(rview ? k.tt.rating_plan_points : k.tt.plan_points)} TT pts/session` : "")
@@ -1048,8 +1450,10 @@ function renderSkills(d) {
     + ` with bonuses, + rating × ${k.tt.points_per_rating} (${esc(k.tt.source)})</div>` : "";
   const rows = mergeTiers(list).map(row).join("");
   el.innerHTML = `<details${focused ? " open data-focused" : skillsOpen || d.turn >= 78 ? " open" : ""}><summary class="head">Skills · ${k.sp} SP`
-    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${pview ? "parent" : rview ? "rating" : "end-of-run"} list ${list.length} skills, ${cost} SP</summary>`
-    + tabs + (focused ? rows + evo + ttnote : ttnote + evo + rows) + `</details>`;
+    + `${k.sp_end > k.sp ? ` → ~${k.sp_end} by T78` : ""} · ${k.short ? k.short+" SP short" : (pview ? "parent" : rview ? "rating" : "end-of-run")+" list · "+cost+" SP · "+((k.sp_end??k.sp)-cost)+" left"}</summary>`
+    + tabs + '<div class="skillMount"></div>' + (focused ? rows + evo + ttnote : ttnote + evo + rows) + `</details>`;
+  if (!d.final) el.querySelector(".skillMount").append(skillTools);
+  drawTools(d);
   el.querySelectorAll(".sktabs button").forEach(b => b.onclick = e => { e.preventDefault(); skillsView = b.dataset.v; renderSkills(d); });
 }
 
@@ -1095,9 +1499,9 @@ function renderFinal(d) {
   const pi = f.parent_info;
   const list = (L, title, other, which) => {
     const par = which === "parent", tt = L.tt != null || par;
-    const rows = mergeTiers(L.skills).map(o => `<div class="row${tt ? " tt" : ""}"><span>${esc(o.name)}${par ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
+    const rows = mergeTiers(L.skills).map(o => skillButton(d.skills,o,"row"+(tt?" tt":""),`<span>${esc(o.name)}${pinLabel(d.skills,o)}${par ? wantTag(o) : ""}${o.incl.length ? ` <span class="w">+ ${esc(o.incl.join(", "))}</span>` : ""}</span>`
       + `<span>${o.cost}</span><span class="g">${o.rating ? "+" + o.rating : ""}</span>`
-      + (par ? sparkOdds(o) : tt ? `<span title="TT points per session, rating included">${fmt(o.tt_score)}</span>` : "") + `</div>`).join("");
+      + (par ? sparkOdds(o) : tt ? `<span title="TT points per session, rating included">${fmt(o.tt_score)}</span>` : ""))).join("");
     const d0 = L.score - n.score, ev = L.with_evolutions;
     const evo = (L.evolutions || []).length ? `<div class="note">Then the evolution pick: ${L.evolutions.map(e => `${esc(e.name)} <span class="g">+${e.rating}</span>`).join(" · ")}`
       + ` → <b>${esc(ev.grade)} ${fmt(ev.score)}</b></div>` : "";
@@ -1106,10 +1510,11 @@ function renderFinal(d) {
     const bnd = b ? `<div class="note"><b>${esc(b.name)}</b> (${b.cost} SP, +${b.rating}) would reach ${esc(b.grade)}`
       + (b.fits ? ": it fits in the SP left" : `, but the list leaves only ${left} SP`) + `</div>` : "";
     const best = other && L.score >= other.score;
-    return `<div class="fl${best ? " best" : ""}"><div class="h">${rankBadge(L.grade, 34)}<div><div class="t">${esc(title)}</div>`
-      + `<div class="fsub">${L.skills.length} skills · ${fmt(L.cost)} SP · ${L.tt != null ? `≈${fmt(L.tt)} TT pts/session` : `value ${L.value.toFixed(1)}`}</div>`
-      + (pi ? `<div class="fsub">${sparkOutlook(pi, which)}</div>` : "") + `</div>`
-      + `<div class="r"><b class="num">${fmt(L.score)}</b><div class="fsub num">${d0 >= 0 ? "+" : ""}${fmt(d0)}${L.next_grade ? ` · ${fmt(L.to_next)} to ${esc(L.next_grade)}` : ""}</div></div></div>`
+    return `<div class="fl${best ? " best" : ""}"><div class="h">${rankBadge(L.grade, 34)}<div class="t">${esc(title)}</div>`
+      + `<b class="r num">${fmt(L.score)}</b><div class="fsub step">${d0 >= 0 ? "+" : ""}${fmt(d0)}${L.next_grade ? ` · ${fmt(L.to_next)} to ${esc(L.next_grade)}` : ""}</div>`
+      + `<div class="fsub details">${fmt(L.cost)} SP · ${fmt(left)} left · ${L.tt != null ? `≈${fmt(L.tt)} TT pts/session` : `value ${L.value.toFixed(1)}`}`
+      + (pi ? `<br>${sparkOutlook(pi, which)}` : "") + `</div></div>`
+      + (d.skills?.changes?.[which] ? `<div class="note">${planChange(d.skills,which)}</div>` : "")
       + (rows || `<div class="fsub">nothing to buy</div>`) + evo + bnd + `</div>`;
   };
   const A = f.activity, R = f.rating;
@@ -1119,7 +1524,7 @@ function renderFinal(d) {
     + `<div class="fsub">${n.next_grade ? `${fmt(n.to_next)} to ${esc(n.next_grade)}` : "top grade"} · stats ${fmt(n.parts.stats)} · skills ${fmt(n.parts.skills)} · unique ${fmt(n.parts.unique)}</div>`
     + `<div class="rbar"><i style="width:${bandPct(n).toFixed(0)}%"></i></div><div class="fsub" style="margin-top:4px">${sp}${stc}</div></div>`
     + `<button class="fbtn" id="fall">${finalShowAll ? "Hide the rest" : "Show everything"}</button></div>`
-    + `<div class="flists">${list(A, "For " + (f.goal || "the run"), R, "goal")}${list(R, "For rating", A, "rating")}`
+    + (d.skills?.short ? "" : `<div class="flists">${list(A, "For " + (f.goal || "the run"), R, "goal")}${list(R, "For rating", A, "rating")}`
     + (pi ? list(f.parent, "For a parent", null, "parent") : "") + `</div>`
     + (pi ? `<div class="cmp">For a parent: ${parentNote(pi)}`
         + (pi.preset && pi.sparks.parent.must ? ` Chance of at least one must-have: <b>${pct(pi.sparks.parent.any_must)}</b>, against ${pct(pi.sparks.goal.any_must)} with the first list.` : "") + `</div>` : "")
@@ -1127,11 +1532,21 @@ function renderFinal(d) {
                       + ` (${dr > 0 ? `+${fmt(dr)} rating` : "same rating"}).</div>`
        : dr > 0 ? `<div class="cmp">The rating list gives <b>+${fmt(dr)}</b> rating (${esc(R.grade)} vs ${esc(A.grade)}), at a cost of ${dv} activity value.</div>`
               : `<div class="cmp">The activity list already gives the best rating for this SP.</div>`)
-    + `<div class="cmp">The shop sends nothing until you confirm: this updates after each confirm.</div>`;
+    + `<div class="cmp">Confirmed purchases update your lists. Plan edits only affect the advisor.</div>`);
+  el.querySelector(".fbig").after(skillTools);
   $("fall").onclick = () => { finalShowAll = !finalShowAll; renderFinal(d); };
 }
 
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function targetHint(d,a) {
+  const targets=d.skills?.targets;
+  if (!targets || a.kind!=="train") return "";
+  const blue = a.absorb==="blue" || d.activated_wisdom==="blue";
+  const ids=new Set(a.supports.filter(s=>blue||s.hint).map(s=>s.card_id));
+  const names=targets.rows.filter(r=>r.priority==="must" && r.status==="missing" && r.cards.some(c=>ids.has(c.id)))
+    .map(r=>r.name);
+  return names.length ? `<span class="chip targetHint" title="Possible must-have hints · ${esc(names.join(", "))}">Hint? · ${esc(names[0])}${names.length>1?" +"+(names.length-1):""}</span>` : "";
+}
 const actName = a => (a.absorb ? `Using the ${cap(a.absorb)} Wisdom, then ` : a.hold ? "Keeping your Wisdom, then " : "")
   + (a.absorb || a.hold ? a.id : cap(a.id)).replace(/:.*/, "");
 function setView(simple) {
@@ -1154,18 +1569,21 @@ function renderPick(d) {
   const chips = Object.entries(a.gains).map(([s, v]) => `<span class="chip">${TYPE[s] || s} ${sign(v)}</span>`);
   if (a.sp) chips.push(`<span class="chip">SP ${sign(a.sp)}</span>`);
   if (a.energy) chips.push(`<span class="chip ${a.energy < 0 ? "neg" : "pos"}">⚡${sign(a.energy)}</span>`);
-  if (a.fragment) chips.push(`<span class="chip icon">${fragmentIcon(a.fragment)}${TYPE[a.fragment.type]}${a.fragment.x2 ? " ×2" : ""}</span>`);
+  if (a.fragment) chips.push(shardChip(a, true));
   if (a.fail_rate >= .05) chips.push(`<span class="chip risk">${Math.round(a.fail_rate * 100)}% fail</span>`);
-  const alt = b ? `Runner-up · ${b.label || b.id} (−${(a.score - b.score).toFixed(1)})` : "";
+  chips.push(targetHint(d,a));
+  const alt = b ? `Runner-up · ${b.label || b.id} (${b.score > a.score ? "+" : "−"}${Math.abs(a.score - b.score).toFixed(1)})` : "";
   const p = d.plain || {}, c = p.confidence;
+  const trade = c?.level === "close" && p.comparison?.map(side =>
+    `<b>${esc(side.name)}</b>${side.edge ? " " + esc(side.edge) : ""}`).join(" · ");
   const cue = !c ? "" : `<span class="cue ${c.level}" title="${c.agree
     ? `Strong players took the first pick about ${c.agree}% of the time when it led by this much` : "Nothing else can be done this turn"}">${esc(c.text)}</span>`;
   const race = a.kind === "race" && !a.objective && d.races?.[0];     // the simple view has no race list
   el.innerHTML = `<div class="tag">Suggested</div>
     <div class="what">${actLabel(a)}</div>
-    <div class="head2">${cue}<div class="alt">${esc(alt)}</div></div>
+    <div class="head2">${cue}<div class="alt${trade ? " trade" : ""}" title="${esc(alt)}">${trade || esc(alt)}</div></div>
     <div class="why plain">${esc([p.wisdom, race && `Enter ${race.name} (${race.grade}).`, p.reason].filter(Boolean).join(" "))}</div>
-    ${c?.level === "close" ? `<div class="or">${esc(actName(b))} is a close second.</div>` : ""}
+    ${c?.level === "close" ? `<div class="or">${trade || esc(actName(b)) + " is a close second."}</div>` : ""}
     <div class="gains" style="grid-column:2/-1">${chips.join("")}</div>
     <div class="why">${esc(a.reasons.join(" · ") || a.note || a.kind)}</div>`;
 }
@@ -1212,11 +1630,11 @@ function renderActions(d) {
     if (a.energy) gains.push(`<span class="chip ${a.energy < 0 ? "neg" : "pos"}">⚡${sign(a.energy)}</span>`);
     const hints = a.supports.filter(s => s.hint).length, rb = a.supports.filter(s => s.friendship).length;
     if (a.supports.length) gains.push(`<span class="chip" title="supports on facility">👥${a.supports.length}${rb ? ` 🌈${rb}` : ""}${hints ? ` 💡${hints}` : ""}</span>`);
-    const f = a.fragment;
-    const icon = f ? `<span class="icon">${fragmentIcon(f)}${f.x2 ? '<span class="x2">x2</span>' : ""}</span>` : "";
+    gains.push(targetHint(d,a));
+    const icon = shardChip(a);
     const fr = a.fail_rate, fcls = fr >= .2 ? "f2" : fr >= .1 ? "f1" : "f0";
     const r = a.rank, cls = r <= 3 ? `top r${r}` : "";
-    return `<tr class="${cls}">
+    return `<tr class="${cls}"${a.preview ? ` data-rank="${r}"` : ""}>
       <td class="rank">${r}</td>
       <td class="act">${actLabel(a)}<small>${esc(a.note || a.kind)}</small></td>
       <td class="score num">${a.score.toFixed(1)}</td>
@@ -1492,6 +1910,7 @@ function renderReporting(s) {
   if (s.enabled && !reportingSeen && !document.hidden && !$("finish").hidden) { reportingSeen = true; loadReporting({seen: true}); }
 }
 function showFinish(on) {
+  if (on) closeDecisions();
   $("finish").hidden = !on;
   if (on) { $("waiting").hidden = true; $("app").hidden = true; }
   else if (lastAdvice) { $("app").hidden = false; } else { $("waiting").hidden = false; }
@@ -1551,6 +1970,7 @@ let lastAdvice = null, reactToAdvice;
 
 function renderChains(d) {
   const el = $("chains");
+  markedChains.clear();
   el.hidden = !d.chains?.length;
   if (el.hidden) return;
   const key = "chainDrops." + d.chain_run;
@@ -1558,6 +1978,7 @@ function renderChains(d) {
   try { marks = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
   const rows = d.chains.map(r => marks[r.card] === r.step && r.status !== "complete"
     ? {...r, status:"dropped", manual:true} : r);
+  for (const r of rows) if (r.manual) markedChains.add(r.card);
   const done = rows.filter(r => r.status === "complete").length;
   const notices = rows.filter(r => ["now","dropped","check"].includes(r.status)).map(r =>
     `<b class="${r.status}">${esc(r.name)} ${{now:"now",dropped:"dropped",check:"· check outcome"}[r.status]}</b>`);
@@ -1575,18 +1996,40 @@ function renderChains(d) {
       if (r.manual) delete marks[r.card]; else marks[r.card] = r.step;
       localStorage.setItem(key, JSON.stringify(marks));
       renderChains(d);
+      if (skillPane==="track" && d.skills?.targets) fillTargets(d.skills.targets);
     };
     return btn;
   }));
 }
 
 let rollKey, selectedRoll, rollView;
+function inspirationPct(value) {
+  return value>0&&value<.001?"&lt;0.1%":(100*value).toFixed(1).replace(/\.0$/,"")+"%";
+}
+function inspirationSummary(info) {
+  const preview=info.preview, distance=preview?.distance;
+  if (!preview) return "Inspiration results";
+  const n=preview.remaining, left=`${n} inspiration${n===1?"":"s"} left`;
+  if (!distance) return left+" · Spark chances";
+  const goal=esc(distance.name)+" S";
+  let outlook=goal+" · currently "+esc(distance.grade);
+  if (distance.grade==="S") outlook=goal+" reached";
+  else if (distance.byEnd===0) outlook=goal+" · no matching pink";
+  else if (distance.byEnd!=null) outlook=goal+" ~"+inspirationPct(distance.byEnd)+" by Senior";
+  return `${left} · <span>${outlook}</span>`;
+}
 function renderInspiration(d) {
   const panel = $("inspiration"), info = d.inspiration;
   panel.hidden = !info;
   if (!info) { rollKey = rollView = null; return; }
-  const key = d.chain_run + "/" + info.latest;
-  if (key !== rollKey) { selectedRoll = info.latest; rollKey = key; }
+  const key = [d.chain_run,info.latest,info.active].join("/");
+  if (key !== rollKey) {
+    const next=info.rolls.findIndex(r=>r.status==="upcoming"||r.status==="pending");
+    selectedRoll=!info.active&&info.preview&&next>=0?next:info.latest;
+    panel.open=info.active;
+    rollKey=key;
+  }
+  $("rollSummary").innerHTML=inspirationSummary(info);
   panel.classList.toggle("active", info.active);
   const anchor = $(info.active ? "top" : "skills");
   if (panel.previousElementSibling !== anchor) anchor.after(panel);
@@ -1595,17 +2038,20 @@ function renderInspiration(d) {
     button.setAttribute("aria-pressed", i === selectedRoll);
     button.onclick = () => { selectedRoll = i; renderInspiration(d); };
   });
-  const view = JSON.stringify([key, selectedRoll, info.rolls, info.sparks, info.total, info.eligible, d.careerPlan]);
+  const view = JSON.stringify([key, selectedRoll, info, d.careerPlan]);
   if (view === rollView) return;
   rollView = view;
   const roll = info.rolls[selectedRoll], hits = new Set(roll.hits.map(pair => pair.join("/")));
+  const preview = ["upcoming","pending"].includes(roll.status) ? info.preview : null;
   const confirmed = info.rolls.filter(r => r.status === "confirmed");
   const rate = (n, total) => total ? `${n}/${total} hit · ${(100*n/total).toFixed(1)}%` :
     total === 0 ? "No non-blue sparks" : `${n} non-blue hits`;
   const status = {pending:"Rolling…", upcoming:"Upcoming", unrecorded:"Result unavailable",
                   confirmed:rate(roll.counted, info.eligible)}[roll.status];
   const combined = confirmed.length === 2 && info.eligible ? "Both · " + rate(confirmed[0].counted + confirmed[1].counted, 2*info.eligible) : "";
-  $("rollStats").innerHTML = `<strong>${status}</strong>` +
+  $("rollStats").innerHTML = preview ?
+    `<strong>${status} · estimated chance per inspiration</strong><span>Hover for source · blue excluded</span>` :
+    `<strong>${status}</strong>` +
     (!info.total ? "<span>Incomplete family · hit rate unavailable</span>" :
       `<span>Rates exclude blue sparks</span>${combined ? `<span>${combined}</span>` :
         roll.status === "confirmed" ? "" : `<span>${info.total} available sparks</span>`}`);
@@ -1613,28 +2059,53 @@ function renderInspiration(d) {
   for (const s of info.sparks) {
     const id = Math.floor(s.id/100);
     const priority = d.careerPlan?.must?.includes(id-20000) ? "Must" : d.careerPlan?.nice?.includes(id-20000) ? "Nice" : "";
-    if (!groups.has(id)) groups.set(id, {name:s.name, color:s.color, copies:[], count:0, priority});
+    if (!groups.has(id)) groups.set(id, {id,name:s.name, color:s.color, copies:[], count:0, priority, chance:preview?.odds[id]});
     const group = groups.get(id);
     for (const pos of s.positions) {
       const hit = hits.has(pos + "/" + s.id);
       const source = "Parent " + Math.floor(pos/10) + (pos%10 ? " · Grandparent " + pos%10 : "");
-      const outcome = roll.status === "confirmed" ? (hit ? "Hit" : "Miss") : status;
+      const chance = preview && s.chances?.[pos];
+      const outcome = roll.status === "confirmed" ? (hit ? "Hit" : "Miss") :
+        chance!=null ? inspirationPct(chance)+" per inspiration" : status;
       group.count += Number(hit);
-      group.copies.push(`<small class="${hit ? "hit" : ""}" title="${source} · ${outcome}">${hit ? "✓" : ""}${s.stars}★</small>`);
+      group.copies.push(`<small class="${hit ? "hit" : ""}" title="${source} · ${outcome}">${hit ? "✓" : ""}${s.stars}★${chance!=null?" "+inspirationPct(chance):""}</small>`);
     }
   }
-  $("rollList").innerHTML = Array.from(groups.values()).sort((a,b) => b.count-a.count)
-    .map(g => `<div class="${g.color}">${g.priority ? "<b>"+g.priority+" · </b>" : ""}${esc(g.name)}<span>${g.copies.join("")}</span></div>`).join("");
+  function priority(g) {
+    if (g.id===preview?.distance?.group) return 4;
+    return g.priority==="Must"?3:g.priority?2:g.color==="pink"?1:0;
+  }
+  $("rollList").innerHTML = Array.from(groups.values()).sort((a,b) => b.count-a.count||priority(b)-priority(a))
+    .map(g => {
+      const any=g.copies.length>1&&g.chance!=null?` <small class="odds" title="At least one copy triggers">${inspirationPct(g.chance)} any</small>`:"";
+      return `<div class="${g.color}"><b>${g.priority ? g.priority+" · " : ""}${esc(g.name)}${any}</b><span>${g.copies.join("")}</span></div>`;
+    }).join("");
   $("rollList").scrollTop = 0;
 }
 
-function render(msg) {
+function render(msg, skillEdit=false) {
   const d = msg.data;
-  $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
-  $("database").hidden = !d.database_problem; $("database").textContent = d.database_problem || "";
-  renderChains(d);
-  renderInspiration(d);
-  renderTop(d); renderRating(d); renderFinal(d); renderPace(d); renderTargets(d); renderSetup(d); renderPick(d); renderPlan(d); renderRaces(d); renderSkills(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  const focused = document.activeElement;
+  const option = focused?.dataset?.option;
+  const pick = focused?.dataset?.skill, column = focused?.closest(".fl");
+  const index = column && Array.from($("final").querySelectorAll(".fl")).indexOf(column);
+  skillError = "";
+  if (!skillEdit) {
+    $("wisdomPeek").close();
+    previewRow = null;
+    $("waiting").hidden = true; $("app").hidden = !$("finish").hidden;
+    $("database").hidden = !d.database_problem; $("database").textContent = d.database_problem || "";
+    renderChains(d); renderInspiration(d); renderTop(d); renderPace(d); renderTargets(d); renderSetup(d);
+    renderPick(d); renderPlan(d); renderRaces(d); renderAbsorb(d); renderTree(d); renderActions(d);
+  }
+  renderRating(d); renderFinal(d); renderSkills(d); renderCheck(d);
+  if (option) $("skillOptions").querySelector(`[data-option="${Number(option)}"]`)?.focus({preventScroll:true});
+  else if (skillEdit && pick) {
+    const list = column ? $("final").querySelectorAll(".fl")[index] : $("skills");
+    list?.querySelector(`[data-skill="${Number(pick)}"]`)?.focus({preventScroll:true});
+  }
+  else if (skillTools.contains(focused)) focused.focus({preventScroll:true});
+  if (skillEdit) return;
   document.title = `T${d.turn} ${d.actions[0] ? (d.actions[0].label || d.actions[0].id) : ""} · Rice Shower Advisor`;
   const top = $("top"); top.classList.remove("flash"); void top.offsetWidth; top.classList.add("flash");
   reactToAdvice?.(d);
@@ -1707,11 +2178,35 @@ function tickTraining(){
   $("trainingNote").textContent=remain?"Finishes at "+new Date(end*1000).toLocaleTimeString()+" · Spark choices will appear here.":"Collect the results in game to see your spark choices.";
 }
 setInterval(tickTraining,1000);
+$("trainingNotify").onchange=async e=>{
+  const box=e.target, run=timerInfo?.start;
+  if(!run)return;
+  box.disabled=true;
+  $("trainingAlertError").textContent="";
+  try{
+    const response=await fetch("/api/training-alert",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({start:run,enabled:box.checked})});
+    const result=await response.json();
+    if(timerInfo?.start!==run)return;
+    if(!response.ok)throw Error(result.error||"Could not update alerts.");
+    timerInfo.notify=result.enabled;
+    box.checked=result.enabled;
+  }catch(error){
+    if(timerInfo?.start===run){
+      box.checked=!!timerInfo.notify;
+      $("trainingAlertError").textContent=error.message;
+    }
+  }finally{box.disabled=false}
+};
 function routePhase(phase) {
+  if (phase && phase !== "career") closeDecisions();
   timerInfo=lastMeta?.training;
   $("trainingFrame").hidden=phase!=="training";
   if(phase==="training"&&timerInfo){
+    $("trainingAlert").hidden=typeof timerInfo.notify!=="boolean";
+    $("trainingNotify").checked=!!timerInfo.notify;
     if($("trainingFrame").dataset.run!==String(timerInfo.start)){
+      $("trainingAlertError").textContent="";
       $("trainingFrame").dataset.run=timerInfo.start;
       $("trainingFrame").src="/career-setup?training";
     }
@@ -1773,7 +2268,12 @@ function connect() {
   ws.onopen = () => { delay = 500; setStatus(lastMeta, true); ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 20000); };
   ws.onmessage = ev => {
     const msg = JSON.parse(ev.data);
-    if (msg.type === "advice") { lastAdvice = msg; render(msg); if (finishData && !$("finish").hidden && msg.meta && msg.meta.at > finishData.at) { finishData = null; showFinish(false); } }
+    if (msg.type === "advice") {
+      const edit = msg.skill_edit && lastAdvice?.meta?.seq === msg.meta.seq-1 && lastAdvice.meta.at === msg.meta.at;
+      lastAdvice = msg;
+      render(msg,edit);
+      if (finishData && !$("finish").hidden && msg.meta && msg.meta.at > finishData.at) { finishData = null; showFinish(false); }
+    }
     else if (msg.type === "finish") onFinish(msg);
     else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); routePhase(msg.meta.phase);
       syncShop(msg.meta);
@@ -1787,6 +2287,7 @@ connect();
 // Keep the current advisor and its subframes mounted under the temporary race view.
 let preRaceScroll=0, raceTimeout, lastRaceSignal=false;
 function showLiveRace(active){
+  if(active)closeDecisions();
   const root=document.documentElement;
   if(root.classList.contains("racing")===active)return;
   if(active)preRaceScroll=window.scrollY;

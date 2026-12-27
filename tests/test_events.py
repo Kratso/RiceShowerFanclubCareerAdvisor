@@ -121,7 +121,25 @@ class GoldenParse(unittest.TestCase):
         self.assertEqual(g(6, 200342, 1).kind, "hint")
         self.assertEqual(g(9, 102).kind, "status")
         self.assertEqual((g(24, 9041).kind, g(24, 9041).target), ("shard", "blue"))
-        self.assertEqual(g(13, 9).kind, "other")
+        self.assertEqual((g(13, 9).kind, g(13, 9).amount), ("all_stats", 9))
+
+    def test_all_stats_matches_five_explicit_gains(self):
+        state = RunState(turn=25, energy=50, stats={"speed": 1200, "power": 800})
+        for amount in (3, 7, 8, 9, 10):
+            for source in ("table", "preview"):
+                choice, = choices_from_rewards([
+                    dict(select_index=1, gain_param_array=[[], dict(display_id=13, effect_value_0=amount),
+                                                          dict(display_id=4, effect_value_0=30078, effect_value_1=7)]),
+                    dict(select_index=1, gain_param_array=[dict(display_id=12)])], 1, source)
+                expected = [EventEffect("stat", s, amount) for s in ("speed", "stamina", "power", "guts", "wit")]
+                self.assertEqual([(e.target, e.amount) for e in choice.outcomes[0][:-1]],
+                                 [(e.target, e.amount) for e in expected])
+                self.assertEqual(choice.outcomes[0][-1].kind, "bond")
+                self.assertEqual(choice.outcomes[1][0].kind, "drop")
+                score = score_choice(choice, state, CFG, {}, None)
+                self.assertIn(f"All stats +{amount}", score.effects[0])
+                full = score_choice(EventChoice(1, [expected]), state, CFG, {}, None)
+                self.assertAlmostEqual(score.breakdown["stats"], full.score / 2, delta=.1)
 
 
 class Tracker(unittest.TestCase):

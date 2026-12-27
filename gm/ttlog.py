@@ -16,6 +16,7 @@ The questions it answers, better with every session captured (docs/sp_optimizer_
 """
 from __future__ import annotations
 
+import hashlib
 import statistics
 from dataclasses import asdict, dataclass, field
 
@@ -42,6 +43,7 @@ class Runner:
     skill_base: int = 0            # activation points before bonuses
     base: int = 0                  # every score line before bonuses
     score: int = 0                 # with bonuses
+    placement_base: int = 0
 
 
 @dataclass
@@ -76,6 +78,59 @@ def _rating(h: dict, master) -> int | None:
         return None
 
 
+def replay_key(scene):
+    """Correlate a Trials score sheet and a loaded replay without account or runner IDs."""
+    if isinstance(scene, str):
+        scene = scene.encode()
+    if isinstance(scene, bytes) and scene:
+        return hashlib.blake2s(scene, digest_size=16).hexdigest()
+    return None
+
+
+def round_start(starts, result, index):
+    """Match a TT race by round, falling back to packet order for older responses."""
+    if not isinstance(starts, list) or not isinstance(result, dict):
+        return None
+    number = result.get("round")
+    if number is not None and any(isinstance(s, dict) and "round" in s for s in starts):
+        matches = [s for s in starts if isinstance(s, dict) and s.get("round") == number]
+        return matches[0] if len(matches) == 1 else None
+    if index < len(starts) and isinstance(starts[index], dict):
+        return starts[index]
+    return None
+
+
+def score_runner(h, c, dist, master=None, *, opp=None, sup=None):
+    """Read the game's line items once for both the offline log and Race Watch."""
+    r = Runner(int(h.get("card_id") or 0), dist, int(h.get("running_style") or 0),
+               int(h.get("final_grade") or 0), _rating(h, master) if master is not None else None,
+               int(c.get("finish_order") or 0))
+    for line in c.get("score_array") or ():
+        sid, n = line.get("raw_score_id"), int(line.get("num") or 0)
+        bonus = sum(int(b.get("bonus_score") or 0) for b in line.get("bonus_array") or ())
+        base = int(line.get("score") or 0) - bonus
+        r.score += int(line.get("score") or 0)
+        r.base += base
+        if sid == GOLD:
+            r.gold += n
+        elif sid == WHITE:
+            r.white += n
+        elif sid in UNIQUE:
+            r.unique += n
+        if sid == GOLD or sid == WHITE or sid in UNIQUE:
+            r.skill_base += base
+        if sid in PLACEMENT:
+            r.placement_base += base
+        if opp is None or sup is None:
+            continue
+        for b in line.get("bonus_array") or ():
+            if base > 0 and b.get("score_bonus_id") == OPPONENT_BONUS:
+                opp.append(int(b.get("bonus_score") or 0) / base)
+            elif base > 0 and b.get("score_bonus_id") == SUPPORT_BONUS:
+                sup.append(int(b.get("bonus_score") or 0) / base)
+    return r
+
+
 def _session(d: dict, at: int, offered, picked, master) -> Session | None:
     starts, results = d.get("race_start_params_array") or [], d.get("race_result_array") or []
     if not starts or not results:
@@ -84,7 +139,10 @@ def _session(d: dict, at: int, offered, picked, master) -> Session | None:
     s = Session(at, int(s0.get("self_evaluate") or 0), int(s0.get("opponent_evaluate") or 0),
                 picked, list(offered or []))
     opp, sup = [], []
-    for st, rr in zip(starts, results):
+    for i, rr in enumerate(results):
+        st = round_start(starts, rr, i)
+        if st is None:
+            continue
         horses = {h.get("frame_order"): h for h in st.get("race_horse_data_array") or ()}
         s.wins += rr.get("win_type") == 1
         s.team_score = max(s.team_score, int(rr.get("team_total_score") or 0))
@@ -93,29 +151,7 @@ def _session(d: dict, at: int, offered, picked, master) -> Session | None:
             if c.get("team_id") != OWN_TEAM:
                 continue
             h = horses.get(c.get("frame_order")) or {}
-            r = Runner(int(h.get("card_id") or 0), dist, int(h.get("running_style") or 0),
-                       int(h.get("final_grade") or 0), _rating(h, master) if master is not None else None,
-                       int(c.get("finish_order") or 0))
-            for line in c.get("score_array") or ():
-                sid, n = line.get("raw_score_id"), int(line.get("num") or 0)
-                bonus = sum(int(b.get("bonus_score") or 0) for b in line.get("bonus_array") or ())
-                base = int(line.get("score") or 0) - bonus
-                r.score += int(line.get("score") or 0)
-                r.base += base
-                if sid == GOLD:
-                    r.gold += n
-                elif sid == WHITE:
-                    r.white += n
-                elif sid in UNIQUE:
-                    r.unique += n
-                if sid == GOLD or sid == WHITE or sid in UNIQUE:
-                    r.skill_base += base
-                for b in line.get("bonus_array") or ():
-                    if base > 0 and b.get("score_bonus_id") == OPPONENT_BONUS:
-                        opp.append(int(b.get("bonus_score") or 0) / base)
-                    elif base > 0 and b.get("score_bonus_id") == SUPPORT_BONUS:
-                        sup.append(int(b.get("bonus_score") or 0) / base)
-            s.runners.append(r)
+            s.runners.append(score_runner(h, c, dist, master, opp=opp, sup=sup))
     s.opp_bonus = round(statistics.median(opp), 4) if opp else None
     s.support_bonus = round(statistics.median(sup), 4) if sup else None
     return s

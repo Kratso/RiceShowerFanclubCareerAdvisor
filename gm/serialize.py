@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from . import calendar as cal
-from . import plain
+from . import decisions, evolution, plain, viability
 from .evaluate import Advice, Recommendation
 from .events import event_dict
 from .mechanics import (
@@ -119,6 +119,31 @@ def action_dict(rank: int, r: Recommendation) -> dict:
     }
 
 
+def _board(state: RunState, advice: Advice, cfg: dict) -> tuple[dict | None, list[dict]]:
+    summary = plain.summary(state, advice.ranked)
+    actions = [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)]
+    if not summary or advice.race_result or advice.event or state.final_phase:
+        return summary, actions
+    if summary["confidence"]["level"] == "close":
+        race = advice.races[0] if advice.races else None
+        summary["comparison"] = decisions.comparison(state, advice.ranked, cfg, race)
+    for action, rec in zip(actions, advice.ranked):
+        if not action["fragment"]:
+            continue
+        after = decisions.preview(state, rec, cfg)
+        if after is None:
+            action["fragment"] = None
+            continue
+        projected = tree_dict(*after)
+        # Predicted crystals have unknown types. Only the live tree reports a
+        # flat training bonus, including crystals the game actually awarded.
+        del projected["flat_bonus"]
+        added = projected["filled"] - len(state.tree)
+        action["fragment"].update(count=added, x2=added > 1)
+        action["preview"] = projected
+    return summary, actions
+
+
 def targets_dict(state: RunState, m: StatModel, cfg: dict) -> dict:
     """Targets strip + editor data: per-stat value / target / cap / projection / pace."""
     t = m.targets
@@ -153,8 +178,13 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
     """Everything the panel shows, as plain JSON types. `cfg` adds stat targets and plan levels."""
     p = advice.pace
     m = advice.stats
+    shop = skills_dict(advice.skills, state)
+    if shop is not None and cfg and cfg.get("parent_goal"):
+        from .skill_targets import track
+        shop["targets"] = track(state, _master(), cfg["parent_goal"], advice.skills.options)
     targets = m.targets.stats if m else (preset(cfg, cfg.get("build"))[1] if cfg else {})
     lines = m.lines if m else {}
+    summary, actions = _board(state, advice, cfg or {})
     out = {
         "turn": state.turn,
         "turn_label": advice.turn_label,
@@ -217,13 +247,14 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
             "runners": advice.race_result[0].runners,
             "retry": None if advice.race_result[1] is None else advice.race_result[1][0],
             "why": None if advice.race_result[1] is None else advice.race_result[1][1]},
-        "skills": skills_dict(advice.skills),
+        "skills": shop,
+        "career_check": viability.assess(state, m, shop),
         "rating": rating_dict(state, advice),
         "final": final_dict(state, advice),
         "event": event_dict(advice.event) if advice.event is not None else None,
         "plan": advice.plan,                  # the next turns after actions[0] (gm.planner.outline)
-        "plain": plain.summary(state, advice.ranked),    # the pick in plain words, and how sure it is
-        "actions": [action_dict(i, r) for i, r in enumerate(advice.ranked, 1)],
+        "plain": summary,
+        "actions": actions,
         "disabled": [c.id for c in state.commands if not c.enabled],
     }
     return out
@@ -273,7 +304,7 @@ def rating_dict(state: RunState, advice: Advice) -> dict | None:
         return None
     proj = None
     sm, k = advice.stats, advice.skills
-    if sm is not None and state.turn < cal.GM_TURN:
+    if sm is not None and state.turn < cal.GM_TURN and (not k or k.reserved <= k.sp_end):
         stats = {s: min(sm.lines[s].projected, state.cap(s)) if s in sm.lines else state.stats.get(s, 0)
                  for s in STATS}
         held = rating.with_purchase(rating.held_skills(state), [o.id for o in k.end_plan] if k else (), m)
@@ -323,12 +354,19 @@ def final_dict(state: RunState, advice: Advice) -> dict | None:
             out["with_evolutions"] = {"score": e["score"], "grade": e["grade"]}
         # the cheapest skill left out of the list that would cross the next grade on its own
         taken = {o.id for o in picks} | {n for o in picks for n in o.needs}
-        if b["to_next"]:
-            hit = [o for o in k.options if o.id not in taken and o.rating >= b["to_next"]]
+        if b["to_next"] and k.reserved <= k.sp_end:
+            hit = []
+            for o in k.options:
+                if o.id in taken or o.id in k.rules.excluded or k.rules.excluded.intersection(o.needs):
+                    continue
+                # When upgrading a tier in the list, only count the extra cost and rating.
+                lower = [p for p in picks if p.id in o.needs]
+                gain = o.rating - _rating_gain(lower)
+                if gain >= b["to_next"]:
+                    hit.append(((o.total or o.price) - sum(p.price for p in lower), -gain, o.name))
             if hit:
-                o = min(hit, key=lambda o: ((o.total or o.price), -o.rating))
-                c = o.total or o.price
-                out["boundary"] = {"name": o.name, "cost": c, "rating": round(o.rating), "grade": b["next_grade"],
+                c, negative, name = min(hit)
+                out["boundary"] = {"name": name, "cost": c, "rating": round(-negative), "grade": b["next_grade"],
                                    "fits": c <= k.sp_end - cost, "short": max(0, c - (k.sp_end - cost))}
         return out
 
@@ -346,12 +384,52 @@ def final_dict(state: RunState, advice: Advice) -> dict | None:
             "parent_info": k.parent}
 
 
-def skills_dict(a) -> dict | None:
+def _plan_changes(a, state=None):
+    """Compare with the automatic lists at the same prices and SP, not the last turn."""
+    base = a.automatic
+    if not base or a.reserved > a.sp_end:
+        return {}
+    # Mid-career, the lists show rounded rating gains. At the final shop the displayed
+    # score includes owned skills, whose fractional aptitude bonuses affect rounding.
+    final = state is not None and state.final_phase and bool(_master().skill_grade)
+    if final:
+        from . import rating
+        m = _master()
+        held, stats = rating.held_skills(state), rating.ending_stats(state)
+
+    def score(picks):
+        if not final:
+            return round(_rating_gain(picks))
+        owned = rating.with_purchase(held, [o.id for o in picks], m)
+        return rating.breakdown(rating.chara_of(state, stats, owned), m)["score"]
+
+    def expected(parent, tab):
+        counts = parent["sparks"][tab]
+        return counts["must"] + counts["nice"] if parent["preset"] else counts["all"]
+
+    changes = {}
+    for tab, key in (("goal", "end_plan"), ("rating", "rating_plan"), ("parent", "parent_plan")):
+        current, previous = getattr(a, key), getattr(base, key)
+        change = {"rating": score(current) - score(previous)}
+        if a.tt:
+            change["tt"] = tt_total(current) - tt_total(previous)
+        if a.parent:
+            change["sparks"] = round(expected(a.parent, tab) - expected(base.parent, tab), 2)
+        changes[tab] = change
+    return changes
+
+
+def skills_dict(a, state=None) -> dict | None:
     """Milestone 7: the skill shop advice (gm.skills.SkillAdvice)."""
     if a is None:
         return None
+    checks = evolution.assess(state, a, _master()) if state else []
     return {
         "sp": a.sp, "sp_end": a.sp_end, "objective": a.objective,
+        "options": _skill_list(a.options),
+        "required": sorted(a.rules.required), "excluded": sorted(a.rules.excluded),
+        "reserved": a.reserved, "short": max(0, a.reserved - a.sp_end), "changes": _plan_changes(a, state),
+        "rating_available": bool(_master().skill_grade),
         "tt": None if not a.tt else {"slot": a.tt["slot"], "style": a.tt["style"], "wit": round(a.tt["wit"]),
                                      "per_base_point": round(a.tt["rates"]["per_base_point"], 2),
                                      "points_per_rating": round(a.tt["rates"]["points_per_rating"], 2),
@@ -366,7 +444,8 @@ def skills_dict(a) -> dict | None:
         "now": _skill_list(a.buy_now), "now_why": a.now_why,
         "evolutions": [{"name": e.name, "rank": e.rank, "base": e.base_name, "base_owned": e.base_owned,
                         "unlocked": e.unlocked, "ready": e.ready,
+                        "check": vars(checks[i]) if checks else None,
                         "groups": [[{"text": c.text, "current": c.current, "total": c.total, "met": c.met}
                                     for c in g] for g in e.groups]}
-                       for e in a.evolutions],
+                       for i, e in enumerate(a.evolutions)],
     }

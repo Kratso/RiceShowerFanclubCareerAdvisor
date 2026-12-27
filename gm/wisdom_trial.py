@@ -1,4 +1,4 @@
-"""Experimental ranking adjustments for recovery, outings and Wisdom timing."""
+"""Shared low-energy adjustment and Experimental outing and Wisdom timing rules."""
 from .state import Color
 
 
@@ -29,20 +29,26 @@ def rerank(state, ranked):
     ranked.sort(key=lambda r: r.score, reverse=True)
 
 
+def adjust_low_energy(state, ranked, threshold=50):
+    """Reprice the usable energy change once. Red already scores a refilled board."""
+    if state.turn >= 77 or state.energy >= threshold or any(c.enabled and c.objective for c in state.commands):
+        return False
+    for r in ranked:
+        if r.absorb != Color.RED:
+            delta = .25 * r.breakdown.get("energy", 0)
+            if delta:
+                r.breakdown["low_energy"] = round(delta, 6)
+                r.score = round(r.score + delta, 6)
+    return True
+
+
 def adjust_energy_and_wisdom(state, ranked):
     """Apply the original Experimental adjustments without changing tie order."""
     t = state.turn
     if t >= 77:
         return
     goal = any(c.enabled and c.objective for c in state.commands)
-    low = not goal and state.energy < 50
-    if low:
-        for r in ranked:
-            if r.absorb != Color.RED:
-                delta = .25 * r.breakdown.get("energy", 0)
-                if delta:
-                    r.breakdown["low_energy"] = round(delta, 6)
-                    r.score = round(r.score + delta, 6)
+    low = adjust_low_energy(state, ranked)
     before = not goal and t + 1 in state.objective_turns
     typical = {Color.BLUE: 58.9, Color.YELLOW: 14.7}
     color = state.wisdom_color

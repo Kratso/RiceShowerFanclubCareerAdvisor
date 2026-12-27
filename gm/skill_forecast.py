@@ -17,10 +17,50 @@ def union(ps):
     return 1-prod(1-p for p in ps)
 
 
-class Model:
+class FamilyModel:
+    """The same six affinity multipliers for live inspirations and independent training."""
+
+    def __init__(self, tables):
+        self.tables = tables
+        self.g1 = set(tables["g1"])
+
+    def family(self, t):
+        parents = {v["position_id"]: v for v in t["succession_chara_array"]}
+
+        def member(v, pos):
+            factors = dict(divmod(f["factor_id"], 100) for f in v["factor_info_array"])
+            for x in t.get("factor_extend_array") or []:
+                if x["position_id"] == pos:
+                    group, stars = divmod(x["factor_id"], 100)
+                    factors[group] = stars
+            return v["card_id"], factors, set(v.get("win_saddle_id_array") or []) & self.g1
+
+        return member(t, 1), member(parents[10], 10), member(parents[20], 20)
+
+    def affinity(self, *ids):
+        chars = {i // 100 for i in ids}
+        if len(chars) < len(ids):
+            return 0
+        # A cached catalog read from JSON has string keys.
+        groups, points = self.tables["groups"], self.tables["points"]
+        common = set.intersection(*(set(groups.get(c, groups.get(str(c), []))) for c in chars))
+        return sum(points[k] if k in points else points[str(k)] for k in common)
+
+    def sources(self, trainee, left, right):
+        a, b = left[0], right[0]
+        cross = self.affinity(a[0], b[0]) + 3 * len(a[2] & b[2])
+        result = []
+        for p, g, h in (left, right):
+            gp = [self.affinity(trainee, p[0], v[0]) + 3 * len(p[2] & v[2]) for v in (g, h)]
+            for v, points in zip([p, g, h], [cross + self.affinity(trainee, p[0]) + sum(gp), *gp]):
+                result.append((v[0], v[1], 1 + points / 100))
+        return result
+
+
+class Model(FamilyModel):
     def __init__(self,db):
+        super().__init__(affinity_tables(db))
         self.targets = {}
-        self.tables = affinity_tables(db)
         self.names = dict(db.execute('select "index",text from text_data where category=47'))
         self.cards = dict(db.execute('select "index",text from text_data where category in (4,75)'))
         self.keys = {sid:(group,rarity) for sid,group,rarity in db.execute("select id,group_id,rarity from skill_data")}
@@ -33,37 +73,6 @@ class Model:
         for cid,sid in db.execute("select support_card_id,hint_value_1 from single_mode_hint_gain where hint_gain_type=0"):
             if sid in self.keys:
                 self.hints[cid].add(self.keys[sid])
-
-
-    def family(self,t):
-        parents = {v["position_id"]:v for v in t["succession_chara_array"]}
-        def member(v,pos):
-            factors = {f["factor_id"]//100:f["factor_id"]%100 for f in v["factor_info_array"]}
-            for x in t.get("factor_extend_array") or []:
-                if x["position_id"]==pos:
-                    factors[x["factor_id"]//100]=x["factor_id"]%100
-            return (v["card_id"],factors,set(v.get("win_saddle_id_array") or []) & set(self.tables["g1"]))
-        return member(t,1), member(parents[10],10), member(parents[20],20)
-
-
-    def affinity(self,*ids):
-        chars = {i//100 for i in ids}
-        if len(chars)<len(ids):
-            return 0
-        common = set.intersection(*(set(self.tables["groups"].get(c,[])) for c in chars))
-        return sum(self.tables["points"][k] for k in common)
-
-
-    def sources(self,trainee,left,right):
-        a,b = left[0],right[0]
-        cross = self.affinity(a[0],b[0])+3*len(a[2]&b[2])
-        result = []
-        for p,g,h in (left,right):
-            gp = [self.affinity(trainee,p[0],v[0])+3*len(p[2]&v[2]) for v in (g,h)]
-            for v,points in zip([p,g,h],[cross+self.affinity(trainee,p[0])+sum(gp),*gp]):
-                result.append((v[0],v[1],1+points/100))
-        return result
-
 
     def predict(self,run,sid,past):
         k=self.keys[sid]

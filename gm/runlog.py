@@ -24,6 +24,7 @@ import msgpack
 
 import gm.evaluate as _ev
 from .evaluate import advise
+from .events import choice_position
 from .mechanics import Color
 from .parse import COMMAND_IDS, OUTING_IDS, default_master, parse_response
 from .races import RaceLog
@@ -139,7 +140,12 @@ def turn_decisions(packets, master=None) -> list[Decision]:
             pending_q = data
             act = action_of(data)
             if "event_id" in data and "choice_number" in data:
-                events.append((data["event_id"], data["choice_number"]))
+                ev = cur.event if cur else None
+                pick = data["choice_number"]
+                if ev and ev.event_id == data["event_id"]:
+                    pick = choice_position(ev, pick)
+                if pick is not None:
+                    events.append((data["event_id"], pick))
             if act and cur is not None and cur.turn != done_turn:
                 state = pre_absorb if (pre_absorb is not None and pre_absorb.turn == cur.turn) else cur
                 out.append(Decision(career, cur.turn, state, act,
@@ -239,7 +245,7 @@ class EventRow:
     n: int
     source: str            # preview | table | none
     advisor: int | None
-    player: int
+    player: int | None     # screen position, unknown when the reward ID cannot be mapped
     gap: float | None      # advisor's best score - the player's choice score
     effects: dict[int, str]
     energy: int = 0
@@ -277,11 +283,12 @@ def event_decisions(packets, cfg: dict, table=None, master=None) -> list[EventRo
         adv = advise(st, cfg).event
         scored = [r for r in adv.ranked if r.score is not None]
         best = scored[0] if scored else None
-        mine = next((r for r in adv.ranked if r.number == o["choice_number"]), None)
+        player = choice_position(ev, int(o["choice_number"]))
+        mine = next((r for r in adv.ranked if r.number == player), None)
         gap = (best.score - mine.score) if best and mine and mine.score is not None else None
         src = best.source if best else "none"
         rows.append(EventRow(st.turn, ev.name or str(ev.event_id), ev.story_id, ev.n_choices, src,
-                             best.number if best else None, int(o["choice_number"]), gap,
+                             best.number if best else None, player, gap,
                              {r.number: ", ".join(r.effects) or "?" for r in adv.ranked}, st.energy,
                              st.run_id, pk.ns, list(adv.ranked), st))
         tracker.last = None     # answered: the next response shows the next event / turn

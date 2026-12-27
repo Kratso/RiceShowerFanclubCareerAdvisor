@@ -82,6 +82,76 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 .embedded #feed:not(.expanded) button:nth-child(n+6){display:none}
 #history{display:none}
 .embedded #history:not([hidden]){display:block;width:calc(100% - 12px);margin:6px}
+#race{max-width:100%}
+#reviewToggle,#openTrials{color:#d8cdff}
+#reviewToggle[aria-expanded=true]{background:#393357}
+#review{padding:12px 14px;margin-top:14px;border-color:#485374}
+#review .heading{padding:0 0 10px}
+#reviewRunner{max-width:min(100%,360px)}
+#result{color:#73e8c1;font-weight:700}
+#metrics{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#metrics>*{padding:7px 9px;border-radius:8px;background:#232c42;text-align:left;min-width:0;border:1px solid transparent}
+#metrics button:hover{border-color:#b4a1ff}
+#metrics small,#metrics strong{display:block}
+#metrics strong{font-size:17px}
+#metrics button strong{color:#d5c8ff}
+.warn{color:#ffcb78}
+#inactive{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap;font-size:13px;margin-top:10px}
+#inactive span{background:#302e45;border-radius:4px;padding:2px 6px}
+summary{cursor:pointer;color:#cec1ff}
+#timeline{margin-top:10px;border-top:1px solid #303950;padding-top:9px}
+#timeline summary{font-weight:600}
+#timeline small{display:block;margin:6px 0}
+#moments{max-height:232px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:4px}
+#moments button{display:flex;gap:9px;text-align:left;align-items:baseline;background:#212a40;border-color:transparent;padding:6px 9px;font-size:13px;overflow-wrap:anywhere}
+#moments button:is(:hover,[aria-current=true]){border-color:#bdaaff;background:#302e50}
+#moments time{min-width:54px;color:#aab5d0;font-size:12px}
+#reviewNote{padding:8px 14px;color:#ffcb78}
+#trials{width:min(770px,96vw);max-width:96vw;max-height:90vh;background:#191f30;color:inherit;padding:18px;border:1px solid #485374;border-radius:16px}
+#trials::backdrop{background:#080b16c9}
+#trials .heading{padding:0 0 12px}
+#trials h2{font-size:20px}
+#trials p{line-height:1.55;color:#bbc5de;font-size:13px}
+#slots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+#slots button:first-letter{text-transform:uppercase}
+#slots [aria-pressed=true]{background:#393357;border-color:#bdaaff}
+#slots:empty,#forms:empty{display:none}
+.formLine{display:grid;grid-template-columns:minmax(0,1.9fr) .55fr .85fr .85fr .8fr;align-items:center;gap:6px;text-align:right;padding:10px;font-size:13px}
+.formLine>:first-child{text-align:left;overflow-wrap:anywhere}
+.formLine small{display:block;color:#bbc5de}
+summary.formLine{color:inherit;list-style:none}
+summary.formLine::-webkit-details-marker{display:none}
+.formLine b:before{content:"› ";color:#bdaaff}
+details[open]>summary.formLine b:before{content:"⌄ "}
+.formLine strong{color:#73e8c1}
+.formHead{color:#aab5d0;font-size:12px;padding-block:6px}
+.formRow{border-top:1px solid #343d53}
+.formRow[open],.formRow:hover{background:#232b41}
+.formRow p{padding:0 10px 10px}
+.formRow button{margin:0 10px 10px;color:#d8cdff;font-size:13px}
+.previous{margin:12px 0}
+#trialHelp{margin-top:14px}
+@media(max-width:520px){
+  #trials{padding:10px}
+  .formLine{grid-template-columns:minmax(0,1.7fr) .65fr .9fr .9fr;gap:4px;padding-inline:3px;font-size:12px}
+  .formLine>:last-child{display:none}
+  #slots button{padding:5px 7px;font-size:13px}
+  #trials h2{font-size:17px}
+}
+.embedded :is(#openTrials,#timeline,#inactive,#reviewRunner,#closeReview,#reviewNote){display:none}
+.embedded #review{padding:6px;margin-top:5px}
+.embedded #review .heading{padding-bottom:4px}
+.embedded #metrics>*{padding:3px 4px;font-size:11px}
+.embedded #metrics strong{font-size:13px}
+.embedded #metrics small:last-child{display:none}
+.embedded #metrics small:first-child{font-size:11px}
+@media(max-width:850px){#metrics{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:480px){
+  #metrics{grid-template-columns:repeat(2,1fr)}
+  .embedded #metrics{grid-template-columns:repeat(3,1fr)}
+  #reviewRunner{max-width:100%;order:3;flex:1 0 100%}
+  #review{padding:9px}
+}
 @media(max-width:620px){
   .embedded :is(td,th):is(:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
   .embedded :is(td,th){padding:4px 3px;font-size:12px}
@@ -101,13 +171,22 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
   .embedded th:last-child{white-space:normal;width:auto}
 }
 </style>
-<header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><span id="status">Connecting…</span></header>
+<header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><button id="openTrials" aria-haspopup="dialog">Team Trials</button><span id="status">Connecting…</span></header>
+<p id="reviewNote" hidden></p>
+<dialog id="trials" aria-labelledby="trialsTitle">
+  <div class="heading"><h2 id="trialsTitle">Team Trials</h2><button class="push" id="refreshTrials">Refresh</button><button id="closeTrials" autofocus>Close</button></div>
+  <p id="trialStatus" role="status"></p>
+  <div id="slots" role="group" aria-label="Team Trials distance"></div>
+  <div id="forms"></div>
+  <p id="trialHelp"></p>
+</dialog>
 <section id="empty">Waiting for a room match, career race or Team Trials replay. Keep the advisor connected while you race.</section>
 <main hidden id="watch">
 <section class="controls">
 <select id="race" aria-label="Race"></select>
 <label><input id="follow" type="checkbox" checked> Follow game</label>
 <button id="play">Start</button><button id="reset">Reset</button>
+<button id="reviewToggle" aria-expanded="false" aria-controls="review">Review finish</button>
 <select id="speed" aria-label="Playback speed"><option>0.5×</option><option selected>1×</option><option>1.5×</option><option>2×</option><option>4×</option></select>
 <span id="clock"></span><strong class="push" id="distance"></strong>
 <input type="range" min="0" step="0.01" value="0" id="seek" aria-label="Race time">
@@ -117,6 +196,17 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
   <div id="marks" aria-label="Race markers"></div>
 </div>
 <small>Follow game uses the Rice Setup Probe. Manual playback or seeking turns it off. Press Space to play or pause manually.</small>
+</section>
+<section id="review" aria-label="Race review" hidden>
+  <div class="heading"><h2>Race review</h2><select id="reviewRunner" aria-label="Runner to review"></select>
+    <span id="result"></span><button class="push" id="closeReview">Close</button></div>
+  <div id="metrics"></div>
+  <div id="inactive"></div>
+  <details id="timeline">
+    <summary id="momentTitle"></summary>
+    <small>Choose a moment to pause there. Spurt delay measures distance from the start of late race. Block and rush times are estimates. Some skills omit debuff targets.</small>
+    <div id="moments"></div>
+  </details>
 </section>
 <section id="pack">
 <div class="heading"><h2>Field positions</h2><small id="scale"></small><strong id="pick" class="push"></strong></div>
@@ -129,7 +219,7 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 <section>
 <div class="heading"><h2>Running order</h2><small id="field"></small><span class="push muted">Select a runner to follow their skills</span></div>
 <div class="scroll"><table>
-<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th>Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Latest skill</th></tr></thead>
+<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th>Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Flag / Skill</th></tr></thead>
 <tbody id="order"></tbody></table></div>
 </section>
 <aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div>
@@ -143,6 +233,115 @@ const embedded=parent!==window && new URLSearchParams(location.search).has("embe
 if(embedded)document.documentElement.classList.add("embedded");
 let revision="", races=[], race, time=0, playing=false, last=0, focusIndex=-1, feedKey="";
 const seconds = t => t.toFixed(2)+"s";
+const points=n=>n.toLocaleString("en-US");
+const signed=n=>n==null?"—":(n>0?"+":"")+points(n);
+function node(tag,text,cls=""){
+  const el=document.createElement(tag);
+  el.className=cls;
+  el.textContent=text;
+  return el;
+}
+let selectedSlot, trialRequest=0;
+function formRow(r,alternative){
+  const row=node("details","","formRow"), label=node("summary","","formLine");
+  const who=node("div","");
+  who.append(node("b",r.name),node("small",[r.grade,r.style].join(" · ")));
+  if(r.flag)who.append(node("span","Review · lowest "+r.lowest+"/"+r.compared,"warn"));
+  label.append(who,node("span",r.starts),node("strong",points(r.base)),node("span",signed(r.gap),r.flag?"warn":""),
+    node("span",r.place.toFixed(1)));
+  row.append(label);
+  if(r.flag){
+    row.open=true;
+    if(alternative){
+      const build=alternative.name===r.name?"an earlier build of "+r.name:alternative.name;
+      row.append(node("p","Compare "+build+" ("+alternative.grade+" · "+alternative.style+"), averaging "+
+        points(alternative.base)+" base points in "+alternative.starts+" earlier starts."));
+    }
+  }
+  if(r.compared){
+    const gap=r.differences;
+    row.append(node("p","Base points vs teammates  ·  Placement "+signed(gap.placement)+"  ·  Skills "+signed(gap.skills)+
+      "  ·  Other "+signed(gap.other)+"  ·  Lowest in "+r.lowest+"/"+r.compared+" races"));
+  }
+  row.append(node("p","Average finish "+r.place.toFixed(1)+" · "+r.wins+" wins · "+r.top3+"/"+r.starts+
+    " top three · "+r.skills.toFixed(1)+" skill activations per race · "+points(r.skill_points)+" base points from skills"),
+    node("p","Best base "+points(r.best)+" · Average with bonuses "+points(r.score)),
+    node("p","Recent base scores, oldest first  ·  "+r.recent.map(points).join(" → ")));
+  if(r.replay){
+    const index=races.findIndex(race=>race.trial===r.replay.trial), i=r.replay.gate-1;
+    if(races[index]?.runners[i]?.mine){
+      const b=node("button","Review race · "+races[index].title+" ›");
+      b.onclick=()=>{
+        if(races[index]?.trial!==r.replay.trial)return;
+        $("trials").close();
+        $("race").selectedIndex=index;
+        choose();
+        focusRunner(i);
+        openReview();
+        $("reviewRunner").focus({preventScroll:true});
+        $("review").scrollIntoView({block:"nearest"});
+      };
+      row.append(b);
+    }
+  }
+  return row;
+}
+function showSlot(group,minStarts){
+  selectedSlot=group.slot;
+  for(const b of $("slots").children)b.setAttribute("aria-pressed",b.dataset.slot===selectedSlot);
+  const forms=$("forms"), current=group.runners.filter(r=>r.current), previous=group.runners.filter(r=>!r.current);
+  const header=node("div","","formLine formHead");
+  for(const title of ["Runner","Starts","Avg base","vs team","Avg place"])header.append(node("span",title));
+  forms.replaceChildren(node("p",group.races+" recorded "+(group.races===1?"race":"races")+" · Select a runner for details."),header);
+  for(const r of current){
+    const other=previous.find(p=>p.starts>=minStarts && p.base>r.base &&
+      !current.some(c=>c!==r && c.name===p.name));
+    forms.append(formRow(r,other));
+  }
+  if(previous.length){
+    const past=node("details","","previous");
+    past.append(node("summary","Earlier builds ("+previous.length+")"),header.cloneNode(true));
+    for(const r of previous)past.append(formRow(r));
+    forms.append(past);
+  }
+}
+async function loadTrials(){
+  const request=++trialRequest, status=$("trialStatus");
+  status.textContent="Reading your Team Trials results from local captures…";
+  $("refreshTrials").disabled=true;
+  $("slots").replaceChildren();
+  $("forms").replaceChildren();
+  $("trialHelp").textContent="";
+  try{
+    const response=await fetch("/api/races/trials",{cache:"no-store"});
+    if(!response.ok)throw Error();
+    const data=await response.json();
+    if(request!==trialRequest || !$("trials").open)return;
+    if(!data.groups.length){
+      status.textContent="No personal results yet. Complete a Team Trials session with the advisor connected, then refresh.";
+      return;
+    }
+    const flagged=g=>g.runners.filter(r=>r.flag).length;
+    status.textContent="Your latest lineup in each category · Up to "+data.window+" races per category · Scores before bonuses";
+    for(const g of data.groups){
+      const b=node("button",g.slot);
+      b.dataset.slot=g.slot;
+      if(flagged(g))b.append(node("span"," · "+flagged(g)+" to review","warn"));
+      b.onclick=()=>showSlot(g,data.min_starts);
+      $("slots").append(b);
+    }
+    showSlot(data.groups.find(g=>g.slot===selectedSlot)||data.groups.find(flagged)||data.groups[0],data.min_starts);
+    $("trialHelp").textContent="“vs team” compares base points with your two teammates in the same races. After "+data.min_starts+
+      " complete races, Review flags a runner who averages less and trails both teammates at least two thirds of the time. Retraining or changing style starts a new record.";
+  }catch{
+    if(request===trialRequest)status.textContent="Couldn’t load your Team Trials results. Refresh to try again.";
+  }finally{
+    if(request===trialRequest)$("refreshTrials").disabled=false;
+  }
+}
+$("openTrials").onclick=()=>{$("trials").showModal();loadTrials()};
+$("closeTrials").onclick=()=>$("trials").close();
+$("refreshTrials").onclick=loadTrials;
 function pause(){
   playing=false;
   $("play").textContent=time===0?"Start":time>=end()?"Replay":"Resume";
@@ -158,11 +357,13 @@ function seek(t){
   time=Math.max(0,Math.min(t,end()));
   pause();
   render();
+  for(const b of $("moments").children)b.setAttribute("aria-current",Number(b.dataset.at)===time);
 }
 function toggle(){
   manual();
   if(playing){pause();return}
-  if(time>=end())time=0;
+  if(time>=end()){time=0;presented=false;setReview(false)}
+  for(const b of $("moments").querySelectorAll('[aria-current=true]'))b.removeAttribute("aria-current");
   playing=true;
   last=performance.now();
   $("play").textContent="Pause";
@@ -173,6 +374,114 @@ function focusRunner(i){
   buildCourse();
   render();
 }
+// Finish details are computed once per selected gate. Live playback shows only
+// the current flags, never the contents of the runner's future timeline.
+let reviewed=-1, presented=false, matched=false;
+const requestedReview=new URLSearchParams(location.search);
+const owner=h=>h.mine||h.trainee;
+function preferredRunner(){
+  if(focusIndex>=0)return focusIndex;
+  const mine=race.runners.findIndex(owner);
+  return mine>=0?mine:Math.max(0,race.runners.findIndex(h=>h.rank===1));
+}
+function setReview(open){
+  $("review").hidden=!open;
+  $("reviewToggle").setAttribute("aria-expanded",open);
+  $("reviewToggle").textContent=open?"Hide review":"Review finish";
+  if(open)drawReview();
+}
+function openReview(){
+  presented=true;
+  seek(end());
+  setReview(true);
+}
+function jumpTo(t){
+  if(focusIndex!==reviewed)focusRunner(reviewed);
+  seek(t);
+}
+function momentLabel(m,full=true){
+  const who=m.source==null?"":"#"+(m.source+1)+(full?" "+race.runners[m.source].name:"");
+  const span=full && m.seconds!=null?" · ≈"+m.seconds.toFixed(1)+"s":"";
+  switch(m.kind){
+    case "blocked":return "Blocked by "+who+span;
+    case "rushed":return "Rushed · "+m.mode+span;
+    case "empty":return "HP depleted"+span;
+    case "debuff":return "Debuff · "+m.name+" from "+who;
+    case "target":return "Targeted · "+m.name+" from "+who;
+    case "spurt":return "Spurt started";
+    case "spot":return "Spot struggle";
+    case "duel":return "Dueling";
+    case "charged":return "Fully charged";
+    default:return m.name;
+  }
+}
+function metric(label,value,hint,at){
+  const link=!embedded && Number.isFinite(at);
+  const tile=document.createElement(link?"button":"div");
+  if(link){
+    tile.onclick=()=>jumpTo(at);
+    tile.title="Pause at "+seconds(at);
+  }
+  const caption=document.createElement("small"), number=document.createElement("strong"), sub=document.createElement("small");
+  caption.textContent=label;
+  number.textContent=value;
+  sub.textContent=hint;
+  tile.append(caption,number,sub);
+  $("metrics").append(tile);
+}
+function drawReview(){
+  const i=preferredRunner(), h=race.runners[i], r=h.review;
+  if(reviewed===i || !r)return;
+  reviewed=i;
+  $("reviewRunner").value=i;
+  $("result").textContent=(embedded?"#"+(i+1)+" "+h.name+" · ":"")+"P"+h.rank+" of "+race.runners.length+" · "+seconds(h.finish);
+  $("metrics").replaceChildren();
+  const sp=r.spurt, first=kind=>r.moments.find(m=>m.kind===kind)?.at;
+  const skills=race.events.filter(e=>e[1]===i).map(([at,,name])=>({at,name,kind:"skill"}));
+  metric("Skills fired",r.equipped==null?String(r.activated):r.activated+" / "+r.equipped,
+    r.equipped==null?"Loadout unknown":r.inactive.length+" inactive",skills[0]?.at);
+  metric("HP at spurt",sp?.hp!=null?"≈"+sp.hp:"—",sp?.percent!=null?sp.percent+"% of start":"No HP sample",sp?.at);
+  metric("Spurt delay",sp?.delay!=null?"+"+sp.delay.toFixed(1)+" m":"—",
+    !h.spurt?"No spurt recorded":(sp?.earliest?Math.round(sp.earliest)+" → ":"Start at ")+Math.round(h.spurt)+" m",sp?.at);
+  for(const k of ["blocked","rushed"]){
+    const n=r.moments.filter(m=>m.kind===k).length;
+    metric(k==="blocked"?"Blocked":"Rushed",r[k]?"≈"+r[k].toFixed(1)+"s":"0s",n===1?"1 interval":n+" intervals",first(k));
+  }
+  metric("Debuffs",r.debuffs==null || (!r.debuffs && r.targets)?"—":r.debuffs,r.targets?r.targets+" unclassified":r.debuffs==null?"No target data":"Recorded hits",first("debuff")??first("target"));
+  if(embedded)return;
+  const inactive=$("inactive");
+  inactive.replaceChildren();
+  if(r.inactive?.length){
+    const label=document.createElement("b");
+    label.textContent="Never fired ("+r.inactive.length+")";
+    inactive.append(label);
+    for(const [index,text] of r.inactive.entries()){
+      const chip=document.createElement("span");
+      chip.textContent=text;
+      const mismatch=r.mismatches?.[index];
+      if(mismatch)chip.append(node("small"," · "+mismatch+" mismatch","warn"));
+      inactive.append(chip);
+    }
+  }else inactive.textContent=r.inactive?(r.equipped?"All equipped skills fired.":"No skills equipped."):"The replay has no matching skill list for this runner.";
+  const list=[...r.moments,...skills].sort((a,b)=>a.at-b.at);
+  $("momentTitle").textContent="Race events ("+list.length+") · Jump to a moment";
+  $("timeline").hidden=!list.length;
+  $("moments").replaceChildren(...list.map(m=>{
+    const b=document.createElement("button"), stamp=document.createElement("time");
+    stamp.textContent=seconds(m.at);
+    b.append(stamp,momentLabel(m));
+    b.dataset.at=m.at;
+    b.dataset.kind=m.kind;
+    if(["debuff","rushed","blocked","empty"].includes(m.kind))b.className="warn";
+    if(m.kind==="spurt")b.className="hot";
+    b.onclick=()=>jumpTo(m.at);
+    return b;
+  }));
+  $("moments").scrollTop=0;
+}
+$("reviewRunner").onchange=()=>focusRunner(Number($("reviewRunner").value));
+$("reviewToggle").onclick=()=>$("review").hidden?openReview():setReview(false);
+$("closeReview").onclick=()=>{setReview(false);$("reviewToggle").focus()};
 let checkpoints=[];
 function crossing(metres,index){
   const {frames,runners}=race;
@@ -353,6 +662,12 @@ function movePack(track,axis,at,smooth){
 function choose(){
   showHistory(false);
   race=races[$("race").selectedIndex];
+  presented=matched=false;
+  reviewed=-1;
+  setReview(false);
+  $("timeline").open=false;
+  $("reviewRunner").replaceChildren(...race.runners.map((h,i)=>
+    new Option((owner(h)?"★ ":"")+identity({...h,i}),i)));
   race.spans=packRanges(race.frames);
   paths=null;
   lastPackTime=null;
@@ -425,6 +740,11 @@ function render(){
   $("clock").textContent=seconds(time);
   $("distance").textContent=rows[0].done?"Finish":distance?Math.ceil(Math.max(0,distance-rows[0].m))+" m left":Math.floor(rows[0].m)+" m";
   $("seek").value=time;
+  if(!presented && (time>=end() || rows.every(h=>h.done))){
+    presented=true;
+    setReview(true);
+  }
+  if(!$("review").hidden)drawReview();
   const body=$("order");
   while(body.rows.length>rows.length)body.deleteRow(-1);
   rows.forEach((h,k)=>{
@@ -439,19 +759,24 @@ function render(){
     const c=tr.cells, list=skills[h.i], latest=list.at(-1);
     c[0].textContent=h.done?h.rank:time===0?"–":k+1;
     c[1].querySelector("span").textContent="#"+(h.i+1);
-    c[1].querySelector("b").textContent=h.name+(h.trainee?" ★":"");
+    c[1].querySelector("b").textContent=h.name+(owner(h)?" ★":"");
     c[1].querySelector("small").textContent=h.trainer;
     c[1].title=identity(h);
-    c[1].className=h.trainee?"mine":"";
+    c[1].className=owner(h)?"mine":"";
     c[2].textContent=h.style;
     c[3].textContent=h.done?seconds(h.finish):!k||!time?"–":(Math.max(0,(rows[0].done && distance?distance:rows[0].m)-h.m)).toFixed(1)+" m";
     c[4].textContent=h.speed.toFixed(1);
     c[5].textContent=h.hp+"%";
     c[5].className="hp";
     c[5].style.setProperty("--hp",Math.min(h.hp,100)+"%");
-    c[6].textContent=list.length;
-    c[7].textContent=c[7].title=latest?latest[2]:"–";
-    c[7].className=latest && time-latest[0]<3?"hot":"muted";
+    const r=h.review;
+    c[6].textContent=h.done && r?.equipped!=null?r.activated+"/"+r.equipped:list.length;
+    c[6].title=h.done && r?.equipped!=null?"Distinct skills fired / equipped":"Skill activations";
+    const active=h.done?[]:(r?.moments||[]).filter(m=>m.at<=time && time<(m.until??m.at+2));
+    c[7].textContent=active.length?momentLabel(active.at(-1),false):latest?latest[2]:"–";
+    c[7].title=[...active.map(m=>momentLabel(m)),latest?.[2]].filter(Boolean).join(" · ");
+    c[7].className=active.some(m=>["blocked","rushed","debuff","empty"].includes(m.kind))?"warn":
+      active.length || latest && time-latest[0]<3?"hot":"muted";
   });
   const key=focusIndex+"/"+fired.length;
   if(feedKey===key)return;
@@ -489,11 +814,11 @@ $("follow").onchange=()=>{
 };
 $("speed").onchange=manual;
 $("all").onclick=()=>focusRunner(-1);
-$("reset").onclick=()=>seek(0);
+$("reset").onclick=()=>{presented=false;setReview(false);seek(0)};
 $("play").onclick=toggle;
 $("seek").oninput=e=>seek(Number(e.target.value));
 document.onkeydown=e=>{
-  if(embedded || !race || e.target.matches("select,input") || e.altKey || e.ctrlKey)return;
+  if(embedded || !race || $("trials").open || e.target.matches("select,input,summary") || e.altKey || e.ctrlKey)return;
   if(e.code==="Space" && !e.target.matches("button")){e.preventDefault();toggle()}
   if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();seek(time+(e.key==="ArrowLeft"?-1:1))}
 };
@@ -508,6 +833,11 @@ setInterval(()=>{
 function sync(clock){
   if(!$("follow").checked){manual();return}
   if(!clock){
+    if(!embedded && matched && !presented && race.runners.some(h=>h.rank===1 && time>=h.finish)){
+      presented=true;
+      setReview(true);
+    }
+    matched=false;
     $("status").textContent=race?"Waiting for game clock · manual playback available":"Waiting for race data";
     return;
   }
@@ -518,6 +848,11 @@ function sync(clock){
   if($("race").selectedIndex!==clock.index){
     $("race").selectedIndex=clock.index;
     choose();
+  }
+  matched=true;
+  if(presented && clock.time<end() && race.runners.some(h=>clock.time<h.finish)){
+    presented=false;
+    setReview(false);
   }
   if(time!==clock.time){
     time=clock.time;
@@ -534,12 +869,23 @@ async function poll(){
     const data=await response.json();
     if(data.races.length){
       races=data.races;
+      const requested=!embedded && !revision && requestedReview.get("review");
       $("race").replaceChildren(...races.map((r,i)=>new Option((races.length>1?(i+1)+" · ":"")+r.title,i)));
       $("empty").hidden=true;
       $("watch").hidden=false;
       $("follow").checked=true;
+      const index=Number(requestedReview.get("race"));
+      if(requested===data.revision && races[index])$("race").selectedIndex=index;
       choose();
       revision=data.revision;
+      if(requested){
+        if(requested===revision && races[index])openReview();
+        else{
+          $("reviewNote").hidden=false;
+          $("reviewNote").textContent="A newer race has replaced that result. Showing the latest replay.";
+        }
+      }
+      if($("trials").open)loadTrials();
     }
     sync(data.clock);
     if(embedded){

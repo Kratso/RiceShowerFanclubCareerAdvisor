@@ -11,6 +11,7 @@ import time
 from capture.source import load_msgpack
 from gm import master
 from gm.skill_forecast import Model, tips
+from gm.skill_targets import known_family, setup_coverage
 from gm.spark_rating import loopas
 from gm.sparks import EXAMPLES, signature
 from plugins.setup_probe.agenda import schedule
@@ -227,19 +228,25 @@ class LiveSetup:
                 raise ValueError()
             priority = body.get("priority", []) if timer else []
             run = dict(trainee=body["trainee"], deck=deck, priority=priority, family=[])
-            complete = all(parents) and all(all(v.get("card_id") for v in r["succession_chara_array"]) for r in parents)
+            complete = known_family(parents)
             if complete:
                 run["family"] = model.sources(run["trainee"], *(model.family(r) for r in parents))
             scenario = body["scenario"] if timer else 5
             past = [v for ts,v in self.history.values() if v["scenario"]==scenario and (not timer or ts<timer["start"])]
             def forecast(ids):
                 return [model.predict(run,i,past) for i in ids if i in model.keys]
-            chains = master.get_master(config=sparks.cfg()).support_chains
+            db_master = master.get_master(config=sparks.cfg())
+            chains = db_master.support_chains
             steps = [max(total for _, total in chains[i].values()) if chains.get(i) else None for i in deck]
+            # Ordinary and enhanced sparks can point to the same skill. Count it once.
+            required = dict.fromkeys(map(model.targets.get, must))
+            optional = dict.fromkeys(i for i in map(model.targets.get, nice) if i not in required)
+            wanted = forecast(required)
+            gaps = setup_coverage(db_master, run["trainee"], deck, complete, wanted) if wanted and not timer else []
             return dict(steps=steps, size=len(past), loading=self.loading, complete=bool(complete),
                         parents=[r and [model.cards.get(r["card_id"]),r["rank_score"]] for r in parents],
                         deck=[model.cards.get(i,str(i)) for i in deck], friend=bool(body.get("friend")),
-                        must=forecast(map(model.targets.get,must)), nice=forecast(map(model.targets.get,nice)),
+                        must=wanted, gaps=gaps, nice=forecast(optional),
                         priority=forecast(priority), calendar=self.calendar(agenda, parents) if agenda else None)
 
     def calendar(self, agenda, parents):

@@ -260,7 +260,9 @@ races:
     72: {stats: 205, sp: 266}
     78: {stats: 125, sp: 100}
   fans_per_race: 6000         # fallback when the race's first-place payout is unknown
-  fan_value_per_1000: 2        # only while fans are behind the curve below
+  # Team Trials only. Stop rewarding extra fans at the next unique skill threshold.
+  # Race eligibility and explicit career objectives apply to every goal type.
+  fan_value_per_1000: 2
   fan_goal: {24: 15000, 48: 70000, 72: 150000}
   reference_race_bonus: 25     # deck Race Bonus % the race values above were tuned at; they scale by (1+RB)/(1+this)
   # The run's non-race objectives (master.mdb single_mode_route_race): fans by a turn, or

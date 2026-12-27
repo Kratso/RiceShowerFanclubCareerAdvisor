@@ -70,6 +70,32 @@ class Pairing(unittest.TestCase):
         self.assertEqual((r.run_id, r.turn, r.player, r.n, r.source, r.ns), ("3949", 20, 1, 3, "preview", 1008))
         self.assertEqual(len(r.ranked), 3)
 
+    def test_goddess_reports_use_the_actual_screen_order(self):
+        for ids, raw, expected in [((1, 5, 4), 5, 2), ((1, 3, 5), 5, 3),
+                                   ((3, 2, 6), 3, 1), ((1, 3, 6), 5, None)]:
+            with self.subTest(ids=ids, raw=raw):
+                packet = load_fixture("t20_event_change_of_pace")
+                ev = packet["data"]["unchecked_event_array"][0]
+                ev.update(event_id=205023, story_id=400005430)
+                ev["event_contents_info"]["choice_array"] = [dict(gain_select_id_index=i) for i in ids]
+                packets = [runlog.Packet(1000, "R", packet),
+                           runlog.Packet(1001, "Q", dict(event_id=205023, choice_number=raw))]
+                bundle = report.build(packets, self.cfg, master=no_master())
+                career = bundle.careers[0]
+                screen = report.career_json(career)["screens"][0]
+                self.assertEqual(bundle.event_rows[0].player, expected)
+                self.assertNotIn("#5", report.render_career(career))
+                if expected is None:
+                    self.assertEqual(screen["status"], "unscored")
+                    self.assertEqual(screen["player"], "Unknown choice")
+                else:
+                    self.assertTrue(screen["player"].startswith(f"#{expected} "))
+                    self.assertEqual(screen["player_option"]["label"], screen["player"])
+                    self.assertIsNotNone(screen["lost"])
+                    if raw == 5:
+                        choice = bundle.event_rows[0].state.event.choices[expected - 1]
+                        self.assertTrue(any(e.target in ("210281", "210282") for e in choice.outcomes[0]))
+
     def test_careers_split_by_run_id(self):
         cs = report.careers_in(self.packets)
         self.assertEqual([(c.index, c.run_id, c.turns) for c in cs], [(1, "3944", (19, 27)), (2, "3949", (20, 20))])

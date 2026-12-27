@@ -34,7 +34,7 @@ tools/compare.py (report in docs/scorer_v2_report.md):
   levels summing to 12, all three at 3+). A goddess at level 5 gains no level.
 * Fragment progress uses the expected value of the next Wisdom (the function above,
   over the colour probabilities) instead of a constant.
-* Races: objective races, fans while short of the configured fan curve.
+* Races: career objectives and Team Trials fan pacing for unique skill levels.
 * Facility level progress for trainings below Lv5.
 * Rest / outing / race energy: nominal values from config.yaml (the packet has no preview).
   Progenitors' extra fragment is an expected value (+0.5 shard): in the capture 5 of
@@ -537,6 +537,12 @@ def fragment_value(cmd: Command, state: RunState, cfg: dict, target: Color | Non
             reasons.append(f"P({target.value}) {p0.get(target, 0):.0%}→{p1.get(target, 0):.0%}")
     if n == 2:
         reasons.append("x2 shards")
+    # A failed training leaves the tree unchanged, including both colour anchors.
+    if cmd.kind == "train" and cmd.fail_rate:
+        if cmd.fail_rate >= 1:
+            return 0.0, ["no fragments on failure"]
+        total *= 1 - cmd.fail_rate
+        reasons = [f"on success: {reason}" for reason in reasons]
     return total, reasons
 
 
@@ -570,6 +576,25 @@ def fan_goal(turn: int, cfg: dict) -> float:
             return prev_v + (v - prev_v) * (turn - prev_t) / max(t - prev_t, 1)
         prev_t, prev_v = t, v
     return pts[-1][1]
+
+
+# Grandmasters unique skill checks occur in Senior early February, early April
+# and late December. Dirt thresholds follow the trainee, not the chosen surface.
+# https://uma.guide/guides/grand-masters
+DIRT_FAN_TRAINEES = {1043, 1046, 1052, 1098, 1099, 1100}
+
+
+def fan_shortfall(state: RunState, cfg: dict) -> float:
+    """Discretionary TT pacing only. Career deadlines use goal_objective_values."""
+    goal = stat_model(state, cfg).targets.goal or run_goal(state, cfg)
+    if goal.kind != "tt":
+        return 0.0
+    dirt = state.chara_id in DIRT_FAN_TRAINEES
+    for check, turf_goal, dirt_goal in ((51, 60000, 40000), (55, 70000, 60000), (72, 120000, 80000)):
+        if state.turn < check:
+            target = min(fan_goal(state.turn, cfg), dirt_goal if dirt else turf_goal)
+            return max(0.0, target - state.fans)
+    return 0.0
 
 
 def race_streak(state: RunState) -> int:
@@ -694,13 +719,13 @@ def race_value(cmd: Command, state: RunState, cfg: dict) -> tuple[dict[str, floa
     if gv:
         bd["objective_goal"] = gv
         reasons += gr
-    short = fan_goal(state.turn, cfg) - state.fans
+    short = fan_shortfall(state, cfg)
     if short > 0:
         p = (rc.get("entry") or {}).get("win_prob", racelist.DEFAULT_ENTRY["win_prob"])
         expected, _ = racelist.expected_fans(state, {}, rc.get("fans_per_race", 0), p)
         gain = min(expected, short)
         bd["fans"] = gain / 1000 * rc.get("fan_value_per_1000", 0)
-        reasons.append(f"{short:,.0f} fans behind the curve")
+        reasons.append(f"{short:,.0f} fans behind TT unique skill pace")
     return bd, reasons
 
 
@@ -843,7 +868,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     else:
         bd["hints"] = 0.0
 
-    bd["bond"] = supports_bond_value(cmd.supports, state, cfg) if cmd.kind == "train" else 0.0
+    bd["bond"] = ok * supports_bond_value(cmd.supports, state, cfg) if cmd.kind == "train" else 0.0
     friends = sum(1 for s in cmd.supports if s.is_friendship)
     if friends:
         reasons.append(f"{friends} rainbow")
@@ -910,8 +935,10 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
             bd["ancestors"] = ok * p_extra * (press * wv / TREE_SIZE
                                               + _sec(cfg, "fragments")["colour_premium"] * 0.15)
             c, _ = ancestors_pick(state, slot, target)
-            reasons.append(f"Progenitors {'sure' if passion else f'{p_extra:.0%}'} extra shard"
-                           f"{' (Pure Passion)' if passion else ''}: pick {c.value}")
+            if ok:
+                condition = "on success: " if cmd.fail_rate else ""
+                reasons.append(f"{condition}Progenitors {'sure' if passion else f'{p_extra:.0%}'} extra shard"
+                               f"{' (Pure Passion)' if passion else ''}: pick {c.value}")
     if anc and cmd.kind == "train" and PURE_PASSION not in state.conditions:
         p, v = pure_passion_chance(anc.bond, cfg), pure_passion_value(state, cfg)
         if p * v:
@@ -1019,7 +1046,7 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
                    - click_hint_value(cmd.supports, state, cfg))
         bond_v = (supports_bond_value(cmd.supports, state, cfg, blue=True)
                   - supports_bond_value(cmd.supports, state, cfg))
-        v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5)) + bond_v
+        v = ok * (sp * sp_weight(state, cfg) + hints_v * a.get("blue_hint_value", 0.5) + bond_v)
         why = f"Blue: {heads} head(s) ≈ +{sp} SP, {new_hints} new hint(s)"
         if bond_v >= 1:
             why += f", +{_sec(cfg, 'bond')['hint']} bond each"
@@ -1152,6 +1179,12 @@ def composites(state: RunState, cfg: dict, target: Color | None, p: pacing.Pace,
         h.breakdown["hold_cost"] = round(-cost, 1)
         h.reasons = wait_r + cost_r[-1:] + h.reasons
         out.append(h)
+        # The packet describes the board before Red. Keep the hold option intact.
+        if red_state and cmd.kind == "train" and cmd.fail_rate:
+            cmd = copy.copy(cmd)
+            settings = lookahead.settings(cfg)
+            zero = settings["wit_fail_zero" if cmd.id == "wit" else "fail_zero"]
+            cmd.fail_rate = min(cmd.fail_rate, max(0.0, settings["fail_slope"] * (zero - red_state.energy)))
         ab = score_command(cmd, red_state or state, cfg, target, press)
         act, act_r = active_value(color, cmd, state, cfg, with_energy=False)
         if color == Color.RED:
@@ -1548,9 +1581,12 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
     races = race_list(state, cfg)
     apply_classic_pace(state, cfg, recs, races)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
-    if cfg.get("advisor") == "experimental" and ranked:
-        from .wisdom_trial import rerank
-        rerank(state, ranked)
+    if ranked:
+        from .wisdom_trial import adjust_low_energy, rerank
+        if cfg.get("advisor") == "experimental":
+            rerank(state, ranked)
+        elif adjust_low_energy(state, ranked, _sec(cfg, "weights")["energy_low"]):
+            ranked.sort(key=lambda r: r.score, reverse=True)
     prefer_late_wit(state, cfg, ranked)
     apply_power_limit(state, cfg, ranked)
     from .events import advise_event, shard_value   # local: gm.events uses this module's value functions

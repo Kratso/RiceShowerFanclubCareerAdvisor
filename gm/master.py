@@ -189,6 +189,7 @@ class Master:
         self.skill_meta: dict[int, SkillMeta] = {}
         self.skill_groups: dict[int, list[int]] = {}
         self.skill_spark: dict[int, int] = {}      # skill group -> its white spark, as preset target keys (gm.spark_rating)
+        self.spark_skills: dict[int, int] = {}     # ordinary or enhanced preset key -> exact skill it hints
         self.card_skill_set: dict[int, list[tuple[int, int]]] = {}
         self.upgrades: dict[int, list[tuple[int, int, list[tuple[int, int, int]]]]] = {}
         self.upgrade_text: dict[int, str] = {}       # text_data 290: evolution condition texts
@@ -379,8 +380,10 @@ class Master:
                                   "where f.factor_type = 4 and e.target_type = 41 order by f.factor_group_id"):
                     if sid in self.skill_meta:
                         self.skill_spark.setdefault(self.skill_meta[sid].group, key - 20000)
+                        self.spark_skills[key - 20000] = sid
             except sqlite3.Error:
                 self.skill_spark = {}
+                self.spark_skills = {}
             for card, sid, rank in q("select c.id, a.skill_id, a.need_rank from card_data c "
                                      "join available_skill_set a on a.available_skill_set_id = c.available_skill_set_id"):
                 self.card_skill_set.setdefault(card, []).append((sid, rank))

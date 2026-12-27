@@ -139,6 +139,11 @@ class EventDB:
     def prior(self, story_id: int, ch: EventChoice) -> list[float] | None:
         """The published odds, matched to `ch`'s outcomes by their effects (None = none fit)."""
         rows = self._get(self.odds, story_id, ch.number)
+        if not rows and story_id == 501053516 and ch.number == 2 and len(ch.outcomes) == 2:
+            # Red-Hot Ramen Rumble! GameTora estimates a 10% Slow Metabolism risk.
+            bad = [any(e.kind == "status" and e.target == "4" for e in o) for o in ch.outcomes]
+            if sum(bad) == 1:
+                return [0.1 if risk else 0.9 for risk in bad]
         if not rows or len(rows) != len(ch.outcomes):
             return None
         free = list(range(len(rows)))

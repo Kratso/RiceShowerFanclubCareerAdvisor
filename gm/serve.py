@@ -118,6 +118,12 @@ def resume_events(folder: str | None, last: int = 60, max_age_h: float = 12) -> 
         if ev.offers or ev.training:
             ev.lineage = lineage
             ev.career_id = career_id
+            if ev.offers and ev.lottery_remaining and found and lineage and found.lineage == lineage:
+                if found.kind == "state":
+                    ev.offer_state = found.state
+                elif found.offers and all(o in ev.offers for o in found.offers):
+                    ev.offer_state = found.offer_state
+                    ev.rank_score = ev.rank_score or found.rank_score
             ev.at = f.stat().st_mtime
             found = ev
         elif ev.phase == "idle" and ev.kind != "finish":

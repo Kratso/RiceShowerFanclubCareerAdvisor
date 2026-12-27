@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from gm.eventdb import DB_PATH, connect, outcome_key, which_outcome  # noqa: E402
-from gm.events import EventTable, EventTracker, clean, fill_choices, gains  # noqa: E402
+from gm.events import EventTable, EventTracker, choice_position, clean, fill_choices, gains  # noqa: E402
 from gm.parse import default_master, parse_response  # noqa: E402
 from gm.runlog import read_packets  # noqa: E402
 
@@ -119,7 +119,8 @@ def observe(packets, table: EventTable, master) -> list[tuple]:
         ev = st.event if st is not None else None
         if ev is None or ev.event_id != o["event_id"] or not ev.is_choice or not st.run_id:
             continue
-        ch = next((c for c in ev.choices if c.number == o["choice_number"]), None)
+        position = choice_position(ev, o["choice_number"])
+        ch = next((c for c in ev.choices if c.number == position), None)
         if ch is not None and len(ch.outcomes) > 1:
             pick = (st, ch, pk.ns)
         tracker.last = None

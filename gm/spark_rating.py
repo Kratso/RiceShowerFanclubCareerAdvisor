@@ -1,5 +1,8 @@
 """Parent scoring inputs and shipped preset targets."""
 
+APTITUDE_GROUPS = {"short": 31, "mile": 32, "middle": 33, "long": 34,
+                   "nige": 21, "senko": 22, "sashi": 23, "oikomi": 24, "turf": 11, "dirt": 12}
+
 # Target keys are factor_id // 100 - 20000. The last two digits are stars.
 # Profiles and visible (rank score, rating in hundredths) in screenshot order.
 profiles = {

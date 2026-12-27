@@ -58,7 +58,8 @@ def _train(state: RunState, r, driver: str | None) -> str:
     icon = c.fragment
     if driver in ("fragments", "ancestors") and icon:
         n = "two " if icon.count >= 2 else "a "
-        return f"It gives {n}{icon.color.value.title()} shard{'s' if icon.count >= 2 else ''}, which your next Wisdom needs."
+        lead = "On success, it gives" if c.fail_rate else "It gives"
+        return f"{lead} {n}{icon.color.value.title()} shard{'s' if icon.count >= 2 else ''}, which your next Wisdom needs."
     if driver in ("wisdom", "active") and r.absorb is not None:
         return f"Your {r.absorb.value.title()} Wisdom is worth the most on this training."
     if driver in ("classic_pace", "late_wit"):

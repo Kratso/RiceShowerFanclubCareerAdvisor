@@ -9,7 +9,7 @@ scored like the main turn's race option, per race:
   false` goes back to `races.entry.grade_mult` x the flat `weights.race_base`;
 * fit: the trainee's distance and ground aptitude for the course (`races.entry.fit`): a
   B-or-worse course mostly loses, and so mostly misses the rewards;
-* expected fans across finishes while the run is behind its fan curve;
+* expected fans across finishes while behind Team Trials unique skill pace;
 * the trainee's secret events (gm.characters) and the run's result objectives for this race.
 
 Continues. After a race the client gets the replay (`race_scenario`: base64 gzip
@@ -102,7 +102,7 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
     rc = cfg.get("races") or {}
     mult = ev.race_bonus_mult(state)
     scale = mult / (1 + rc.get("reference_race_bonus", 25) / 100) if mult else 1.0
-    short = ev.fan_goal(state.turn, cfg) - state.fans
+    short = ev.fan_shortfall(state, cfg)
     objectives = ev.goal_objective_values(state, cfg)
     out = []
     for pid in sorted(state.races_on_offer):
@@ -129,7 +129,7 @@ def rank_races(state: RunState, cfg: dict) -> list[RaceOption]:
             why.append(f"{required:,} fans required ({state.fans:,} now)")
         if win_fans:
             bonus = f" with +{state.fan_bonus}% Fan Bonus" if state.fan_bonus else ""
-            gap = f" ({short:,.0f} behind the curve)" if short > 0 else ""
+            gap = f" ({short:,.0f} behind TT unique skill pace)" if short > 0 else ""
             why.append(f"≈{fans:,.0f} fans expected, ≈{win_fans:,.0f} for 1st{bonus}{gap}")
         if short > 0 and fans:
             bd["fans"] = min(fans, short) / 1000 * rc.get("fan_value_per_1000", 0)
@@ -211,8 +211,11 @@ def race_result(data: dict) -> RaceResult | None:
     or a scenario race's in `venus_data_set`). The trainee is the runner with a career id
     (`single_mode_chara_id`) and no trained-chara id; the rest are NPCs."""
     v = data.get("venus_data_set") if isinstance(data.get("venus_data_set"), dict) else {}
-    scenario = data.get("race_scenario") or v.get("race_scenario")
-    start = data.get("race_start_info") or v.get("race_start_info")
+    # On reconnect the outer start list can belong to an earlier career race
+    # while only the nested scenario race has a replay. Frame numbers are local.
+    race = data if data.get("race_scenario") and data.get("race_start_info") else v
+    scenario = race.get("race_scenario")
+    start = race.get("race_start_info")
     if not scenario or not isinstance(start, dict):
         return None
     me = [h for h in start.get("race_horse_data") or ()
@@ -221,7 +224,10 @@ def race_result(data: dict) -> RaceResult | None:
         return None
     try:
         orders = finish_orders(scenario)
-        finish = orders[me[0]["frame_order"] - 1]
+        frame = me[0].get("frame_order")
+        if not isinstance(frame, int) or not 1 <= frame <= len(orders):
+            return None
+        finish = orders[frame - 1]
     except (ValueError, struct.error, IndexError, KeyError, OSError, EOFError):
         return None
     return RaceResult(int(start.get("program_id") or 0), finish, len(orders))

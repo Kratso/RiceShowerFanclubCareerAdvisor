@@ -10,7 +10,8 @@ from unittest import mock
 
 from gm import lookahead as la
 from gm import planner as pl
-from gm.evaluate import advise
+from gm.evaluate import Recommendation, advise
+from gm.state import Command, FragmentIcon
 from gm.io import load_config, load_state
 from gm.mechanics import Color, Fragment, FragType, wisdom_color_from_full
 from gm.serialize import advice_to_dict
@@ -116,6 +117,18 @@ class ForwardModel(unittest.TestCase):
 
 
 class Wiring(unittest.TestCase):
+    def test_current_training_failure_leaves_tree_unchanged(self):
+        state = push_state(turn=47, colours=(R,) * 6)
+        cmd = Command("speed", "train", fail_rate=.52, fragment=FragmentIcon(R, FragType.SPD, 2))
+        rec = Recommendation(cmd, 0)
+        p = plan(turn=47)
+        self.assertEqual(pl.outline(state, CFG, rec, p)["ready"], .48)
+        cmd.fail_rate = 1
+        self.assertEqual(pl.tree_outcomes(rec, state, True), {pl.tree_key([R] * 6, R): 1.0})
+        self.assertEqual(pl.outline(state, CFG, rec, p)["ready"], 0)
+        rec.absorb = R
+        self.assertEqual(pl.tree_outcomes(rec, state, True), {pl.EMPTY: 1.0})
+
     def test_push_term_only_in_a_red_push(self):
         on, off = config(score=True), config(score=False)
         ordinary = load_state(ROOT / "examples" / "turn_classic_june.json")

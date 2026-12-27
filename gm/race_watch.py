@@ -12,6 +12,8 @@ from pathlib import Path
 from functools import lru_cache
 
 from .parse import default_master
+from .race_review import build_reviews, race_conditions
+from .ttlog import replay_key, round_start
 
 STYLES = {1: "Front", 2: "Pace", 3: "Late", 4: "End"}
 
@@ -147,20 +149,22 @@ def decode(scenario, start, master, mode=None):
             and 2 <= length <= 4096 and size == 4 + count * stride):
         raise ValueError("unsupported race layout")
     skip(pad)
-    frames = []
+    frames, samples = [], []
     for _ in range(length):
         t, = take("f")
         if t < 0 or (frames and t <= frames[-1][0]):
             raise ValueError("invalid race clock")
-        row = [t]
+        row, flags = [t], []
         for _ in range(count):
-            metres, speed, hp = take("f2xHH2x")
+            metres, speed, hp, rush, blocker = take("f2xHHbb")
             row.append([round(metres, 3), speed / 100, hp])
+            flags.append((rush, blocker))
         frames.append(row)
+        samples.append(flags)
 
     skip(take("i")[0])
     field = start.get("race_horse_data") or start.get("race_horse_data_array") or []
-    gates = {h["frame_order"]: h for h in field}
+    gates = {h["frame_order"]: h for h in field if isinstance(h, dict) and "frame_order" in h}
     runners = []
     for gate in range(1, count + 1):
         rank, spurt, finish = take("i14xf5xf")
@@ -171,19 +175,23 @@ def decode(scenario, start, master, mode=None):
         trainer = next((v.strip() for v in (h.get("trainer_name"), h.get("owner_trainer_name"))
                         if isinstance(v, str) and v.strip()), "")
         runners.append(dict(name=name, trainer=trainer, style=STYLES.get(h.get("running_style"), "—"),
-                            trainee=trainee, rank=rank + 1, finish=finish,
+                            trainee=trainee, mine=trainee or (mode == "Team Trials" and h.get("team_id") == 1),
+                            rank=rank + 1, finish=finish,
                             spurt=round(spurt, 3) if spurt > 0 else None))
 
     skip(take("i")[0])
-    events = []
-    for _ in range(take("i")[0]):
+    records = []
+    n_events, = take("i")
+    if not 0 <= n_events <= 4096:
+        raise ValueError("invalid race event count")
+    for _ in range(n_events):
         size, = take("h")
         when, kind, params = take("fbb")
-        if kind == 3 and params >= 2 and size >= 14:
-            index, skill = take("ii")
-            if 0 <= index < count:
-                events.append([when, index, master.skill_names.get(skill) or f"Skill {skill}"])
-            size -= 8
+        if kind in (3, 4, 5, 6) and 0 <= when <= frames[-1][0]:
+            if params < 0 or size < 6 + params * 4:
+                raise ValueError("invalid race event size")
+            records.append((when, kind, take(f"{params}i")))
+            size -= 4 * params
         skip(size - 6)
 
     program = start.get("program_id")
@@ -196,8 +204,24 @@ def decode(scenario, start, master, mode=None):
     if course:
         title += f" · {course[1]} m · {'Turf' if course[2] == 1 else 'Dirt'}"
     distance = course[1] if course else _finish_distance(frames, runners)
-    return dict(title=title, distance=distance, markers=course_markers(distance, cid),
-                runners=runners, frames=frames, events=sorted(events))
+    context = race_conditions(start, master.course_sets.get(cid))
+    events = build_reviews(runners, gates, frames, samples, records, distance, master, context)
+    race = dict(title=title, distance=distance, program=program if type(program) is int else 0,
+                markers=course_markers(distance, cid), runners=runners, frames=frames, events=events)
+    if mode == "Team Trials":
+        race["trial"] = replay_key(scenario)
+    return race
+
+
+def career_review(result, races, revision):
+    """Only link to a unique matching trainee in the result's own response."""
+    matches = [(index, h["review"]) for index, race in enumerate(races or ())
+               if race.get("program") == result["program"] and len(race["runners"]) == result["runners"]
+               for h in race["runners"] if h["trainee"] and h["rank"] == result["finish"]]
+    if len(matches) == 1:
+        index, review = matches[0]
+        return dict(revision=revision, index=index, activated=review["activated"], equipped=review["equipped"])
+    return None
 
 
 def _scenarios(body, parent=None, depth=0):
@@ -223,9 +247,8 @@ def _scenarios(body, parent=None, depth=0):
             for i, item in enumerate(value):
                 if not isinstance(item, dict):
                     continue
-                if (key == "race_result_array" and isinstance(starts, list)
-                        and i < len(starts) and item.get("race_scenario")):
-                    yield starts[i], item["race_scenario"], "Team Trials"
+                if key == "race_result_array" and isinstance(starts, list) and item.get("race_scenario"):
+                    yield round_start(starts, item, i) or {}, item["race_scenario"], "Team Trials"
                 else:
                     yield from _scenarios(item, start, depth + 1)
 

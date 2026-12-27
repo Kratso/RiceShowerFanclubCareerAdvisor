@@ -75,13 +75,33 @@ footer{padding:16px 22px;background:#131824;font-size:13px;color:var(--muted)}
 #matrix button{padding:5px 8px;overflow-wrap:anywhere}
 #matrix small{display:block}
 #offerPreset{max-width:100%}
+#offerInfo,#offerLegend{font-size:12px}
+#rolls summary,#reroll summary{cursor:pointer;color:var(--muted)}
+#reroll{font-size:13px;margin:10px 0}
+#reroll summary{padding:7px 0;border-block:1px solid var(--line)}
+#reroll summary span{white-space:nowrap;display:inline-block}
+#reroll strong{color:var(--mint);font-variant-numeric:tabular-nums}
+#reroll p{font-size:12px;max-width:80ch;margin:6px 0}
+#reroll .tags{font-size:12px;margin:6px 0}
+.scarce{font-size:11px;color:#ffcf80;font-weight:600;white-space:nowrap;margin-left:5px}
+#rolls .chip{flex-wrap:wrap;max-width:100%;overflow-wrap:anywhere}
+@media(max-height:200px){
+ #offerPage>section{display:none}
+ #offerPage h2{font-size:16px}
+ #offerPreset{max-width:49%;padding:5px 8px}
+ #rolls{margin:6px 0}
+ #reroll{font-size:11px;margin:4px 0}
+ #reroll summary{padding:4px 0}
+}
 @media(max-height:200px){#offerInfo,#offerName,#rolls .tags,#rolls details,#offerLegend{display:none}#rolls{display:flex}#rolls section{padding:4px;flex:1}#rolls strong{font-size:13px}}
 </style>
 <main>
 <header><div class="row"><i>✦</i><b>Rice Shower</b><span class="dim">/</span> Spark presets</div><div class="row" id="links"><a href="/?live=1">Live</a><a href="/presets" class="sel">Presets</a><a href="/reports">Reports</a></div></header>
 <div id="offerPage" hidden>
 <div class="between"><div><h2>Spark selection</h2><small id="offerName"></small></div><select id="offerPreset" aria-label="Compare preset"></select></div>
-<p id="offerInfo"></p><div id="rolls"></div><p id="offerLegend">Solid outlines mark must-have skills. Dashed outlines mark nice-to-haves.</p>
+<p id="offerInfo"></p><div id="rolls"></div>
+<details hidden id="reroll"><summary></summary><div></div></details>
+<p id="offerLegend">Solid outlines mark must-have skills. Dashed outlines mark nice-to-haves.</p>
 <section><div style="overflow:auto"><table id="matrix"></table></div></section>
 </div>
 <dialog id="transfer"><div class="between"><h2 id="transferTitle"></h2><button onclick="this.closest('dialog').close()">Close</button></div>
@@ -124,6 +144,19 @@ async function start(){
 const data=await request('/api/sparks');
 const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 let {people,names,skills}=data;
+function rosterCounts(){
+ const counts=new Map();
+ for(const v of people)for(const id of Object.keys(v.own))counts.set(+id,1+(counts.get(+id)||0));
+ return counts;
+}
+let owners=rosterCounts();
+function rarity(id,editor=false){
+ if(!people.length||!id)return '';
+ const n=owners.get(id)||0,rare=n/people.length<=.05;
+ const label=n? (rare?'Rare · ':'')+n+'/'+people.length : 'New';
+ if(!editor&&!rare)return '';
+ return `<small class="${rare?'scarce':''}" title="${n} of ${people.length} veterans carry this spark directly, at any star level">${editor&&!rare?n:label}</small>`;
+}
 function preset([must,nice]){
  return {must,nice,pinkMin:1,blueMin:1,gpPink:[],gpBlue:[],gpPinkMode:'Prefer',gpBlueMode:'Prefer',
          gpPinkMin:1,gpBlueMin:1,gpPinkWeight:0,gpBlueWeight:0,watch:[],green:[],pink:[],blue:[],pinkMode:'Prefer',blueMode:'Prefer',pinkWeight:0,blueWeight:0,greenWeight:0};
@@ -271,7 +304,6 @@ $('save').onclick=async()=>{
 for(const id of ['colors','white','gp'])$(id).onclick=()=>{tab=id;draw()};
 function changed(){dirty=true;draw()}
 const sparkName=k=>names[20000+k]||('Unknown spark '+k);
-const owned=k=>people.filter(v=>v.own[20000+k]).length;
 function setPriority(k,mode){
  for(const group of ['must','nice'])p[group]=p[group].filter(x=>x!==k);
  if(mode)p[mode].push(k);
@@ -279,12 +311,12 @@ function setPriority(k,mode){
 }
 function targetGroup(id,title,weight){
  return '<div class="group"><div class="between"><h3>'+title+' · '+p[id].length+'</h3><small>'+weight+'</small></div><div class="tags">'+
- p[id].map(k=>'<span class="chip '+id+'"><button title="Switch priority" onclick="setPriority('+k+',\''+(id==='must'?'nice':'must')+'\')">'+esc(sparkName(k))+' <small>'+owned(k)+'</small></button><button aria-label="Remove '+esc(sparkName(k))+'" onclick="setPriority('+k+')">×</button></span>').join('')+
+ p[id].map(k=>'<span class="chip '+id+'"><button title="Switch priority" onclick="setPriority('+k+',\''+(id==='must'?'nice':'must')+'\')">'+esc(sparkName(k))+rarity(20000+k,true)+'</button><button aria-label="Remove '+esc(sparkName(k))+'" onclick="setPriority('+k+')">×</button></span>').join('')+
  (p[id].length?'':'<small>No targets selected</small>')+'</div></div>';
 }
 const colors={pink:[11,12,31,32,33,34,21,22,23,24],blue:[1,2,3,4,5]};
 function renderEditor(){
- $('note').textContent=tab==='white'?'Click a target to switch priority. Numbers show how many veterans carry it directly.':'Match any selected option within each color. All required rules must pass. Grandparent rules are checked separately for each color.';
+ $('note').textContent=tab==='white'?'Click a target to switch priority. Counts include direct carriers only. New means none and Rare means up to 5% of your roster.':'Match any selected option within each color. All required rules must pass. Grandparent rules are checked separately for each color.';
  if(tab==='white'){
   $('editor').innerHTML='<div class="between"><div><h2>White sparks</h2><small>Weighted by inheritance chance</small></div><button class="primary" onclick="openLibrary()">＋ Add skills</button></div>'+
   targetGroup('must','Must-have','Full weight · 1×')+targetGroup('nice','Nice-to-have','Half weight · 0.5×')+
@@ -344,9 +376,104 @@ function rate(v,config){
  const bonus=rows.reduce((sum,row)=>sum+row.pink.value+row.blue.value,green.value);
  return {...v,rows,white,bonus,score:white+bonus,pink:rows[0].pink.k,blue:rows[0].blue.k,green:green.k,uniqueBonus:green.value};
 }
+// Sum over all eligible colour and star outcomes using the ranking rules above.
+// Excluded outcomes keep their probability mass, but never improve or place.
+function colorOdds(model,grandparents,config){
+ const bonuses=new Map(),blue=Object.entries(model.blue);
+ for(const [b,odds] of blue)for(const pink of model.pink){
+  for(const [i,bp] of odds.entries())for(const [j,pp] of model.pinkStars.entries()){
+   if(!bp||!pp)continue;
+   for(const [g,gp] of (model.green?model.stars:[1]).entries()){
+    const own={[b]:i+1,[pink]:j+1};
+    if(model.green)own[model.green]=g+1;
+    const r=rate({own,grandparents,points:{}},config);
+    if(r)bonuses.set(r.bonus,(bonuses.get(r.bonus)||0)+bp*pp*gp/(blue.length*model.pink.length));
+   }
+  }
+ }
+ return bonuses;
+}
+function nextRoll(model,config,active){
+ const {best,cutoff,cells}=active;
+ const colors=colorOdds(model,cells[0].roll.grandparents,config);
+ const missing=config.must.filter(k=>cells.every(c=>!c.roll.own[20000+k]));
+ const gain=1-missing.reduce((miss,k)=>miss*(1-(model.white[k]?.chance||0)),1);
+ const white=[];
+ let base=0;
+ for(const k of [...config.must,...config.nice]){
+  const row=model.white[k];
+  if(!row)continue;
+  const points=row.points.map(s=>config.must.includes(k)?s:s/2);
+  if(!row.chance){base+=points[0];continue}
+  white.push({points,odds:[1-row.chance,...model.stars.map(p=>p*row.chance)]});
+ }
+ let better=0,top=0;
+ function tally(score,probability){
+  for(const [bonus,p] of colors){
+   if(score+bonus>best+1e-10)better+=p*probability;
+   if(score+bonus>=cutoff-1e-10)top+=p*probability;
+  }
+ }
+ // Enumerate small presets exactly. Bound the work on long lists and keep
+ // repeated estimates stable when the page refreshes or a preset is revisited.
+ const sampled=white.length>7&&colors.size>0;
+ if(!colors.size)return {better,top,missing,gain,sampled};
+ if(!sampled){
+  function visit(i,score,probability){
+   if(i===white.length){tally(score,probability);return}
+   const {points,odds}=white[i];
+   for(let j=0;j<4;j++)if(odds[j])visit(i+1,score+points[j],probability*odds[j]);
+  }
+  visit(0,base,1);
+ }else{
+  let seed=8730421;
+  const samples=16384;
+  for(let i=0;i<samples;i++){
+   let score=base;
+   for(const {points,odds} of white){
+    seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+    let r=(seed>>>0)/4294967296,j=0;
+    while(j<3&&r>=odds[j])r-=odds[j++];
+    score+=points[j];
+   }
+   tally(score,1/samples);
+  }
+ }
+ return {better,top,missing,gain,sampled};
+}
+function renderReroll(active,config){
+ const panel=$('reroll'),{remaining,reroll:model}=offerData;
+ panel.hidden=true;
+ if(remaining==null)return;
+ if(!remaining){$('offerInfo').textContent+=' No rerolls left.';return}
+ if(!model||model.reason){
+  $('offerInfo').textContent+=' Reroll odds unavailable'+(model?.reason?' · '+model.reason:'')+'.';return;
+ }
+ const {better,top,missing,gain,sampled}=nextRoll(model,config,active);
+ const pct=(x,approx=false)=>x<.005&&(approx||x>1e-10)?'&lt;1%':
+    x>=.995&&(approx||x<1-1e-10)?'&gt;99%':Math.round(100*x)+'%';
+ const metric=(p,label,approx)=>`<span><strong>${pct(p,approx)}</strong> ${label}</span>`;
+ const stats=[metric(better,active.best<0?'qualify':'better rating',sampled)];
+ if(missing.length)stats.push(metric(gain,'new must-have'));
+ if(active.size>5)stats.push(metric(top,'top 5',sampled));
+ panel.querySelector('summary').innerHTML='Next roll estimate · '+stats.join(' · ');
+ const explanation=active.best<0?'Qualify means meeting every required color and star minimum.':
+  'Better means beating the best eligible roll shown here.';
+ const detail=missing.map(k=>metric(model.white[k]?.chance||0,esc(sparkName(k)))).join('');
+ panel.querySelector('div').innerHTML=`<p>${remaining} reroll${remaining===1?'':'s'} left. ${explanation}
+  ${active.size>5?'Top 5 includes ties against the current eligible roster.':''}
+  ${missing.length?'A new must-have is a direct spark missing from all current rolls, even if the new roll misses a color rule.':''}</p>
+  ${detail?'<div class="tags">'+detail+'</div>':''}
+  <p>Estimates use final stats, A/S aptitudes, rating, learned skills and six ancestors.
+  ${sampled?'Rating estimates use 16,384 repeatable samples.':'All modeled outcomes are weighted by their odds.'}</p>`;
+ panel.hidden=false;
+}
 function compareOffers(){
  const {offers,complete,catalogReady}=offerData, configs=allPresets();
- if(!offers.length){$('rolls').textContent='Waiting for the next spark selection…';return}
+ if(!offers.length){
+  $('rolls').textContent='Waiting for the next spark selection…';
+  $('reroll').hidden=true;$('matrix').innerHTML='';$('offerInfo').textContent=$('offerName').textContent='';return;
+ }
  const ordered=[...offers].sort((a,b)=>a.id-b.id);
  const options=Object.keys(configs);
  $('offerPreset').innerHTML=options.map(n=>`<option ${n===key?'selected':''}>${esc(n)}</option>`).join('');
@@ -358,12 +485,14 @@ function compareOffers(){
   const roster=catalogReady?people.map(v=>rate(v,config)).filter(Boolean):[];
   const cells=ordered.map(o=>{
    const r=catalogReady?rate(o,config):null;
-   return {roll:o,r,rank:r?1+roster.filter(x=>x.score>r.score).length:null};
+   return {roll:o,r,rank:r?1+roster.filter(x=>x.score>r.score+1e-10).length:null};
   });
   const best=Math.max(...cells.map(c=>c.r?.score??-1));
-  return {name,cells,size:roster.length+1,best};
+  const cutoff=name===key&&roster.length>=5?roster.sort((a,b)=>b.score-a.score)[4].score:0;
+  return {name,cells,size:roster.length+1,best,cutoff};
  });
  const active=matrix.find(m=>m.name===key)||matrix[0];
+ renderReroll(active,configs[active.name]);
  function badge(c,m){
   if(!catalogReady)return 'Unranked';
   if(!c.r)return complete?'Excluded':'Requirements unverified';
@@ -375,12 +504,13 @@ function compareOffers(){
    const k=Number(id),target=k-20000;
    const color=k<10?'blue':k<100?'pink':k>=100000?'mint':p.must.includes(target)?'must':p.nice.includes(target)?'nice':'';
    const label=names[k]||'Spark '+k;
-   return {order:color==='must'?1:color==='nice'?2:color?0:3,html:`<span class="chip ${color}">${esc(label)} ${'★'.repeat(n)}</span>`};
+   return {order:color==='must'?1:color==='nice'?2:color?0:3,html:`<span class="chip ${color}">${esc(label)} ${'★'.repeat(n)}${rarity(k)}</span>`};
   }).sort((a,b)=>a.order-b.order);
   return `<section class="pad ${top?'best':''}"><div class="between"><b>Roll ${v.id}</b><strong class="${top?'mint':''}">${badge(c,active)}</strong></div>
   <div class="between"><small>${c.r?(complete?'Rating ':'Estimated rating ')+c.r.score.toFixed(3):complete?'Required colors or stars missing':'Parent data incomplete'}</small><small class="mint">${top&&ordered.length>1?(active.cells.filter(x=>x.r?.score===active.best).length>1?'Tied':'Best fit'):''}</small></div>
   <div class="tags">${factors.filter(x=>x.order<3).map(x=>x.html).join('')}</div>
-  <details><summary>All ${factors.length} sparks</summary><div class="tags">${factors.map(x=>x.html).join('')}</div>${c.r?lineage(c.r):''}</details></section>`;
+  <details><summary>All ${factors.length} sparks</summary><div class="tags">${factors.filter(x=>x.order===3).map(x=>x.html).join('')}</div>
+  ${people.length?'<p>New · no direct copies. Rare · up to 5% of your roster, any star level.</p>':''}${c.r?lineage(c.r):''}</details></section>`;
  }).join('');
  $('matrix').innerHTML='<thead><tr><th>Preset</th>'+ordered.map(v=>'<th>Roll '+v.id+'</th>').join('')+'</tr></thead><tbody>'+
  matrix.map(m=>`<tr><td><button class="${m.name===key?'active':''}">${esc(m.name)}</button></td>${m.cells.map(c=>`<td class="${c.r&&c.r.score===m.best?'mint':''}">${badge(c,m)}${c.r?'<small>'+c.r.score.toFixed(3)+'</small>':''}</td>`).join('')}</tr>`).join('')+'</tbody>';
@@ -423,7 +553,7 @@ function refresh(){
  const found=skills.filter(s=>{
  if(Object.keys(filters).some(k=>$(k).value&&$(k).value!==s[k]))return false;
  if(scope==='spark'&&!(s.direct&&s.spark))return false;
- if(scope==='owned'&&!people.some(v=>v.own[s.spark?20000+s.spark:s.green]))return false;
+ if(scope==='owned'&&!owners.has(s.spark?20000+s.spark:s.green))return false;
  if(scope==='selected'&&!(p.must.includes(s.spark)||p.nice.includes(s.spark)||p.green.includes(s.green)||p.watch.includes(s.id)))return false;
  return (s.name+' '+s.sparkName+' '+s.description).toLowerCase().includes(q);
  }).sort((a,b)=>Number(b.name.toLowerCase().includes(q))-Number(a.name.toLowerCase().includes(q))||Number(b.direct)-Number(a.direct)||a.name.localeCompare(b.name));
@@ -432,7 +562,7 @@ function refresh(){
  const k=s.spark;
  const action=(c,id,label)=>`<button data-group="${c}" data-id="${id}" class="${p[c].includes(id)?'active':''}">${p[c].includes(id)?'✓ ':''}${label}</button>`;
  return `<div class="skill between"><div><b>${esc(s.name)}</b> <small style="display:inline">${esc(s.kind)}</small><small>${esc(s.description)}</small>
- <small class="mint">${k?'Spark · '+esc(s.sparkName):s.green?'Green · '+esc(names[s.green]):'No mapped spark · checklist only'}</small></div>
+ <small class="mint">${k?'Spark · '+esc(s.sparkName):s.green?'Green · '+esc(names[s.green]):'No mapped spark · checklist only'}${rarity(k?20000+k:s.green)}</small></div>
  <div class="row">${k?action('must',k,'Must')+action('nice',k,'Nice'):s.green?action('green',s.green,'Unique'):action('watch',s.id,'Track')}</div></div>`;
  }).join('')||'<p class="pad">No skills match these filters.</p>';
  $('list').scrollTop=0;
@@ -451,10 +581,15 @@ function showSource(){
 async function sync(force=false){
  try{
   const fresh=await request('/api/sparks?revision='+(force?-1:data.revision));
-  if(offerMode)offerData=await request('/api/sparks/offers');
+  if(offerMode){
+   const next=await request('/api/sparks/offers');
+   if(!fresh&&JSON.stringify(offerData)===JSON.stringify(next))return;
+   offerData=next;
+  }
   if(!fresh){if(offerMode)compareOffers();showSource();return}
   Object.assign(data,fresh);
   ({people,names,skills}=fresh);
+  owners=rosterCounts();
   if(!dirty){
    saved=fresh.saved;
    if(Object.hasOwn(saved,key))p={...preset([[],[]]),...structuredClone(saved[key])};

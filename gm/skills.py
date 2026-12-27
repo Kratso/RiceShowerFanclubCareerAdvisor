@@ -4,6 +4,7 @@ The shop opens on the client without a packet; what it offers comes with every t
 
 * hinted skills (`skill_tips_array`, by skill group and rarity, with the hint level);
 * the trainee's own skills (master.mdb `available_skill_set`, by talent rank);
+* removing a negative skill already held (a purchase of its id removes the penalty);
 * a higher tier needs the lower ones in its group (○ before ◎, white before gold: `group_rate`).
 
 Price = base cost (`single_mode_skill_need_point`) x (1 - hint discount), floored per skill
@@ -85,7 +86,7 @@ def sp_spent(state: RunState, m=None) -> int:
     each owned skill is priced as it was bought; the unique skill (rarity 3+) came free."""
     m = m or _m()
     return sum(price(s, state, m) for s in state.learned_skills
-               if s in m.skill_meta and m.skill_meta[s].rarity < 3)
+               if s in m.skill_meta and m.skill_meta[s].rarity < 3 and m.skill_meta[s].group_rate > 0)
 
 
 def hint_level(sid: int, state: RunState, m=None) -> int:
@@ -260,17 +261,23 @@ class Evolution:
         return all(any(c.met or counts_toward(c.text, 0) is not None for c in g) for g in self.groups)
 
 
+def _evolution_base(m, card_id, rank):
+    bases = [b for b, r in m.card_skill_set.get(card_id, ()) if r == rank]
+    return bases[0] if len(bases) == 1 else None
+
+
 def evolutions(state: RunState, m=None) -> list[Evolution]:
     m = m or _m()
     prog = {cid: (cur, tot) for cid, cur, tot in state.skill_upgrades}
     out = []
     for sid, rank, conds in m.upgrades.get(state.card_id, ()):
+        if sid in state.learned_skills:
+            continue
         groups: dict[int, list[Condition]] = {}
         for num, _sub, cid in conds:
             cur, tot = prog.get(cid, (0, 0))
             groups.setdefault(num, []).append(Condition(cid, m.upgrade_text.get(cid, str(cid)), cur, tot))
-        bases = [b for b, r in m.card_skill_set.get(state.card_id, ()) if r == rank]
-        base = bases[0] if len(bases) == 1 else None
+        base = _evolution_base(m, state.card_id, rank)
         out.append(Evolution(sid, m.skill_names.get(sid, str(sid)), rank, list(groups.values()),
                              state.talent_level >= rank, base, m.skill_names.get(base, "") if base else "",
                              base is None or base in state.learned_skills))
@@ -357,8 +364,21 @@ class SkillOption:
     spark_target: str = ""                           # that spark in the run's preset: must | nice
 
 
+def held_tiers(state, m):
+    """Include prerequisites replaced by a higher tier, even if its hint remains."""
+    held = set(state.learned_skills)
+    for evolved, rank, _ in m.upgrades.get(state.card_id, ()):
+        if evolved in held and (base := _evolution_base(m, state.card_id, rank)):
+            held.add(base)
+    for sid in tuple(held):
+        meta = m.skill_meta.get(sid)
+        if meta and meta.group_rate > 1:
+            held.update(s for s in m.skill_groups.get(meta.group, ()) if 0 < m.skill_meta[s].group_rate < meta.group_rate)
+    return held
+
+
 def offered(state: RunState, m=None) -> set[int]:
-    """Skills the shop lists now (not learned): hinted ones and the trainee's own skills."""
+    """Purchasable skills, including the option to remove an existing penalty."""
     m = m or _m()
     out = set()
     tipped = {k for k, v in state.skill_tips.items() if v is not None}
@@ -373,18 +393,24 @@ def offered(state: RunState, m=None) -> set[int]:
     for sid in list(out):                            # a higher tier brings its lower tiers into the shop
         meta = m.skill_meta[sid]
         out.update(s for s in m.skill_groups.get(meta.group, ()) if 0 < m.skill_meta[s].group_rate < meta.group_rate)
-    return {s for s in out if s not in state.learned_skills and m.skill_cost.get(s)}
+    out -= held_tiers(state, m)
+    out.update(s for s in state.learned_skills if s in m.skill_meta and m.skill_meta[s].group_rate < 0)
+    return {s for s in out if m.skill_cost.get(s)}
 
 
 def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
     m = m or _m()
+    held = held_tiers(state, m)
     evos = evolutions(state, m)
     base = {}
     for sid in offered(state, m):
         f, fwhy = fit(sid, state, cfg, m)
         e, ewhy = effect_mult(sid, state, cfg, m)
         base[sid] = (tier_value(sid, cfg, m) * f * e, [ewhy] + ([fwhy] if fwhy else []))
-    bonus = evolution_bonuses({s: (v, price(s, state, m)) for s, (v, _w) in base.items()}, state, cfg, evos, m)
+    removals = {s for s in base if m.skill_meta[s].group_rate < 0}
+    bonus = evolution_bonuses({s: (v, price(s, state, m)) for s, (v, _w) in base.items() if s not in removals},
+                              state, cfg, evos, m)
+    names = {s: ("Remove " if s in removals else "") + m.skill_names.get(s, str(s)) for s in base}
     out = []
     for sid, (v, why) in base.items():
         meta = m.skill_meta[sid]
@@ -392,12 +418,13 @@ def options(state: RunState, cfg: dict, m=None) -> list[SkillOption]:
             v += bonus[sid][0]
             why = why + ["evolution · " + bonus[sid][1]]
         needs = [s for s in m.skill_groups.get(meta.group, ())
-                 if 0 < m.skill_meta[s].group_rate < meta.group_rate and s not in state.learned_skills]
+                 if (0 < m.skill_meta[s].group_rate < meta.group_rate and s not in held)
+                 or (meta.group_rate > 0 and s in removals)]
         p = price(sid, state, m)
-        out.append(SkillOption(sid, m.skill_names.get(sid, str(sid)), p,
+        out.append(SkillOption(sid, names[sid], p,
                                hint_level(sid, state, m), round(v, 3), needs, why,
                                p + sum(price(n, state, m) for n in needs),
-                               [m.skill_names.get(n, str(n)) for n in needs]))
+                               [names.get(n, m.skill_names.get(n, str(n))) for n in needs]))
     if m.skill_grade:
         from . import rating
         steps = rating.option_values(out, state, m)
@@ -441,20 +468,49 @@ def tt_values(opts, state: RunState, cfg: dict, m=None) -> dict | None:
     mod = activation.model(m)
     slot, style, distance, wit = tt_context(state, cfg)
     r = activation.rates(cfg)
-    act = rating.option_steps(opts, state, m, lambda s, _lv: r["per_base_point"] * mod.expected_points(s, slot, style, wit, distance))
+    def activation_value(s, _level):
+        if m.skill_meta[s].group_rate < 0:
+            return 0.0  # removing a penalty restores rating, it doesn't award an activation
+        return r["per_base_point"] * mod.expected_points(s, slot, style, wit, distance)
+
+    act = rating.option_steps(opts, state, m, activation_value)
     rat = rating.option_values(opts, state, m) if m.skill_grade else {}
     return {"act": act, "score": {k: v + r["points_per_rating"] * rat.get(k, 0.0) for k, v in act.items()},
             "slot": slot, "style": style, "wit": wit, "rates": r}
 
 
+@dataclass(frozen=True)
+class SkillRules:
+    """Career preferences. Required tiers can still be upgraded."""
+    required: frozenset[int] = frozenset()
+    excluded: frozenset[int] = frozenset()
+
+    def reservation(self, opts):
+        by = {o.id: o for o in opts}
+        if (self.required | self.excluded) - by.keys():
+            raise ValueError("The shop changed. Check the latest list.")
+        needed = set(self.required)
+        for sid in self.required:
+            needed.update(by[sid].needs)
+        if needed - by.keys():
+            raise ValueError("A required prerequisite is unavailable.")
+        for sid in needed & self.excluded:
+            raise ValueError(f"{by[sid].name} is needed by a required skill. Set one to Auto first.")
+        return sum(by[s].price for s in needed)
+
+
 def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
-         values: dict[int, float] | None = None) -> list[SkillOption]:
+         values: dict[int, float] | None = None, *, rules: SkillRules = SkillRules()) -> list[SkillOption]:
     """The best set of skills for `sp` SP (default: SP now): per group, buy tiers in order
     (a tier's lower tiers come with it), maximising the total value: each option's `value`,
-    or `values[id]` when given (gm.rating.option_values: the rating list)."""
+    or `values[id]` when given (gm.rating.option_values: the rating list).
+    A required group has no skip option. An excluded tier blocks every upgrade
+    above it. Return no suggested purchases if the requirements exceed the budget."""
     m = m or _m()
     sp = state.skill_pts if sp is None else sp
     opts = opts if opts is not None else options(state, cfg, m)
+    if (rules.required or rules.excluded) and rules.reservation(opts) > sp:
+        return []
     by = {o.id: o for o in opts}
     groups: dict[int, list[SkillOption]] = {}
     for o in opts:
@@ -462,8 +518,11 @@ def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
     choices = []                                     # per group: [(cost, value, [options])]
     for grp, os_ in groups.items():
         chain = sorted(os_, key=lambda o: m.skill_meta[o.id].group_rate)
+        required = rules.required.intersection(o.id for o in chain)
         alts, cost, val, picked = [], 0, 0.0, []
         for o in chain:
+            if o.id in rules.excluded:
+                break
             extra = [by[n] for n in o.needs if n in by and by[n] not in picked]
             if len(extra) != len([n for n in o.needs if n not in {p.id for p in picked}]):
                 break                                # a lower tier the shop doesn't offer
@@ -471,18 +530,21 @@ def plan(state: RunState, cfg: dict, sp: int | None = None, opts=None, m=None,
                 cost += x.price
                 val += values.get(x.id, 0.0) if values is not None else x.value
                 picked.append(x)
-            alts.append((cost, val, list(picked)))
-        if alts:
-            choices.append(alts)
+            if not required or required.issubset(x.id for x in picked):
+                alts.append((cost, val, list(picked)))
+        if alts or required:
+            choices.append((bool(required), alts))
     best = {0: (0.0, [])}                            # cost -> (value, picks)
-    for alts in choices:
-        nxt = dict(best)
+    for required, alts in choices:
+        nxt = {} if required else dict(best)
         for c0, (v0, p0) in best.items():
             for c, v, p in alts:
                 cc = c0 + c
-                if cc <= sp and v > 0 and (cc not in nxt or nxt[cc][0] < v0 + v):
+                if cc <= sp and (required or v > 0) and (cc not in nxt or nxt[cc][0] < v0 + v):
                     nxt[cc] = (v0 + v, p0 + p)
         best = _prune(nxt)
+        if not best:
+            return []
     _v, picks = max(best.values(), key=lambda t: t[0])
     if values is not None:
         return sorted(picks, key=lambda o: (-values.get(o.id, 0.0), o.price))
@@ -546,7 +608,7 @@ class ParentGoal:
 
 def _prune(table: dict) -> dict:
     """Keep only entries that beat every cheaper one."""
-    out, top = {}, -1.0
+    out, top = {}, -math.inf
     for c in sorted(table):
         if table[c][0] > top + 1e-9:
             out[c], top = table[c], table[c][0]
@@ -567,13 +629,15 @@ class SkillAdvice:
     parent: dict | None = None                                     # preset, parents known, sparks to expect per list
     objective: str = "activity"                                    # what end_plan maximises: activity | tt
     tt: dict | None = None                                         # TT slot, style, Wit and rates (objective tt)
+    rules: SkillRules = SkillRules()
+    reserved: int = 0
+    automatic: SkillAdvice | None = None                            # baseline for this exact shop
 
 
 def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     m = _m()
     if not m.skill_meta:
         return None
-    c = _cfg(cfg)
     try:
         from . import evaluate as ev
         sp_end = max(ev.stat_model(state, cfg).sp_projected, state.skill_pts)
@@ -582,13 +646,28 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     if state.turn >= cal.GM_TURN:
         sp_end = state.skill_pts + (state.ending_sp_left if state.final_phase else 0)
     opts = options(state, cfg, m)
+    return _purchase_lists(state, cfg, sp_end, opts, m, SkillRules())
+
+
+def customize(state, cfg, automatic: SkillAdvice, rules: SkillRules) -> SkillAdvice:
+    """Reuse the live shop, prices, and budget when only the user's choices change."""
+    if not rules.required and not rules.excluded:
+        return automatic
+    result = _purchase_lists(state, cfg, automatic.sp_end, automatic.options, _m(), rules)
+    result.automatic = automatic
+    return result
+
+
+def _purchase_lists(state, cfg, sp_end, opts, m, rules):
+    c = _cfg(cfg)
+    reserved = rules.reservation(opts)
     objective, values, tt = "activity", None, None
     if getattr(_goal(state, cfg), "kind", "") == "tt":
         tt = tt_values(opts, state, cfg, m)
         if tt:                       # Team Trials: TT points per session, rating included at its measured rate
             objective, values = "tt", tt["score"]
     worth = (lambda o: o.tt_score) if objective == "tt" else (lambda o: o.value)
-    end = plan(state, cfg, sp_end, opts, m, values=values)
+    end = plan(state, cfg, sp_end, opts, m, values=values, rules=rules)
     now, why = [], ""
     bn = c["buy_now"]
     next_race = next((t for t in SCENARIO_RACE_TURNS if t >= state.turn), None)
@@ -616,17 +695,18 @@ def advise(state: RunState, cfg: dict) -> SkillAdvice | None:
     rplan = []
     if m.skill_grade:                # the rating list, live: what rate maxxing would buy with the SP at T78
         from . import rating
-        rplan = plan(state, cfg, sp_end, opts, m, values=rating.option_values(opts, state, m))
+        rplan = plan(state, cfg, sp_end, opts, m, values=rating.option_values(opts, state, m), rules=rules)
     pplan, parent = [], None
     if m.skill_spark:                # the parent list: the white sparks the run's preset wants
         from . import rating
         goal = ParentGoal(cfg, m)
-        for o in opts:
-            o.spark, o.spark_target = goal.chance(o.id), goal.wanted(o.id)
-        pplan = plan(state, cfg, sp_end, opts, m, values=rating.option_steps(opts, state, m, goal.value))
+        if not rules.required and not rules.excluded:   # edits reuse the annotated automatic shop
+            for o in opts:
+                o.spark, o.spark_target = goal.chance(o.id), goal.wanted(o.id)
+        pplan = plan(state, cfg, sp_end, opts, m, values=rating.option_steps(opts, state, m, goal.value), rules=rules)
         parent = {"preset": goal.name if goal.target else None, "complete": goal.complete,
                   "sparks": {"goal": goal.outlook(state, end), "rating": goal.outlook(state, rplan),
                              "parent": goal.outlook(state, pplan)}}
     tt_info = None if tt is None else {k: tt[k] for k in ("slot", "style", "wit", "rates")}
     return SkillAdvice(state.skill_pts, sp_end, end, now, why, evolutions(state, m), rplan, opts,
-                       pplan, parent, objective, tt_info)
+                       pplan, parent, objective, tt_info, rules, reserved)

@@ -8,7 +8,7 @@ from .paths import ROOT
 
 
 @lru_cache(maxsize=1)
-def _rewards():
+def rewards():
     try:
         return json.loads((ROOT / "data/chain_rewards.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -18,7 +18,7 @@ def _rewards():
 def _step_value(story, final, state, cfg, master, skills):
     from .evaluate import energy_price, skill_relevance, sp_weight
     from .targets import stat_value
-    row = _rewards().get(str(story))
+    row = rewards().get(str(story))
     if not row:
         return 30.0 if final else 15.0
     value = row.get("skill_point", 0) * sp_weight(state, cfg)

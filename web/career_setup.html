@@ -79,6 +79,12 @@ body.running main>:not(#insights){display:none}
 #deckChains{background:#101722;padding:12px;border-radius:9px;margin:9px 0}
 #deckChains .row{margin:8px 0}
 #deck{display:flex;flex-wrap:wrap;gap:5px;margin:9px 0}
+#coverage {display:block;text-align:left;background:#312919;border:1px solid #69532a;color:var(--gold);
+  font-size:12px;padding:6px 9px;margin:6px 0;max-width:100%;overflow-wrap:anywhere}
+#coverage[hidden],#insights.calendar #coverage{display:none}
+#coverage:hover{border-color:var(--gold)}
+@media(max-width:550px){#coverage .which{display:none}}
+#insights .gapName{color:var(--gold)}
 #insights details{margin:0;border-top:1px solid var(--line);padding:10px 0}
 #insights summary{color:inherit;list-style:none}
 #insights summary:hover{color:var(--mint)}
@@ -107,7 +113,9 @@ body.running main>:not(#insights){display:none}
 <section>
 <div class="between"><b id="signal" class="mint"></b><button id="follow">Plan manually</button></div>
 <label id="runChoice" hidden>Spark preset<select id="runPreset"></select></label>
-<div id="deck"></div><div id="deckChains" hidden></div>
+<div id="deck"></div>
+<button id="coverage" hidden aria-controls="panel"></button>
+<div id="deckChains" hidden></div>
 <div class="between"><div id="tabs" class="switch"></div><small id="evidence"></small></div>
 <div id="agendaTools" class="between" hidden><b id="agendaStatus" role="status"></b><select id="agendaSource" aria-label="Agenda source"><option value="">Live agenda</option></select></div>
 <div id="panel"></div>
@@ -372,6 +380,7 @@ function paint(){
  $('family').hidden=tab!=='parents';
  $('phase').parentElement.hidden=tab!=='parents';
  $('panel').innerHTML='';
+ $('coverage').hidden=true;
  if(!d)return;
  if(d.error){
   $('deck').replaceChildren();
@@ -382,6 +391,20 @@ function paint(){
  }
  $('evidence').textContent=d.loading?'Reading past runs…':d.size+' previous runs · '+(running?'Confirmed lineup':'Grandmasters estimate');
  $('deck').innerHTML=d.deck.map((s,i)=>`<span class="chip ${d.friend&&i===d.deck.length-1?'pink':'blue'}">${d.friend&&i===d.deck.length-1?'Friend · ':''}${esc(s)}</span>`).join('');
+ const gaps=new Set(!running && !disconnected && d.complete && d.deck.length===6 ? d.gaps : []);
+ if(gaps.size){
+  const names=d.must.filter(r=>gaps.has(r.sid)).map(r=>r.name);
+  const label=gaps.size===1?'1 must-have has no known source':gaps.size+' must-haves have no known source';
+  $('coverage').innerHTML=label+'<span class="which"> · '+esc(names.slice(0,2).join(', '))+(names.length>2?' +'+(names.length-2):'')+'</span> ›';
+  $('coverage').title=names.join(', ')+'. No matching deck hint, known chain, family spark or trainee skill. Other events can still help.';
+  $('coverage').hidden=false;
+  $('coverage').onclick=()=>{
+   tab='must';
+   shown.add(gaps.values().next().value);
+   paint();
+   $('panel').querySelector('.gapName')?.scrollIntoView({block:'center'});
+  };
+ }
  const chained=d.steps.map((n,i)=>n?'<span class="chip">'+esc(d.deck[i].replace(/^\[[^\]]*\]\s*/,''))+' <b class="mint">'+(running?'?':'0')+'/'+n+'</b></span>':'').filter(Boolean);
  $('deckChains').hidden=!d.deck.length;
  $('deckChains').innerHTML='<b>Deck chains</b><div class="row">'+chained.join('')+'</div><small>'+(chained.length?(running?'Independent training does not report individual chain steps.':'Chain progress starts with the normal career.'):'No multi-step support chains found in this deck.')+'</small>';
@@ -404,8 +427,8 @@ function paint(){
  $('panel').innerHTML=`<div class="between"><h2>Skill forecast</h2><b class="mint">${list.reduce((s,r)=>s+r.total,0).toFixed(2)} / ${list.length} expected hints</b></div>
  <p style="margin:5px 0 12px">${d.complete?'':'Incomplete family · inspiration excluded. '}${d.deck.length<6?'Partial deck · known cards only. ':''}Estimated chance of at least one hint. Select a skill for sources.</p>
  <div class="line label"><span>Skill</span><span>Inspire</span><span>Event</span><span>Card</span><span>Any</span></div>
- ${list.map(r=>`<details data-skill="${r.sid}" ${shown.has(r.sid)?'open':''}><summary class="line"><b>› ${esc(r.name)}</b>${r.parts.map((x,i)=>'<span class="'+['blue','pink','gold'][i]+'">'+(i===0&&!d.complete?'—':chance(x))+'</span>').join('')}<b class="mint">${chance(r.total)}</b></summary>
- <div class="sources"><b class="blue">Inspirations</b> · ${r.carriers.map(([i,name,s,x])=>labels[i]+' · '+esc(name)+' '+s+'★ '+pct(x)).join(' / ')||'No known carrier'}<br>
+ ${list.map(r=>`<details data-skill="${r.sid}" ${shown.has(r.sid)?'open':''}><summary class="line"><b class="${gaps.has(r.sid)?'gapName':''}">› ${esc(r.name)}</b>${r.parts.map((x,i)=>'<span class="'+['blue','pink','gold'][i]+'">'+(i===0&&!d.complete?'—':chance(x))+'</span>').join('')}<b class="mint">${chance(r.total)}</b></summary>
+ <div class="sources">${gaps.has(r.sid)?'<div class="gold">No matching deck hint, known chain, family spark or trainee skill. Other events can still help.</div>':''}<b class="blue">Inspirations</b> · ${r.carriers.map(([i,name,s,x])=>labels[i]+' · '+esc(name)+' '+s+'★ '+pct(x)).join(' / ')||'No known carrier'}<br>
  <b class="pink">Events</b> · Seen in ${r.events} of ${d.size} runs. Weighted by trainee, deck and priority.<br>
  <b class="gold">Support hints</b> · ${r.support.map(([name,h,n,x])=>esc(name)+' '+h+'/'+n+' runs · '+pct(x)).join(' / ')||'No matching card in known deck'}<br>
  <small>Any source in ${r.seen} of ${d.size} previous runs</small></div></details>`).join('')||'<p>No skills selected.</p>'}
@@ -426,11 +449,13 @@ function updateInsights(force=false){
  const body=running?{}:{trainee:trainee(),parents:f?f.parents:[selected[0]?.id,selected[1]?.id],deck:frame?.deck||[],friend:frame?.friend,agenda:agendaSource()||lastAgenda,preset:$('preset').value};
  const key=JSON.stringify(body);
  if(!force&&key===requestKey){paint();return}
+ const clearGaps=key!==requestKey && report?.gaps?.length;
+ if(clearGaps)report={...report,gaps:[]};
  requestKey=key;
  clearTimeout(retry);
  const id=++ticket;
  // Keep the previous forecast mounted while live snapshots refresh.
- if($('insights').dataset.tab!==tab)paint();
+ if(clearGaps||$('insights').dataset.tab!==tab)paint();
  else agendaLabel();
  $('insights').setAttribute('aria-busy','true');
  fetch('/api/setup-forecast',{method:'POST',signal:AbortSignal.timeout(10000),headers:{'Content-Type':'application/json'},body:key}).then(r=>r.json()).then(d=>{

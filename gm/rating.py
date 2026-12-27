@@ -124,6 +124,9 @@ def with_purchase(held: dict[int, int], bought, master: Master) -> dict[int, int
     """The skills held after buying `bought` (ids), tier replacement applied."""
     out = dict(held)
     for sid in sorted(bought, key=lambda s: getattr(master.skill_meta.get(s), "group_rate", 0)):
+        if (meta := master.skill_meta.get(sid)) and meta.group_rate < 0:
+            out.pop(sid, None)
+            continue
         for r in replaced_by(sid, out, master):
             out.pop(r, None)
         out[sid] = 1
@@ -157,6 +160,9 @@ def option_steps(opts, state, master: Master, value) -> dict[int, float]:
     out = {}
     for o in opts:
         meta = master.skill_meta.get(o.id)
+        if meta is not None and meta.group_rate < 0:
+            out[o.id] = -value(o.id, held[o.id]) if o.id in held else 0.0
+            continue
         below = 0.0
         if meta is not None:
             lower = [s for s in master.skill_groups.get(meta.group, ())

@@ -113,14 +113,14 @@ def event_screens(rows: list[runlog.EventRow]) -> list[Screen]:
             return Option(f"#{c.number} {', '.join(c.effects) or '?'}", c.score, list(c.reasons), dict(c.breakdown))
         scored = [c for c in r.ranked if c.score is not None]
         mine = next((c for c in r.ranked if c.number == r.player), None)
-        if r.advisor is None:
+        if r.advisor is None or r.player is None:
             st, lost = "unscored", None
         else:
             lost = None if r.gap is None else round(r.gap, 1)
             st = status_of(r.advisor == r.player, lost)
         out.append(Screen("event", r.run_id, r.ns, r.turn, r.name, opt(scored[0]) if scored else None,
                           opt(scored[1]) if len(scored) > 1 else None,
-                          f"#{r.player} {r.effects.get(r.player, '')}",
+                          f"#{r.player} {r.effects.get(r.player, '')}" if r.player is not None else "Unknown choice",
                           opt(mine) if mine is not None and mine.score is not None else None, st, lost,
                           f"{r.n} choices, outcomes from {r.source}", state_json(r.state)))
     return out

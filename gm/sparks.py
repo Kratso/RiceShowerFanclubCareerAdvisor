@@ -226,7 +226,7 @@ class SparkStore:
                     roster[key] = matches[0]
             return [roster.get(a), roster.get(b)]
 
-    def offer_data(self, lineage, offers, rentals=(), rental_ids=None):
+    def offer_data(self, lineage, offers, rentals=(), rental_ids=None, *, reroll=None):
         """Treat each roll as a future parent, using the current trainee's two legacies."""
         with self.lock:
             card, a, b = lineage or (0, None, None)
@@ -238,9 +238,16 @@ class SparkStore:
                     for o in offers if isinstance(o, dict) and o.get("lottery_id") and o.get("factor_info_array")]
             cards = {int(i): s for i, s in self.catalog.get("cards", {}).items()}
             names = {int(i): s for i, s in self.catalog.get("names", {}).items()}
-            return {"offers": rank_inputs(rows, cards, names),
-                    "catalogReady": bool(names),
-                    "complete": bool(names and a and b and all(legacies) and a != b)}
+            result = {"offers": rank_inputs(rows, cards, names),
+                      "catalogReady": bool(names),
+                      "complete": bool(names and a and b and all(legacies) and a != b)}
+            if reroll and reroll["remaining"] is not None:
+                result["remaining"] = reroll["remaining"]
+                if result["remaining"] and result["complete"]:
+                    from gm.reroll import forecast
+                    result["reroll"] = forecast(reroll["state"], reroll["score"], lineage, legacies,
+                                                result["offers"])
+            return result
 
     def import_presets(self, entries):
         """Validate the entire batch before writing. Imports never replace an existing preset."""

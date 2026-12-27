@@ -1,0 +1,183 @@
+// From project root, run node tests/race_review.cjs with Playwright and Chrome.
+// All response data is synthetic. No live server, saved recordings or probe needed.
+const {chromium}=require("playwright");
+const {execFileSync}=require("node:child_process");
+const {existsSync}=require("node:fs");
+const assert=require("node:assert/strict");
+const venv=process.platform==="win32"?".venv/Scripts/python.exe":".venv/bin/python";
+const python=process.env.PYTHON || (existsSync(venv)?venv:"python");
+const sample=JSON.parse(execFileSync(python,["-B","-c",`
+import json
+from types import SimpleNamespace
+from tests.test_race_review import replay, start, database
+from tests.test_trial_history import match
+from gm.race_watch import decode, career_review
+from gm.trial_history import extract_trials, summarize
+from gm.io import load_config, load_state
+from gm.evaluate import advise
+from gm.serialize import advice_to_dict
+from gm.racelist import RaceResult
+m=database()
+m.card_names={}
+m.chara_names.update({1001:'Runner A',1002:'Runner B',1003:'Runner C'})
+m.skill_trigger={11:("", "weather==2",False)}
+m.skill_meta[11]=SimpleNamespace(category=0,condition="weather==2")
+race=decode(replay(),dict(start(),weather=1),m)
+race['runners'][1]['trainer']='<img src=x onerror=alert(1)>'
+races=[decode(replay(),{},m),race]
+team=match(6,build=2)
+team["race_result_array"][0]["race_scenario"]=replay()
+races.append(decode(replay(),team["race_start_params_array"][0],m,"Team Trials"))
+obs=[]
+for i in range(7):
+    results=[team if i==6 else match(i,build=2) if i>=3 else match(i,(21000,17000,16000)),match(i,slot=3)]
+    for body in results: obs.extend((i,t) for t in extract_trials(body))
+cfg=load_config()
+s=load_state('examples/turn_classic_june.json')
+s.race_result=RaceResult(77,1,3)
+d=advice_to_dict(s,advise(s,cfg),cfg)
+d['race_result']['review']=career_review(d['race_result'],races,"42")
+print(json.dumps(dict(races=races, trials=summarize(obs,m,{races[2]["trial"]}), advice=d)))
+`],{encoding:"utf8"}));
+
+(async()=>{
+  const browser=await chromium.launch({channel:"chrome",headless:true});
+  const errors=[];
+  let clock=null, revision="42", calls=0, trials=sample.trials;
+  const make=async(width,url)=>{
+    const p=await browser.newPage({viewport:{width,height:820}});
+    p.setDefaultTimeout(4500);
+    p.on("pageerror",e=>errors.push(e.message));
+    await p.addInitScript(()=>{window.WebSocket=class{constructor(){window.socket=this}}});
+    await p.route("**/*",route=>{
+      const u=new URL(route.request().url());
+      if(u.origin!=="http://localhost")return route.abort();
+      if(["/","/races"].includes(u.pathname))return route.fulfill({path:u.pathname==="/"?"web/index.html":"web/races.html",contentType:"text/html"});
+      if(u.pathname==="/api/races/trials"){
+        calls++;
+        return trials?route.fulfill({json:trials}):route.fulfill({status:503});
+      }
+      if(u.pathname==="/api/races")return route.fulfill({json:{revision,clock:u.searchParams.get("follow")==="true"?clock:null,
+        races:u.searchParams.get("revision")===revision?[]:sample.races}});
+      return route.abort();
+    });
+    await p.goto("http://localhost"+url);
+    return p;
+  };
+  const fits=async p=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth &&
+    [...document.querySelectorAll("dialog[open]")].every(d=>d.scrollWidth<=d.clientWidth)),"overflow at "+p.viewportSize().width);
+  try{
+    for(const width of [1240,360]){
+      const p=await make(width,"/races?review=42&race=1");
+      await p.waitForSelector("#review");
+      assert.equal(await p.inputValue("#race"),"1");
+      assert.equal(await p.textContent("#clock"),"10.00s");
+      assert(!await p.isChecked("#follow"));
+      assert.match(await p.textContent("#metrics"),/1 \/ 3.*≈400.*\+100\.0 m.*≈5\.0s.*≈2\.5s.*Debuffs1/);
+      assert.match(await p.textContent("#inactive"),/Sprint.*weather mismatch.*Skill 33/);
+      assert.equal(await p.locator("#moments [data-kind=skill]").count(),2);
+      assert.equal(await p.locator("#moments [data-kind=debuff]").count(),1);
+      await p.click("#momentTitle");
+      await fits(p);
+      if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/review-"+width+".png"});
+      for(const [kind,t] of [["skill",1],["blocked",2],["spot",2],["debuff",5],["spurt",6],["rushed",7],["empty",8]]){
+        await p.locator("#moments [data-kind="+kind+"]").first().click();
+        assert.equal(await p.textContent("#clock"),t.toFixed(2)+"s");
+        assert.equal(await p.locator("#order .selected").getAttribute("data-index"),"0");
+      }
+      await p.click("#metrics button:has-text('HP at spurt')");
+      assert.equal(await p.textContent("#clock"),"6.00s");
+      await p.selectOption("#reviewRunner","1");
+      assert.match(await p.textContent("#inactive"),/All equipped/);
+      assert.equal(await p.locator("#review img, #order img").count(),0);
+      await p.click("#closeReview");
+      await p.click("#reset");
+      assert(!await p.isVisible("#review"));
+      await p.selectOption("#race","0");
+      await p.click("#reviewToggle");
+      assert.match(await p.textContent("#inactive"),/no matching skill list/);
+      await p.close();
+    }
+    assert.equal(calls,0);
+    clock={matched:true,index:1,time:2};
+    const p=await make(1200,"/races");
+    await p.waitForSelector("#order tr");
+    assert(!await p.isVisible("#review"));
+    assert.match(await p.textContent("#order"),/Blocked|Spot struggle/);
+    await p.click("#openTrials");
+    await p.waitForSelector("#forms .formRow");
+    assert.match(await p.textContent("#forms"),/Review · lowest 4\/4.*Compare an earlier build of Runner A.*Placement -6,500/);
+    assert.equal(await p.locator("#forms .previous .formRow").count(),1);
+    await p.click("#slots [data-slot=medium]");
+    assert.equal(await p.locator("#forms .previous").count(),0);
+    await p.click("#slots [data-slot=mile]");
+    for(const width of [1200,520,360,320]){
+      await p.setViewportSize({width,height:780});
+      await fits(p);
+      if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/trials-"+width+".png"});
+    }
+    await p.keyboard.press("ArrowRight");
+    assert(await p.isChecked("#follow"));
+    await p.locator("#forms .formRow button").first().click();
+    assert.equal(await p.inputValue("#race"),"2");
+    assert.equal(await p.inputValue("#reviewRunner"),"0");
+    assert(await p.isVisible("#review"));
+    assert(!await p.isChecked("#follow"));
+    await p.click("#follow");
+    await p.waitForSelector("#review",{state:"hidden"});
+    await p.click("#openTrials");
+    await p.waitForSelector("#forms .formRow");
+    trials=null;
+    await p.click("#refreshTrials");
+    await p.waitForSelector("#trialStatus:has-text('Couldn’t load')");
+    trials={groups:[]};
+    await p.click("#refreshTrials");
+    await p.waitForSelector("#trialStatus:has-text('No personal results')");
+    await p.keyboard.press("Escape");
+    clock.time=10;
+    await p.waitForSelector("#review");
+    clock.time=1;
+    await p.waitForSelector("#review",{state:"hidden"});
+    clock=null;
+    await p.click("#reset");
+    await p.evaluate(()=>seek(end()));
+    assert(await p.isVisible("#review"));
+    revision="43";
+    await p.waitForSelector("#review",{state:"hidden"});
+    await p.close();
+    const stale=await make(800,"/races?review=42&race=1");
+    await stale.waitForSelector("#reviewNote");
+    assert(!await stale.isVisible("#review"));
+    await stale.close();
+    revision="42";
+    for(const width of [1280,360]){
+      const panel=await make(width,"/?live=1"+(width<500?"&overlay=1&compact=1":""));
+      await panel.evaluate(data=>{
+        window.opened="";
+        window.open=path=>window.opened=path;
+        window.socket.onmessage({data:JSON.stringify({type:"advice",data,meta:{seq:1,at:1,advisor:"stable"}})});
+      },sample.advice);
+      await panel.waitForSelector("#pick .reviewLink");
+      await panel.click("#pick .reviewLink");
+      assert.equal(await panel.evaluate(()=>window.opened),"/races?review=42&race=1");
+      await fits(panel);
+      clock={matched:true,index:1,time:5};
+      const frame=panel.frameLocator("#raceFrame");
+      await panel.waitForSelector("html.racing");
+      assert(!await frame.locator("#review").isVisible());
+      assert(!await frame.locator("#openTrials").isVisible());
+      assert(!await frame.locator("#reviewToggle").isVisible());
+      clock.time=10;
+      await frame.locator("#review").waitFor();
+      assert(!await frame.locator("#timeline").isVisible());
+      assert(await frame.locator("body").evaluate(b=>b.scrollWidth<=b.clientWidth));
+      if(process.env.RACE_SHOTS)await panel.screenshot({path:process.env.RACE_SHOTS+"/overlay-"+width+".png"});
+      clock=null;
+      await panel.waitForSelector("html.racing",{state:"detached"});
+      await panel.waitForSelector("#pick .reviewLink");
+      await panel.close();
+    }
+    assert.deepEqual(errors,[]);
+    console.log("Race reviews, event jumps, skipped results, clock rewind, compact overlay and personal Trials passed.");
+  }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exitCode=1});

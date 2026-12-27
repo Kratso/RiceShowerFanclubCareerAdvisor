@@ -73,6 +73,10 @@ class SourceEvent:
     rentals: list | None = None
     agendas: list | None = None
     races: list | None = None
+    lottery_remaining: int | None = None
+    rank_score: int | None = None
+    offer_state: RunState | None = None     # final build restored alongside a saved selection
+    trials: list | None = None             # personal TT line scores, no replay or trainer IDs
 
     def __post_init__(self):
         if not self.at:
@@ -231,6 +235,9 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
             event.agendas = reserved["reserved_race_array"]
         from gm.race_watch import extract
         event.races = extract(body) or None
+        if body.get("race_result_array") and body.get("race_start_params_array"):
+            from gm.trial_history import extract_trials
+            event.trials = extract_trials(body) or None
         auto = body.get("progress_info") or body.get("idle_single_mode_load_info") or {}
         context = body.get("single_mode_start_common") or body.get("end_info") or auto or body
         info = (context.get("chara_info") or context.get("single_mode_chara_light")) if isinstance(context, dict) else None
@@ -259,6 +266,12 @@ def parse_packet(data, origin: str, tracker: EventTracker | None = None) -> Sour
         if isinstance(selection, dict) and selection.get("factor_select_info_array"):
             event.phase = "selection"
             event.offers = selection["factor_select_info_array"]
+            remaining = selection.get("lottery_remain_num")
+            score = selection.get("rank_score")
+            if type(remaining) is int and remaining >= 0:
+                event.lottery_remaining = remaining
+            if type(score) is int and score > 0:
+                event.rank_score = score
             return event
         finish = body.get("single_mode_finish_common")
         if isinstance(finish, dict):

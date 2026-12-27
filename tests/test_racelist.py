@@ -35,6 +35,34 @@ def scenario(finish0: list[int], frames: int = 3) -> str:
 
 
 class Decode(unittest.TestCase):
+    def test_reconnect_uses_the_replays_own_start_list(self):
+        from gm import runlog
+        from tests.test_parse import load
+
+        def start(program, frame):
+            return dict(program_id=program, race_horse_data=[dict(frame_order=frame, single_mode_chara_id=4449)])
+
+        nested = dict(race_scenario=scenario([1, 0]), race_start_info=start(2716, 2))
+        body = dict(race_start_info=start(1027, 1), venus_data_set=nested)
+        self.assertEqual(race_result(body), RaceResult(2716, 1, 2))
+        packets = [runlog.Packet(1, "R", load("t19_mid_tree")), runlog.Packet(2, "R", {"data": body}),
+                   runlog.Packet(3, "Q", {"current_turn": 19, "continue_type": 1})]
+        cfg = load_config(ROOT / "config.yaml")
+
+        def calls():
+            return [x for x in runlog.race_decisions(packets, cfg) if isinstance(x, runlog.ContinueCall)]
+
+        self.assertEqual(calls(), [])
+        self.assertIsNone(race_result(dict(race_scenario=scenario([1, 0]),
+                                           venus_data_set=dict(race_start_info=start(2716, 2)))))
+        nested["race_scenario"] = scenario([0, 1])
+        call, = calls()
+        self.assertTrue(call.retry)
+        nested["race_start_info"] = start(2716, 0)
+        self.assertIsNone(race_result(body))
+        del nested["race_start_info"]
+        self.assertIsNone(race_result(body))
+
     def test_finish_orders(self):
         self.assertEqual(finish_orders(scenario([2, 0, 1])), [3, 1, 2])
 

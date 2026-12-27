@@ -113,6 +113,7 @@ class Wiring(unittest.TestCase):
         adv = advise(s, self.cfg)
         rest = next(r for r in adv.ranked if r.command.id == "rest")
         self.assertLess(rest.breakdown["lookahead"], 0)      # takes back most of the linear price of +50
+        self.assertIn("no training turns left", " ".join(rest.reasons))
         self.assertLess(rest.breakdown["lookahead"] + rest.breakdown["energy"], 0.3 * rest.breakdown["energy"])
 
     def test_red_held_for_its_anchor_brings_energy_then(self):

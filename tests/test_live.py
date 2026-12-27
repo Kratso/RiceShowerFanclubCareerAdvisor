@@ -243,6 +243,10 @@ class TestServer(unittest.TestCase):
 
         config = self.tmp / "config.yaml"
         shutil.copy(ROOT / "config.yaml", config)
+        # Both modes share low-energy scoring. At 50 the extra recovery credit is Experimental.
+        board = json.loads(self.file.read_text(encoding="utf-8"))
+        board["energy"] = 50
+        self.file.write_text(json.dumps(board), encoding="utf-8")
         app = create_app(JsonReplay(self.file), config)
         with TestClient(app) as client, client.websocket_connect("/ws") as ws:
             stable = ws.receive_json()["data"]["actions"]
@@ -250,7 +254,7 @@ class TestServer(unittest.TestCase):
             self.assertEqual(client.post("/api/advisor", json={"advisor": "other"}).status_code, 400)
             self.assertEqual(client.post("/api/advisor", json={"advisor": "experimental"}).status_code, 200)
             actions = ws.receive_json()["data"]["actions"]
-            self.assertTrue(any("low_energy" in a["breakdown"] for a in actions))
+            self.assertTrue(any("recovery" in a["breakdown"] for a in actions))
             self.assertNotEqual(actions, stable)
             self.assertEqual(ws.receive_json()["meta"]["advisor"], "experimental")
 

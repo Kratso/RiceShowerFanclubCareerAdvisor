@@ -68,7 +68,7 @@ class FanPlanning(unittest.TestCase):
     def test_deck_bonus_changes_access_and_deadline_in_both_engines(self):
         self.master.program_min_fans[4] = 1300
         self.master.fan_counts[1].update({2: 240, 3: 150, 4: 90, 6: 54, 8: 42, 12: 18})
-        cfg = {"races": {"fan_goal": {19: 5000}, "fan_value_per_1000": 10}}
+        cfg = {"goal": {"type": "tt"}, "races": {"fan_goal": {19: 5000}, "fan_value_per_1000": 10}}
         for advisor in ("stable", "experimental"):
             for goal in (dict(kind="results", grade=100, place=3, count=1), dict(kind="fans", fans=8800)):
                 with self.subTest(advisor=advisor, goal=goal):
@@ -92,7 +92,8 @@ class FanPlanning(unittest.TestCase):
     def test_scoring_uplift_cannot_unlock_a_race_or_complete_a_goal(self):
         self.state.races_on_offer = frozenset({1, 3})
         self.master.program_min_fans[4] = 1001
-        cfg = {"races": {"entry": {"win_prob": 1}, "fan_goal": {19: 5000}, "fan_value_per_1000": 10}}
+        cfg = {"goal": {"type": "tt"}, "races": {"entry": {"win_prob": 1}, "fan_goal": {19: 5000},
+                                                  "fan_value_per_1000": 10}}
         for goal in (dict(kind="results", grade=100, place=3, count=1, turn=20),
                      dict(kind="fans", fans=1001, turn=19)):
             self.state.run_goals = [dict(goal, since=12)]
@@ -107,11 +108,40 @@ class FanPlanning(unittest.TestCase):
         expected, win = racelist.expected_fans(self.state, payouts, 0, 0)
         self.assertAlmostEqual(expected, 352 * 1.07)
         self.assertAlmostEqual(win, 1500 * 1.07)
-        cfg = {"races": {"entry": {"win_prob": 0}, "fan_goal": {19: 5000},
+        cfg = {"goal": {"type": "tt"}, "races": {"entry": {"win_prob": 0}, "fan_goal": {19: 5000},
                          "fans_per_race": 1000, "fan_value_per_1000": 10}}
         self.state.races_on_offer = frozenset()
         score, _ = evaluate.race_value(self.state.commands[0], self.state, cfg)
         self.assertAlmostEqual(score["fans"], 15 * .2346 * 1.07)
+
+    def test_non_tt_scores_deadline_without_generic_fan_bonus(self):
+        self.state.run_goals = [dict(kind="fans", fans=1000, since=12, turn=19)]
+        for mode in ("cm", "loh"):
+            cfg = {"goal": {"type": mode}, "races": {"fan_goal": {19: 5000}, "fan_value_per_1000": 10}}
+            advice = evaluate.advise(self.state, cfg)
+            self.assertGreater(advice.races[0].bonuses["objective_goal"], 400)
+            self.assertTrue(all("fans" not in o.bonuses for o in advice.races))
+            self.assertFalse(any("unique skill pace" in r for o in advice.races for r in o.reasons))
+            with patch.object(self.state, "races_on_offer", frozenset()):
+                score, _ = evaluate.race_value(self.state.commands[0], self.state, cfg)
+                self.assertNotIn("fans", score)
+
+    def test_tt_stops_at_next_unique_threshold_and_respects_panel_override(self):
+        from gm.targets import targets_from_entry
+        cfg = {"goal": {"type": "cm"}, "races": {"fan_goal": {1: 150000}, "fan_value_per_1000": 2}}
+        s = self.state
+        for card, limits in [(100101, (60000, 70000, 120000)), (104601, (40000, 60000, 80000))]:
+            s.card_id = card
+            for turn, limit in zip((50, 54, 71), limits):
+                s.turn, s.fans = turn, limit - 100
+                targets = targets_from_entry(s, cfg, {"goal": {"type": "tt"}}, "override", "test", None)
+                evaluate.advise(s, cfg, targets=targets)
+                self.assertEqual(evaluate.fan_shortfall(s, cfg), 100)
+                s.fans = limit
+                self.assertEqual(evaluate.fan_shortfall(s, cfg), 0)
+        s.turn, s.fans = 72, 0
+        evaluate.advise(s, cfg, targets=targets)
+        self.assertEqual(evaluate.fan_shortfall(s, cfg), 0)
 
     def test_automatic_race_uses_deck_bonus_once(self):
         self.state.turn = 24
