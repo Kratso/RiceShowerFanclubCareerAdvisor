@@ -33,7 +33,7 @@ class Base(unittest.TestCase):
 
     def career(self, run: int, age: float = 2 * DAY, final=True, turns=(1, 78), **extra):
         stem = f"career-{run % 100:02d}-{run}"
-        log = {"run_id": str(run), "turns": list(turns), "screens": [{"turn": 1}],
+        log = {"run_id": str(run), "turns": list(turns), "screens": [{"kind": "turn", "turn": 1}],
                "final": {"grade": "UG"} if final else None, **extra}
         p = self.tmp / "feedback" / f"{stem}.json"
         p.write_text(json.dumps(log), encoding="utf-8")
@@ -70,6 +70,19 @@ class Base(unittest.TestCase):
 
 
 class Sending(Base):
+    def test_finish_only_waits_for_real_turns(self):
+        from web.app import feedback_pairs
+        self.career(1, turns=(78, 78), screens=[{"kind": "evolution", "turn": 78}])
+        self.career(2, screens=[{"kind": "final_buy", "turn": 78}])
+        self.career(3, final=False, turns=(78, 78), screens=[{"kind": "turn", "turn": 78}])
+        self.assertEqual(list(feedback_pairs()), [])
+        reporter = self.reporter()
+        self.drain(reporter, 2)
+        self.assertEqual(self.posted(), [])
+        self.career(1)
+        self.drain(reporter, 2)
+        self.assertEqual(self.posted(), ["1"])
+
     def test_old_reports_go_out_newest_first_and_once(self):
         for run, age in ((1, 9 * DAY), (2, 5 * DAY), (3, 60)):
             self.career(run, age)

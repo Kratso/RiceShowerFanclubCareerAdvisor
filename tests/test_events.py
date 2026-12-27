@@ -17,7 +17,7 @@ from gm.events import (
 )
 from gm.io import load_config
 from gm.master import no_master, skill_tags_of
-from gm.state import EventChoice, EventEffect, RunState
+from gm.state import EventChoice, EventEffect, PendingEvent, RunState
 from gm.targets import build_model, targets_from_entry
 from gm.mechanics import Color
 from gm.parse import parse_response
@@ -25,6 +25,150 @@ from gm.serialize import advice_to_dict
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 CFG = load_config()
+
+
+class ReportedEvents(unittest.TestCase):
+    def test_acupuncture_skill_uses_shop_price_only_once(self):
+        from gm.evaluate import sp_weight
+        from gm.skills import FAST_LEARNER
+        from copy import deepcopy
+        master = deepcopy(no_master())
+        master.skill_cost[200352] = 170
+        state = RunState(turn=70, stats={}, energy=30, conditions=frozenset({FAST_LEARNER}))
+        gain = decode_gain(dict(display_id=7, effect_value_0=200352))
+        choice = EventChoice(2, [[gain]])
+        self.assertAlmostEqual(score_choice(choice, state, CFG, {}, master).score,
+                               153 * sp_weight(state, CFG), delta=.06)
+        state.learned_skills = frozenset({200352})
+        self.assertEqual(score_choice(choice, state, CFG, {}, master).score, 0)
+
+    def test_training_effects_follow_the_same_turn_only(self):
+        tracker = EventTracker()
+        for field, display, amount in (("successful_training", 19, 5), ("failed_training", 20, -10)):
+            previous = RunState(turn=25, stats={}, energy=30, run_id="1", **{field: "wit"})
+            tracker.state(previous)
+            tracker.last = None  # report walker consumed the previous event
+            current = RunState(turn=25, stats={}, energy=30, run_id="1", event=PendingEvent(7017, 501057715, 2))
+            tracker.state(current)
+            self.assertIsNone(current.successful_training)
+            self.assertIsNone(current.failed_training)
+            gain = decode_gain(dict(display_id=display, effect_value_0=abs(amount)))
+            actual = score_choice(EventChoice(1, [[gain]]), current, CFG, {}, None)
+            expected = score_choice(EventChoice(1, [[EventEffect("stat", "wit", amount)]]), current, CFG, {}, None)
+            self.assertEqual(actual.score, expected.score)
+            self.assertEqual(actual.effects, [f"Wit {amount:+d}"])
+            following = RunState(turn=26, stats={}, energy=30, run_id="1", event=current.event)
+            tracker.state(following)
+            self.assertIsNone(following.event_training)
+
+    def test_random_stats_use_each_target(self):
+        from gm.events import STATS
+        from gm.targets import stat_value
+        state = RunState(turn=64, energy=50, stats={"speed": 1200, "power": 550})
+        for display, delta in [(14, 5), (34, -5)]:
+            e = decode_gain(dict(display_id=display, effect_value_0=3, effect_value_1=5))
+            advice = score_choice(EventChoice(1, [[e]]), state, CFG, {}, None)
+            expected = sum(stat_value(state, stat, delta, CFG) for stat in STATS) * 3 / 5
+            self.assertAlmostEqual(advice.score, expected, delta=.06)
+            self.assertIn(f"{delta:+d}", advice.effects[0])
+
+    def test_race_and_health_effects(self):
+        from gm.eventdb import effect_key
+        def score(*ids, conditions=()):
+            effects = [decode_gain(dict(display_id=i, effect_value_0=v)) for i, v in ids]
+            state = RunState(turn=40, stats={}, energy=50, conditions=frozenset(conditions))
+            return score_choice(EventChoice(1, [effects]), state, CFG, {}, no_master())
+
+        race = score((8, 0), (21, 0), (22, 0))
+        self.assertEqual(race.score, 0)
+        self.assertNotIn("other", str(race.effects))
+        self.assertEqual(score((16, 1)).score, 0)
+        all_cures = score((15, 0), conditions=(4, 6)).score
+        self.assertGreater(all_cures, 0)
+        self.assertEqual(score((16, 1), conditions=(4, 6)).score, all_cures / 2)
+        self.assertEqual(effect_key(decode_gain(dict(display_id=20, effect_value_0=10))), "other:20:10")
+
+    def test_mystery_fortune_without_local_history(self):
+        first, second = EventTable(None).choices(PendingEvent(10002, 830078001, 2))
+        success, failure = first.outcomes
+        self.assertEqual([e.amount for e in success if e.kind == "stat"], [7] * 5)
+        self.assertEqual([(e.target, e.amount) for e in failure], [("wit", 4), ("", 0)])
+        self.assertEqual([e.kind for e in second.outcomes[0]], ["bond", "energy", "drop"])
+
+    def test_character_resolutions(self):
+        for story, stat in [(501053101, "guts"), (501056101, "wit"), (501069101, "wit")]:
+            ev = fill_choices(PendingEvent(3001, story, 3))
+            self.assertEqual([(c.outcomes[0][0].target, c.outcomes[0][0].amount) for c in ev.choices],
+                             [(stat, 25), ("energy", 20), ("sp", 20)])
+
+    def test_sumo_and_nakayama_followup(self):
+        from gm.events import advise_event, event_dict
+        state = RunState(turn=7, stats={}, energy=70, event=PendingEvent(0, 501069520, 2))
+        advice = advise_event(state, CFG, {})
+        self.assertTrue(all(c.score is not None for c in advice.ranked))
+        self.assertEqual([[(e.target, e.amount) for e in c.outcomes[0]] for c in state.event.choices],
+                         [[("speed", 10), ("guts", 5)], [("201532", 1)]])
+        state.event = PendingEvent(0, 830108002, 2)
+        result = event_dict(advise_event(state, CFG, {}))
+        self.assertTrue(result["known"] and result["chain_tradeoff"])
+        self.assertEqual(result["choices"][0]["number"], 1)
+        self.assertIn("Upping the Ante", result["summary"])
+        for c in state.event.choices:
+            self.assertEqual(c.outcomes, [[EventEffect("bond", "30108", 10)]])
+
+    def test_ramen_risk_and_preview_priority(self):
+        from gm.events import default_table
+        ev = fill_choices(PendingEvent(7019, 501053516, 2))
+        meal = ev.choices[1]
+        self.assertEqual(default_table().db.prior(ev.story_id, meal), [.9, .1])
+        self.assertCountEqual([(e.target, e.amount) for e in meal.outcomes[1]],
+                         [("energy", 30), ("sp", 10), ("speed", -5), ("power", 5), ("4", 1)])
+        fill_choices(ev, [dict(select_index=i, gain_param_array=[dict(display_id=1, effect_value_0=10,
+                          effect_value_1=8)]) for i in (1, 2)])
+        self.assertEqual(ev.choices[1].outcomes[0][0].amount, 8)
+
+    def test_lucky_card_has_no_preferred_position(self):
+        from gm.events import advise_event, event_dict
+        state = RunState(turn=48, stats={}, energy=50, event=PendingEvent(0, 501056524, 3))
+        result = event_dict(advise_event(state, CFG, {}))
+        self.assertTrue(result["known"] and result["interchangeable"])
+        self.assertEqual(len({c["score"] for c in result["choices"]}), 1)
+        self.assertEqual([c["variants"] for c in result["choices"]], [3, 3, 3])
+        self.assertIn("pick any card", result["summary"])
+
+    def test_palmer_without_previews(self):
+        for suffix, eid, n in [(715, 7017, 2), (708, 7005, 2), (102, 3002, 3), (101, 3001, 3)]:
+            ev = fill_choices(PendingEvent(eid, 501064000 + suffix, n))
+            self.assertEqual(len(ev.choices), n)
+            self.assertTrue(all(c.outcomes for c in ev.choices))
+        self.assertEqual([(c.outcomes[0][0].target, c.outcomes[0][0].amount) for c in ev.choices],
+                         [("speed", 25), ("energy", 20), ("sp", 20)])
+
+    def test_goddess_preview_uses_screen_positions(self):
+        from gm.events import parse_event
+        ev = parse_event({"unchecked_event_array": [dict(event_id=205023, story_id=400005430,
+                          event_contents_info=dict(choice_array=[dict(gain_select_id_index=i) for i in (1, 3, 6)]))]})
+        preview = [dict(select_index=i, gain_param_array=[dict(display_id=6, effect_value_0=skill,
+                       effect_value_1=1)]) for i, skill in [(6, 210282), (1, 210261), (3, 210271)]]
+        preview[1]["gain_param_array"].append(dict(display_id=13, effect_value_0=10))
+        fill_choices(ev, preview)
+        self.assertEqual([(c.number, c.outcomes[0][0].target) for c in ev.choices],
+                         [(1, "210261"), (2, "210271"), (3, "210282")])
+        self.assertEqual(sum(e.amount for e in ev.choices[0].outcomes[0] if e.kind == "stat"), 50)
+
+    def test_goddess_level_fallback(self):
+        from gm.events import advise_event
+        for blue, gold in [(3, 1), (4, 3)]:
+            state = RunState(turn=77, stats={}, energy=50, event=fill_choices(PendingEvent(205023, 400005430, 3)),
+                             goddess_levels={Color.RED: 5, Color.BLUE: blue, Color.YELLOW: 3})
+            advice = advise_event(state, CFG, {})
+            self.assertEqual(advice.ranked[0].number, 1)
+            self.assertIn("All stats +10", advice.summary)
+            red, sea, earth = [c.outcomes[0] for c in state.event.choices]
+            self.assertEqual([(e.target, e.amount) for e in red if e.kind == "hint"],
+                             [("210262", 1), ("210261", gold)])
+            self.assertEqual(sea[0].target, "210271" if blue == 4 else "210272")
+            self.assertEqual([e.target for e in earth], ["210282"])
 
 
 def load(name: str) -> dict:
@@ -259,6 +403,33 @@ class PracticePerfect(unittest.TestCase):
 
 class PurePassion(unittest.TestCase):
     """Training with the Progenitors card can start Pure Passion (bond 80+: about half the time)."""
+
+    def test_only_future_training_boards_count(self):
+        from gm import dates, evaluate as ev
+        from gm.state import Command, SupportOnFacility
+        s = RunState(turn=73, energy=50, stats={})
+        cmd = Command("speed", "train", supports=[SupportOnFacility(30137, bond=80, is_ancestors=True)])
+        choice = EventChoice(2, [[EventEffect("status", "102", 1), EventEffect("stat", "speed", 4)]])
+        for turn, value in [(73, 14), (74, 10.5), (75, 7), (76, 3.5), (77, 0), (78, 0)]:
+            s.turn = turn
+            self.assertEqual(ev.pure_passion_value(s, CFG), value)
+            self.assertEqual(dates.reward_value({"status": 102}, s, CFG), value)
+            event = score_choice(choice, s, CFG, {}, None)
+            self.assertEqual(event.breakdown.get("status", 0), value)
+            self.assertGreater(event.breakdown["stats"], 0)
+            train = ev.score_command(cmd, s, CFG, Color.RED, 1)
+            self.assertAlmostEqual(train.breakdown.get("pure_passion", 0), .46 * value, delta=.06)
+            self.assertEqual(any("chance of Pure Passion" in r for r in train.reasons), value > 0)
+
+    def test_custom_duration_and_objectives(self):
+        from gm.evaluate import pure_passion_value
+        from gm.events import _ev_cfg, status_value
+        cfg = {"pure_passion": {"turns": 2, "value": 20}, "events": {"status": {102: 12}}}
+        s = RunState(turn=45, energy=50, stats={}, objective_turns=[46])
+        self.assertEqual(pure_passion_value(s, cfg), 10)
+        self.assertEqual(status_value(102, s, _ev_cfg(cfg)), 6)
+        s.conditions = frozenset({102})
+        self.assertEqual(status_value(102, s, _ev_cfg(cfg)), 0)
 
     def test_chance_by_bond_and_value_by_turns_left(self):
         from gm.evaluate import pure_passion_chance, pure_passion_value

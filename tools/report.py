@@ -42,6 +42,8 @@ def publish(path: Path, text: str):
 
 
 def repair_kind(c, out: Path, logs: Path) -> str | None:
+    if c.turns[0] >= FINAL_TURN:
+        return None  # No earlier packets to rebuild from. Preserve any fuller saved report.
     md, html = out / f"{c.slug}.md", out / f"{c.slug}.html"
     log = logs / f"{c.slug}.json"
     if not c.final and c.turns[1] < FINAL_TURN and not any(p.exists() for p in (log, md, html)):
@@ -72,6 +74,8 @@ def repair_kind(c, out: Path, logs: Path) -> str | None:
 
 def update_last(out: Path, every: list):
     for c in sorted(every, key=lambda c: c.last_ns, reverse=True):
+        if c.turns[0] >= FINAL_TURN:
+            continue
         try:
             md, page = [(out / f"{c.slug}.{ext}").read_text(encoding="utf-8") for ext in ("md", "html")]
         except (OSError, ValueError):
@@ -96,6 +100,8 @@ def write_results(out: Path, logs: Path | None, every: list, built: list) -> int
             continue
     fresh = {c.run_id for c in built if c.screens}
     for c in every:  # build attaches decisions to the selected careers in place
+        if c.turns[0] >= FINAL_TURN and c.run_id in by:
+            continue
         new = report.career_json(c)
         if c.run_id not in fresh and c.run_id in by:
             new["screens"] = by[c.run_id].get("screens") or []
@@ -162,11 +168,19 @@ def main(argv=None) -> int:
                 update_last(a.out, every)
             print(f"Restored {pages} HTML reports" if pages else "No career reports need repair")
             return 0
-    b = report.build(packets, cfg, only, careers=every)
+    if only is None:
+        # Preserve the capture indices but omit finish-only careers from the index and its metrics.
+        eligible = {c.run_id for c in every if c.turns[0] < FINAL_TURN}
+    else:
+        eligible = only
+    b = report.build(packets, cfg, eligible, careers=every)
     a.out.mkdir(parents=True, exist_ok=True)
     written = []
     for c in b.careers:
         if not c.screens:
+            continue
+        if c.turns[0] >= FINAL_TURN:
+            print(f"Skipping run {c.run_id}: only the final turn was captured")
             continue
         md = report.render_career(c)
         publish(a.out / f"{c.slug}.md", md)
@@ -179,7 +193,7 @@ def main(argv=None) -> int:
         written.append(c)
     if written:
         update_last(a.out, every)
-    write_results(a.out, a.json, every, b.careers)
+    write_results(a.out, a.json, every, written)
     if only is None:
         idx = report.render_index(b)
         (a.out / "index.md").write_text(idx, encoding="utf-8")
@@ -192,6 +206,8 @@ def main(argv=None) -> int:
         for k, v in report.check(b).items():
             print(f"  {k}: {report.pct(*v)}")
     if a.run_id and not any(c.run_id == a.run_id for c in written):
+        if a.repair and any(c.run_id == a.run_id and c.turns[0] >= FINAL_TURN for c in b.careers):
+            return 0  # an automatic finish notification with no earlier packets
         print(f"No decision screens found for career {a.run_id}. Check the capture folder and rebuild reports.")
         return 1
     return 0

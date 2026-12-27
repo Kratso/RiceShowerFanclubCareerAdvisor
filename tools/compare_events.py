@@ -42,12 +42,12 @@ def report(rows: list[Row], brief: bool) -> str:
         out.append("| turn | energy | event | choices | source | advisor | player | gap | advisor's pick | player's pick |")
         out.append("|---:|---:|---|---:|---|---:|---:|---:|---|---|")
         for r in rows:
-            mark = "" if r.advisor == r.player else " ✗"
-            out.append(f"| {r.turn} | {r.energy} | {r.name} | {r.n} | {r.source} | {r.advisor or '–'}{mark} | {r.player} | "
+            mark = "" if r.player is None or r.advisor == r.player else " ✗"
+            out.append(f"| {r.turn} | {r.energy} | {r.name} | {r.n} | {r.source} | {r.advisor or '–'}{mark} | {r.player or '–'} | "
                        f"{'' if r.gap is None else f'{r.gap:.0f}'} | {r.effects.get(r.advisor, '') if r.advisor else ''} | "
                        f"{r.effects.get(r.player, '')} |")
         out.append("")
-    scored = [r for r in rows if r.advisor is not None]
+    scored = [r for r in rows if r.advisor is not None and r.player is not None]
     agree = sum(1 for r in scored if r.advisor == r.player)
     by = Counter(r.source for r in rows)
     out.append(f"Event screens with 2+ choices: {len(rows)}; with outcome data: {len(scored)} "

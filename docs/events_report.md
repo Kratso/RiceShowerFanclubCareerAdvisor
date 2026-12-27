@@ -41,7 +41,46 @@ and says where the numbers came from. Field details: [packet_schema.md, "Events"
    uses the same shard values, so the two can't disagree. It keeps the old slot rule as the
    explanation when the rule agrees. While an event is on screen, the event card replaces that line.
 
-## Coverage
+## Character rewards without a live preview
+
+The New Year's Resolutions stories use the same second and third choices (+20 energy
+and +20 SP). The first grants +25 [Guts for Bamboo Memory](https://gamewith.jp/uma-musume/article/show/358448)
+or +25 Wit for [Matikanefukukitaru](https://gamewith.jp/uma-musume/article/show/302264)
+and [Sakura Chiyono O](https://gamewith.jp/uma-musume/article/show/316105).
+
+[Sakura Chiyono O's Dosukoi! Study through Sumo!](https://gametora.com/ja/umamusume/characters/106901-sakura-chiyono-o)
+offers Speed +10 and Guts +5 or one hint level for Pace Chaser Savvy ○. The normal
+skill relevance rules apply to that hint.
+
+[Nakayama Festa's Eat 'Em and Weep](https://gametora.com/umamusume/supports/30108-nakayama-festa)
+gives +10 bond either way. The panel defaults to the first option for its
+[higher follow-up success chance](https://umamusumelabo.com/chara_support/ssr-nakayamafesta-kasikosa).
+The second offers a larger payout. The immediate scores stay equal because the exact odds
+of the later event are unknown.
+
+[Bamboo Memory's Red-Hot Ramen Rumble!](https://gametora.com/umamusume/characters/105301-bamboo-memory)
+uses a 10% prior for Slow Metabolism on the larger meal. Recorded observations can update it.
+[Matikanefukukitaru's Lucky Card](https://gametora.com/umamusume/characters/105601-matikanefukukitaru)
+offers the same random draw in every position. The panel recommends any card. The displayed
+score averages the three outcomes equally because their probabilities are unknown.
+
+The current advisor uses `data/events.sqlite` and shared outcomes for matching trainee events.
+
+Display 13 grants the amount in `effect_value_0` to each of the five stats. Each gain uses
+its own stat target and cap. The summary groups them as “All stats”. In the captured
+Mystery Fortune Ritual! preview, option one grants all stats +7 and bond +7 on success,
+or Wit +4 and an end to the chain on failure. Option two grants energy +5 and bond +5
+and ends the chain. These outcomes are available even on a fresh install.
+
+The advisor also handles [Palmer's Resolutions](https://gamewith.jp/uma-musume/article/show/344483)
+and [Those Who Ran Before](https://uma.guide/guides/grand-masters) without a preview.
+For the latter, live reward indices map to the three visible choices. Without a preview,
+each goddess's level determines the rewards and the level sum determines the gold hint level.
+Reports map the request's `choice_number` through the same screen's `gain_select_id_index`
+list. For example, ID 5 means button 2 on [1, 5, 4] and button 3 on [1, 3, 5].
+An unavailable or unmatched mapping leaves the player choice unscored.
+
+## Coverage at the original milestone
 
 | | events |
 |---|---|
@@ -89,9 +128,28 @@ and which goddess shard helps the Wisdom odds.
 
 Caveat: the table was harvested from the same captures, but it holds outcomes only, never picks.
 
+## Reward decoding and replay
+
+The installed game's `text_data` category 394 defines the reward descriptions.
+Displays 19 and 20 apply to the stat just trained. The tracker remembers the
+facility across consecutive events on the same turn, including an answered
+choice followed by Extra Training. With no command result, the score uses the
+average across the five stats and labels the uncertainty. Displays 14 and 34
+apply a gain or loss to a random subset. Each stat contributes its weighted
+value times the chance of inclusion.
+
+Health rewards use the conditions currently present. A cure of one random bad
+condition receives the mean healing value. Direct skills use the estimated
+skill points saved after hint discounts and goal relevance. Race grade and
+finish rewards, random skill chances and delayed hints have no fixed amount
+in the preview. The advisor names them and gives no extra choice credit.
+
+Replaying the three full careers from this batch scored all 147 event screens
+without an unknown reward. The export check excluded all three evolution-only
+captures. A finished report needs a recorded main decision before turn 78.
+
 ## Open
 
-- `display_id` 8, 10, 12, 13, 21 are not decoded and count 0. 37 looks like a condition (seen once).
 - The client doesn't ask for a preview every time (47 of 138). Whether it depends on a game setting
   is unknown.
 - Bond targets use card id (display 4) or chara id (display 5). "Bond already 80+" is detected only

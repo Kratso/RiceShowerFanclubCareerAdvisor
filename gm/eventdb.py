@@ -72,6 +72,9 @@ create table if not exists secret_events (
 
 def effect_key(e: EventEffect) -> str:
     """kind:target:sign for numbers, kind:target for conditions and undecoded effects."""
+    # Published acupuncture odds and observed failure outcomes use the original IDs.
+    if e.raw and e.raw[0] in (7, 15, 20):
+        return f"other:{e.raw[0]}:{e.raw[1]}"
     if e.kind == "drop":
         return "other:12:0"  # preserve keys stored before display 12 was decoded
     if e.kind in ("status", "other", "hint", "shard", "bond"):
@@ -211,7 +214,20 @@ def which_outcome(ch: EventChoice, before: RunState, after: RunState) -> int | N
                 sp += e.amount
             elif e.kind == "stat" and e.target in stats:
                 stats[e.target] += e.amount
+            elif e.kind == "trained_stat":
+                stat = before.successful_training or before.failed_training or before.event_training
+                if stat in stats:
+                    stats[stat] += e.amount
+            elif e.kind == "random_stats":
+                # Match the subset whose observed changes best fit this draw.
+                def improvement(stat):
+                    delta = after.stats.get(stat, stats[stat]) - stats[stat]
+                    return abs(delta) - abs(delta - e.amount)
+                for stat in sorted(stats, key=improvement, reverse=True)[:int(e.target)]:
+                    stats[stat] += e.amount
             elif e.kind == "status":
+                gained.add(int(e.target))
+            elif e.kind == "conditional_status" and e.raw[2] not in before.conditions:
                 gained.add(int(e.target))
         err = abs(_clamp(energy, 0, max_e) - after.energy) + 10 * abs(_clamp(mood, 1, 5) - after.mood)
         err += abs(sp - after.skill_pts) + sum(abs(stats[s] - after.stats.get(s, stats[s])) for s in stats)

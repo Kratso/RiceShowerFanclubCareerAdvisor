@@ -32,7 +32,9 @@ types); it gives the names (`text_data` 181 events, 47 skills, 142 conditions).
 | 24 | goddess shard (Change of Pace) | 9040 Red / 9041 Blue / 9042 Yellow |
 | 12 | ends the support chain (text_data 394) | |
 | 13 | all five stats | amount per stat / unused |
-| 8, 10, 21 | not decoded | shown as "other", valued 0 |
+| 14, 34 | random stat gains or losses | number of stats / amount each |
+| 19, 20 | previous training stat gain or loss | amount |
+| 8, 21, 22 | random skill chance and race rewards | no numeric preview |
 """
 from __future__ import annotations
 
@@ -73,6 +75,7 @@ DEFAULTS = {
 def _ev_cfg(cfg: dict) -> dict:
     out = dict(DEFAULTS)
     out.update(cfg.get("events") or {})
+    out["pure_passion"] = cfg.get("pure_passion") or {}
     out["status"] = {int(k): v for k, v in {**DEFAULTS["status"], **(out.get("status") or {})}.items()}
     out["cures"] = {int(k): [int(x) for x in v] for k, v in {**DEFAULTS["cures"], **(out.get("cures") or {})}.items()}
     return out
@@ -83,7 +86,10 @@ def status_value(cid: int, state: RunState, ec: dict) -> float:
     Nothing for a good one she already has."""
     if cid in state.conditions and cid not in BAD_CONDITIONS:
         return 0.0
+    from .evaluate import PURE_PASSION, pure_passion_value
     v = float(ec["status"][cid] if cid in ec["status"] else ec["status_bad"] if cid in BAD_CONDITIONS else ec["status_good"])
+    if cid == PURE_PASSION:
+        v = pure_passion_value(state, ec, base=v)
     healed = set(ec["cures"].get(cid, ())) & set(state.conditions)
     return v - len(healed) * float(ec["status_bad"])
 
@@ -97,14 +103,34 @@ def decode_gain(g: dict) -> EventEffect:
     if d in (1, 2) and v0 in PARAM_TARGET:
         t = PARAM_TARGET[v0]
         return EventEffect(t if t not in STATS else "stat", t, v1 if d == 1 else -v1, raw)
-    if d in (4, 5):
-        return EventEffect("bond", str(v0), v1, raw)
+    if d == 3:
+        return EventEffect("fans", amount=v0, raw=raw)
+    if d in (4, 5, 35, 36):
+        return EventEffect("bond", str(v0), -v1 if d >= 35 else v1, raw)
     if d == 6:
         return EventEffect("hint", str(v0), v1, raw)
+    if d == 7:
+        return EventEffect("skill", str(v0), raw=raw)
+    if d == 8:
+        return EventEffect("random_skill", raw=raw)
+    if d == 10:
+        return EventEffect("cure", str(v0), raw=raw)
     if d == 12:
         return EventEffect("drop", raw=raw)
     if d == 13:
         return EventEffect("all_stats", amount=v0, raw=raw)
+    if d in (14, 34) and 1 <= v0 <= len(STATS):
+        return EventEffect("random_stats", str(v0), v1 if d == 14 else -v1, raw)
+    if d in (15, 16):
+        return EventEffect("cure", "all" if d == 15 else "random", v0, raw)
+    if d in (19, 20):
+        return EventEffect("trained_stat", amount=v0 if d == 19 else -v0, raw=raw)
+    if d in (21, 22):
+        return EventEffect("race_reward", "grade" if d == 21 else "grade and result", raw=raw)
+    if d in (31, 32):
+        return EventEffect("chain_hints", str(v0), raw=raw)
+    if d == 40:
+        return EventEffect("conditional_status", str(v0), raw=raw)
     if d in (9, 37):            # 37: seen once with Slow Metabolism (4) next to Speed -5 / Power +5
         return EventEffect("status", str(v0), 1, raw)
     if d == 24 and v0 in GODDESS_COLOR:
@@ -334,6 +360,8 @@ class EventTracker:
     def __init__(self):
         self.last: RunState | None = None
         self.choice = None
+        self.training_turn = None
+        self.training = None
 
     def request(self, data: dict) -> None:
         ev = self.last.event if self.last else None
@@ -341,6 +369,14 @@ class EventTracker:
             self.choice = choice_position(ev, data["choice_number"])
 
     def state(self, st: RunState) -> None:
+        # Answering a choice clears last in the report walkers. Keep the training
+        # result separately for a second event triggered by that same command.
+        key = (st.run_id, st.start_time, st.turn)
+        if self.training_turn != key:
+            self.training_turn, self.training = key, None
+        self.training = st.successful_training or st.failed_training or self.training
+        if st.event:
+            st.event_training = self.training
         prev = self.last
         if prev and (prev.run_id, prev.start_time) == (st.run_id, st.start_time) and prev.turn <= st.turn:
             st.inspirations = prev.inspirations | st.inspirations
@@ -410,6 +446,34 @@ def position(number: int, n: int) -> str:
 
 
 def effect_label(e: EventEffect, master: Master | None) -> str:
+    def skill(sid):
+        return (clean(master.skill_names.get(sid, "")) if master else "") or f"skill {sid}"
+
+    def condition(cid):
+        return (clean(master.condition_names.get(cid, "")) if master else "") or f"#{cid}"
+
+    if e.kind == "trained_stat":
+        return f"Last trained stat {e.amount:+d}"
+    if e.kind == "random_stats":
+        return f"{e.target} random stats {e.amount:+d} each"
+    if e.kind == "fans":
+        return f"Fans {e.amount:+,}"
+    if e.kind == "race_reward":
+        return f"Race stats by {e.target}"
+    if e.kind == "random_skill":
+        return "Chance to gain a random skill"
+    if e.kind == "skill":
+        return f"Gain {skill(int(e.target))}"
+    if e.kind == "chain_hints":
+        return f"Chain event {e.target} hints: " + ", ".join(skill(s) for s in e.raw[2:] if s)
+    if e.kind == "conditional_status":
+        return f"{condition(int(e.target))} unless {condition(e.raw[2])}"
+    if e.kind == "cure":
+        if e.target == "all":
+            return "Cure all bad conditions"
+        if e.target == "random":
+            return f"Cure {e.amount} random bad condition" + ("s" if e.amount != 1 else "")
+        return f"Cure {condition(int(e.target))}"
     if e.kind == "drop":
         return "Ends chain"
     if e.kind in ("stat", "sp", "energy", "max_energy", "mood"):
@@ -479,6 +543,33 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
     from .targets import stat_value
     if e.kind == "stat":
         return "stats", stat_value(state, e.target, e.amount, cfg)
+    if e.kind in ("random_stats", "trained_stat"):
+        # A missing command packet leaves only the average marginal stat value.
+        count = int(e.target) if e.kind == "random_stats" else 1
+        return "stats", count * sum(stat_value(state, s, e.amount, cfg) for s in STATS) / len(STATS)
+    if e.kind == "fans":
+        useful = min(e.amount, max(0, ev.fan_shortfall(state, cfg)))
+        return "fans", useful / 1000 * (cfg.get("races") or {}).get("fan_value_per_1000", 0)
+    if e.kind == "skill":
+        from .skills import held_tiers, price
+        sid = int(e.target)
+        if not master or sid in held_tiers(state, master):
+            return "skills", 0.0
+        tags = master.skill_tags.get(sid)
+        rel = ev.skill_relevance(tags, state, cfg) if tags else 1.0
+        return "skills", price(sid, state, master) * ev.sp_weight(state, cfg) * rel
+    if e.kind in ("race_reward", "random_skill", "chain_hints"):
+        # Shared race benefits and future hints have no amount on this screen.
+        return e.kind, 0.0
+    if e.kind == "conditional_status":
+        return "status", 0.0 if e.raw[2] in state.conditions else status_value(int(e.target), state, ec)
+    if e.kind == "cure":
+        if e.target.isdigit():
+            cid = int(e.target)
+            return "status", -float(ec["status"].get(cid, ec["status_bad"])) if cid in state.conditions else 0.0
+        n = len(BAD_CONDITIONS.intersection(state.conditions))
+        share = min(1, e.amount / n) if n and e.target == "random" else 1
+        return "status", share * ev.heal_value(state, cfg)[0]
     if e.kind == "sp":
         return "skill_pts", e.amount * ev.sp_weight(state, cfg)
     if e.kind == "energy":
@@ -492,7 +583,7 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
         return "mood", ev.mood_change_value(e.amount, state, cfg)
     if e.kind == "bond":
         tid = int(e.target)
-        if _bond_full(state, tid) or bond_useless(state, tid):
+        if (e.amount > 0 and _bond_full(state, tid)) or bond_useless(state, tid):
             return "bond", 0.0
         bond, ctype, anc = _bond_target(state, tid)
         if bond is None:           # deck unknown: the old flat value
@@ -500,6 +591,9 @@ def effect_value(e: EventEffect, state: RunState, cfg: dict, ctx: dict, ec: dict
             decay = max(0.0, 1.0 - state.turn / w["bond_decay_turn"])
             mult = w["ancestors_bond_mult"] if tid in (30137, 9040) else 1.0
             return "bond", e.amount * ec["bond_point"] * decay * mult
+        if e.amount < 0:
+            after = max(0, bond + e.amount)
+            return "bond", -ev.bond_value(after, bond - after, state, cfg, ctype, anc)
         return "bond", ev.bond_value(bond, e.amount, state, cfg, ctype, anc)
     if e.kind == "hint":
         rel = 1.0
@@ -546,6 +640,10 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
         t = 0.0
         outcome_labels = []
         for e in outcome:
+            if e.kind == "trained_stat":
+                facility = state.successful_training or state.failed_training or state.event_training
+                if facility in STATS:
+                    e = EventEffect("stat", facility, e.amount, e.raw)
             k, v = effect_value(e, state, cfg, ctx, ec, master)
             label = effect_label(e, master)
             if e.kind == "hint" and v == 0 and e.amount and ec["hint_value"]:
@@ -582,9 +680,11 @@ def score_choice(ch: EventChoice, state: RunState, cfg: dict, ctx: dict, master:
             reasons.append("energy would overflow")
         if e.kind == "mood" and e.amount > 0 and state.mood >= 5:
             reasons.append("mood already great")
+        if e.kind == "trained_stat" and not (state.successful_training or state.failed_training or state.event_training):
+            reasons.append("Previous training unknown, using the average of five stats")
         if e.kind == "bond" and bond_useless(state, int(e.target)):
             reasons.append("bond with a card not in the deck: worth nothing")
-        elif e.kind == "bond" and _bond_full(state, int(e.target)):
+        elif e.kind == "bond" and e.amount > 0 and _bond_full(state, int(e.target)):
             reasons.append("bond already 80+")
     if n > 1 and w is weights:
         reasons.append(f"{n} possible outcomes, odds " + " / ".join(f"~{x * 100:.0f}%" for x in w)

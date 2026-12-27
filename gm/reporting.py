@@ -69,6 +69,13 @@ def read_pair(log: Path, report: Path, run: str):
         return None
     if d.get("final") is not None and not isinstance(d["final"], dict):
         return None
+    # A finish or evolution packet can survive after the career itself was pruned.
+    # Keep it available locally, but never export it as a decision log.
+    if turns[-1] >= FINAL_TURN or d.get("final"):
+        if not any(s.get("kind") == "turn" and type(s.get("turn")) is int
+                   and 1 <= turns[0] <= s["turn"] < FINAL_TURN and s["turn"] <= turns[-1]
+                   for s in screens):
+            return None
     match = re.search(r"\(run (\d+)\)", title)
     if match and match[1] != run:
         return None

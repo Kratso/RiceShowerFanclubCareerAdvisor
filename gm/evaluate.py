@@ -941,9 +941,10 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
                                f"{' (Pure Passion)' if passion else ''}: pick {c.value}")
     if anc and cmd.kind == "train" and PURE_PASSION not in state.conditions:
         p, v = pure_passion_chance(anc.bond, cfg), pure_passion_value(state, cfg)
-        if p * v:
+        if ok * p * v:
             bd["pure_passion"] = ok * p * v
-            reasons.append(f"{p:.0%} chance of Pure Passion (goddess friendship training for ~4 turns)")
+            n = pure_passion_turns(state, cfg)
+            reasons.append(f"{ok * p:.0%} chance of Pure Passion (up to {n} more training turn{'s' if n != 1 else ''})")
 
     return Recommendation(cmd, round(sum(bd.values()), 1), {k: round(v, 1) for k, v in bd.items()}, reasons,
                           energy=energy)
@@ -962,12 +963,17 @@ def pure_passion_chance(bond: int, cfg: dict) -> float:
                  if bond >= b), 0.0)
 
 
-def pure_passion_value(state: RunState, cfg: dict) -> float:
-    """Value of starting Pure Passion now: about 4 turns of the card's friendship bonus (+8 to
-    +14 stats when trained with it, captures), less when fewer turns are left."""
+def pure_passion_turns(state: RunState, cfg: dict) -> int:
+    """Only future training boards within the effect window can use a new activation."""
+    duration = int(_sec(cfg, "pure_passion")["turns"])
+    left = min(duration, training_turns_left(state.turn))
+    return sum(t not in state.objective_turns for t in range(state.turn + 1, state.turn + left + 1))
+
+
+def pure_passion_value(state: RunState, cfg: dict, base: float | None = None) -> float:
     pc = _sec(cfg, "pure_passion")
-    left = max(cal.LAST_TURN - state.turn, 0)
-    return float(pc["value"]) * min(1.0, left / max(pc["turns"], 1))
+    value = float(pc["value"] if base is None else base)
+    return value * pure_passion_turns(state, cfg) / max(pc["turns"], 1)
 
 
 def next_anchor(turn: int, cfg: dict, after: bool = False) -> int | None:

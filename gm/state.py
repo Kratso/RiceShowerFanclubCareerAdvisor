@@ -150,6 +150,7 @@ class RunState:
     stat_model: object = field(default=None, repr=False, compare=False)  # set by evaluate.advise (gm.targets.StatModel)
     successful_training: str | None = None  # facility confirmed by this response's command_result
     failed_training: str | None = None
+    event_training: str | None = None  # last facility for chained event rewards, separate from UI result signals
     activated_wisdom: Color | None = None  # active effect, separate from a ready Wisdom on the tree
 
     @property

@@ -62,6 +62,9 @@ def main(argv=None) -> int:
                 rows.append("    advisor only: " + ", ".join(f"{name(s)} ({skills.price(s, st)})" for s in sorted(adv - bought)))
         elif isinstance(x, MidBuy):
             ids, plan, now, adv = x.ids, x.plan, x.now, x.advice
+            if adv is None:
+                rows.append(f"t{x.state.turn} buy: skill advice unavailable")
+                continue
             mid["n"] += len(ids)
             mid["in_plan"] += len(ids & plan)
             mid["said_now"] += len(ids & now)

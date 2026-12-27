@@ -56,6 +56,7 @@ class Screen:
     lost: float | None = None       # top score − the player's option score
     note: str = ""
     state: dict | None = None       # state_json: energy, mood and fail chances when it was decided
+    purchases: list[dict] | None = None  # mid-career skill IDs and the two recommendations at purchase time
 
     @property
     def drivers(self) -> dict[str, float]:
@@ -171,15 +172,23 @@ def skill_screens(records: list, cfg: dict) -> list[Screen]:
     for x in records:
         if isinstance(x, runlog.MidBuy):
             adv = x.advice
-            now = adv.buy_now if adv else []
-            top = Option(", ".join(o.name for o in now) or "nothing now", None,
-                         [adv.now_why] if adv and adv.now_why else [])
-            off = sorted(x.ids - x.plan)
-            st = "followed" if not off else "miss"
+            if adv is None:
+                out.append(Screen("buy", x.run_id, x.ns, x.state.turn, "Skill buy", None, None,
+                                  ", ".join(name(s) for s in sorted(x.ids)), None, "unscored",
+                                  note="Skill advice unavailable", state=state_json(x.state)))
+                continue
+            top = Option(", ".join(o.name for o in adv.buy_now) or "nothing now", None,
+                         [adv.now_why] if adv.now_why else [])
+            purchases = [{"id": s, "name": name(s), "buy_now": s in x.now, "in_plan": s in x.plan}
+                         for s in sorted(x.ids)]
+            labels = [p["name"] + (" (buy now)" if p["buy_now"] else
+                                  " (planned for later)" if p["in_plan"] else " (not in plan)") for p in purchases]
+            # A player can buy a subset of the immediate recommendations in each transaction.
+            st = "followed" if x.ids <= x.now else "miss"
+            note = (f"{len(x.ids & x.now)}/{len(x.ids)} recommended now, "
+                    f"{len(x.ids & x.plan)}/{len(x.ids)} in the end plan")
             out.append(Screen("buy", x.run_id, x.ns, x.state.turn, "Skill buy", top, None,
-                              ", ".join(f"{name(s)}{'' if s in x.plan else ' (not in plan)'}" for s in sorted(x.ids)),
-                              None, st, None, f"{len(x.ids & x.plan)}/{len(x.ids)} in the advisor's end-of-run plan",
-                              state_json(x.state)))
+                              ", ".join(labels), None, st, None, note, state_json(x.state), purchases))
         elif isinstance(x, runlog.FinalBuy):
             st_ = x.state
             vals = {o.id: o.value for o in skills.options(st_, cfg, m)}
@@ -352,7 +361,7 @@ def check(b: Build) -> dict[str, tuple[int, int]]:
     turns = [r for r in b.turn_rows if r.choices > 1 and r.d.run_id in keep]
     ev = [s for s in k("event") if s.status != "unscored"]
     races = [s for s in k("race") if s.status != "no_choice"]
-    buys = [x for x in b.skill_records if isinstance(x, runlog.MidBuy) and x.run_id in keep]
+    buys = [x for x in b.skill_records if isinstance(x, runlog.MidBuy) and x.run_id in keep and x.advice is not None]
     fin = [x for x in b.skill_records if isinstance(x, runlog.FinalBuy) and x.run_id in keep]
     return {
         "turn top-1": (sum(1 for r in turns if r.player_rank == 0), len(turns)),
@@ -363,6 +372,7 @@ def check(b: Build) -> dict[str, tuple[int, int]]:
         "continues": (sum(1 for s in k("continue") if s.status == "followed"), len(k("continue"))),
         "final buys in advisor's list": (sum(len(x.bought & {o.id for o in x.advisor}) for x in fin),
                                          sum(len(x.bought) for x in fin)),
+        "mid-run buys recommended now": (sum(len(x.ids & x.now) for x in buys), sum(len(x.ids) for x in buys)),
         "mid-run buys in plan": (sum(len(x.ids & x.plan) for x in buys), sum(len(x.ids) for x in buys)),
         "evolutions": (sum(1 for s in k("evolution") if s.status == "followed"), len(k("evolution"))),
     }
@@ -428,6 +438,8 @@ def career_json(c: Career, version: str = "") -> dict:
                         "lost": s.lost, "advisor": _opt_json(s.top), "runner_up": _opt_json(s.runner),
                         "player": s.player, "player_option": _opt_json(s.player_option),
                         "drivers": dict(list(s.drivers.items())[:5]), "note": s.note, "state": s.state})
+        if s.purchases is not None:
+            screens[-1]["purchases"] = s.purchases
     order = {"miss": 0, "near_tie": 1}
     return {
         "app_version": version, "written": time.strftime("%Y-%m-%d %H:%M:%S"),
@@ -513,6 +525,10 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
     if real:
         same_action = sum(1 for s in real if s.top and s.top.label.split(" + ")[-1] == s.player.split(" + ")[-1])
         L.append(f"- Main turns, same action ignoring the absorb part: {pct(same_action, len(real))}")
+    bought = [p for s in c.of("buy") for p in s.purchases or ()]
+    if bought:
+        L.append(f"- Of {len(bought)} mid-career skills purchased, {sum(p['buy_now'] for p in bought)} "
+                 f"were recommended immediately and {sum(p['in_plan'] for p in bought)} were in the end plan.")
     fb = c.of("final_buy")
     if fb:
         L.append(f"- Final skill buy: {fb[0].note}; value {fb[0].player_option.score:g} vs the advisor's "
@@ -546,9 +562,12 @@ def render_career(c: Career, n_careers: int | None = None) -> str:
             player = "= advisor"
         lost = "" if s.lost is None or s.status == "followed" else f"{s.lost:g}"
         top = _opt(s.top) if s.status != "no_choice" else (s.note or "–")
+        detail = _drivers(s) if s.status in ("miss", "near_tie") else ""
+        if s.kind == "buy" or (s.kind in ("final_buy", "continue", "event") and s.status == "unscored"):
+            detail = s.note
         L.append(f"| {s.turn} | {_cell(title)} | {MARK[s.status]} | {_cell(player)} | {_cell(top)} | "
                  f"{_cell(_opt(s.runner, 1) if s.runner else '')} | {lost} | "
-                 f"{_cell(_drivers(s) if s.status in ('miss', 'near_tie') else (s.note if s.kind in ('buy', 'final_buy', 'continue', 'event') and s.status != 'followed' else ''))} |")
+                 f"{_cell(detail)} |")
     L.append("")
     return "\n".join(L)
 

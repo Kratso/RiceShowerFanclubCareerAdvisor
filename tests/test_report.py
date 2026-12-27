@@ -182,6 +182,12 @@ class FinalUma(unittest.TestCase):
         self.assertEqual((cs[0].final["grade"], cs[0].final["rank_score"]), ("UG6", 22400))
         self.assertIsNone(cs[1].final)
 
+    def test_repair_waits_for_packets_before_the_final_turn(self):
+        c = report.Career(1, "4402", turns=(78, 78), final={"grade": "UG"})
+        self.assertIsNone(report_cli.repair_kind(c, self.tmp, self.tmp))
+        c.turns = (1, 78)
+        self.assertEqual(report_cli.repair_kind(c, self.tmp, self.tmp), "rebuild")
+
     def test_selective_repair(self):
         from unittest import mock
         out, logs = self.tmp / "reports", self.tmp / "logs"
@@ -282,6 +288,36 @@ RANKED = [("speed", 100.0, {"stats": 60, "fragments": 40}),
 
 
 class ValueLost(unittest.TestCase):
+    def test_buy_now_is_distinct_from_the_end_plan(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        st = RunState(turn=16, stats={}, energy=50, run_id="917")
+        names = {1: "Latch On", 2: "Hot Pursuit", 3: "Feature Act", 4: "Other"}
+        def purchase(ids, now):
+            adv = SimpleNamespace(buy_now=[SimpleNamespace(name=names[i]) for i in sorted(now)], now_why="")
+            return runlog.MidBuy(st, ids, {1, 2, 3}, now, adv)
+
+        records = [purchase({3}, {1, 2}), purchase({1}, {1, 2}), purchase({1, 3, 4}, {1, 2}),
+                   purchase({3}, set()), runlog.MidBuy(st, {1}, set(), set())]
+        with patch("gm.skills._m", return_value=SimpleNamespace(skill_names=names)):
+            screens = report.skill_screens(records, {})
+        self.assertEqual([s.status for s in screens], ["miss", "followed", "miss", "miss", "unscored"])
+        self.assertEqual(screens[0].top.label, "Latch On, Hot Pursuit")
+        self.assertEqual(screens[3].top.label, "nothing now")
+        self.assertIsNone(screens[4].top)
+        c = report.Career(1, "917", screens=screens)
+        data = report.career_json(c)
+        self.assertEqual(data["screens"][0]["purchases"], [
+            {"id": 3, "name": "Feature Act", "buy_now": False, "in_plan": True}])
+        self.assertEqual(data["agreement"]["buy"]["judged"], 4)
+        check = report.check(report.Build([c], skill_records=records))
+        self.assertEqual(check["mid-run buys recommended now"], (2, 6))
+        self.assertEqual(check["mid-run buys in plan"], (5, 6))
+        md = report.render_career(c)
+        self.assertIn("Feature Act (planned for later)", md)
+        self.assertIn("1/3 recommended now, 2/3 in the end plan", md)
+        self.assertIn("1/1 recommended now, 1/1 in the end plan", md)
+
     def test_turn_statuses(self):
         sc = report.turn_screens([_row(0, RANKED), _row(1, RANKED), _row(2, RANKED), _row(None, RANKED),
                                   _row(0, RANKED[:1])])
