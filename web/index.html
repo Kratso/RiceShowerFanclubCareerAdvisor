@@ -510,6 +510,12 @@ html.chibi #ovchibi canvas { opacity: 1; filter: none; }
 #chibiChoices button { position: relative; padding: 4px 0 5px; border-radius: 8px; font-size: 11px; }
 #chibiChoices button:focus-visible { outline: 2px solid #d7ceff; outline-offset: -2px; }
 #chibiChoices canvas { display: block; margin: 0 auto 3px; image-rendering: pixelated; }
+/* Fit nine rows at the standard overlay height while keeping portraits at native size. */
+@media (max-width:609px) and (max-height:800px) {
+  #chibiChoices { row-gap: 3px; }
+  #chibiChoices button { padding: 2px 0 3px; line-height: 13px; }
+  #chibiChoices canvas { margin-bottom: 1px; }
+}
 #chibiChoices [aria-pressed=true] { background: #42396a; border-color: #b4a4ff; }
 #chibiChoices [aria-pressed=true]::after { content: "✓" / ""; position: absolute; top: 3px; right: 6px; color: #d7ceff; }
 #chibiChoices button:hover { background: #343e56; border-color: #b4a4ff; }
@@ -2823,6 +2829,75 @@ const chibis = {
       "....................................",
     ]
   },
+  staygold: {
+    name:"Stay Gold", // 1135
+    hair:["#2f1e29","#302b34","#474148","#6b5051","#a67555","#e6b466"],
+    iris:["#69273e","#8e666a","#cf9164","#ffe691"],
+    outfit:["#24202e","#97734c","#d8b679","#f6dda4"],
+    sleeve:["#674938","#dcb679","#fde1ac","#58414b","#3873a1"],
+    eyes:[10,20], arms:["up","hip"],
+    detail:[14,13,[
+      "..jhWhhj.",
+      "..jhWhaj.",
+      "..jhWjah.",
+      "..jWhahj.",
+      "..jWWhhj.",
+      ".gjhaWhj.",
+      ".gjhhaj..",
+      ".gjhhj...",
+      "gjhaj....",
+      "gjjs.....",
+      "gs.......",
+    ]],
+    grid:[
+      "....................................", // 00
+      "......#......................#......",
+      "......#t#..................#j#......",
+      "......#sj#................#sj#......",
+      "......#msj#..............#jsm#......",
+      "......#jemj#...######...#jjmj#......",
+      "......#jjmjj###hhahhh####jmjj#......",
+      "......#nmjjmhhhaWWhhhhaa#jejs#......",
+      "......#jYemjhhhWWhhhhhahhjmmY#......",
+      ".......#mCYjhhWjhhhhhhahhahj#.......",
+      "..#jjhhaahaahahjjhhhhhhahhhhhj#.....", // 10
+      "...#jhaahhhahhjhhaahhahhaaaahhj#....",
+      "....##jjjjjjjjjhjWWhjjjhhhhhahj#....",
+      "....##mCGjhahhhjjhWhjhjhhhahahj#....",
+      "...##uY#hhhajjsjjhWahhjhhahjhhhj#...",
+      "...#Lu#hhhjjsffgjhWhajggjhahhjhj#...",
+      "...#w#hhhjsgfffgjhWhhjgfgjhhhhhh#...",
+      "..#WwjhjjsgfssgggjhWhjjfssfgjhhhh#..",
+      ".#wwXhjjsgfffffggjhhWjgfffffgjjhhhj#",
+      "#wX#hhjjsgfffffgjhaWsgfffffgsjhhhjj#",
+      "##.#jhaajg#pppppffffppppp#gjhhjj##..", // 20
+      "..#jhaahjgpWWppWffffWppWWpgjhhah#...",
+      "..##jahaajWPpVPWffffWPVpPWgjaahj#...",
+      "..##jhaarjfVllVffffffVllVfgjaraaj#..",
+      "...#jhrajgfggggffffffggggfgjraah#...",
+      "...#jarargigffffffffffffgigraahj#...",
+      "...#jaarHsfffffffffcffffffsrrah#....",
+      "....#jarHajffffffccffffffgarHaj#....",
+      ".....#jaHraj#gffffffffg#jarHaj#.....",
+      "......#jrHras##########ssrHaj#......",
+      ".......#jahr#mmwwwwwwmm#ahra#.......", // 30
+      "........#jra#btLL#tLwtb#arj#........",
+      ".........###vmntttttnemv###.....##..",
+      "...........#metWttWwttem#......#j#..",
+      "...........#eetWWWtWWtme#....##hh#..",
+      "..........#emettttntwtnem#..#jhha#..",
+      "..........#emtWWWwW#Wwtem###hhaar#..",
+      ".........#metntttmtttntem##hhaaar#..",
+      ".........#emtntttt#tttntme##haarj#..",
+      "........#memntttt#tttntemm##ahaj#...",
+      "........#mme#tttt##ttt#em###jj##....", // 40
+      ".............#nt#..#tn#.............",
+      ".............#tX#..#Xt#.............",
+      "............#ttm#..#mtt#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
   goldship: {
     name:"Gold Ship", // 1007
     hair:["#564a72","#766e91","#9996b1","#c4c5db","#ebedff","#ffffff"],
@@ -3609,6 +3684,136 @@ const chibis = {
       ".............#WW#..#WW#.............",
       "............#nWt#..#tWn#............",
       "............####....####............",
+      "....................................",
+    ]
+  },
+  neouniverse: {
+    name:"Neo Universe", // 1105
+    hair:["#936338","#b68445","#e8b75f","#ffdb83","#fff0ad","#fff9d9"],
+    iris:["#21469f","#3c84db","#63c9ff","#d0ffff"],
+    outfit:["#252746","#446084","#b6d7f0","#60bafa"],
+    sleeve:["#315694","#ffd652","#fffef9","#ffecd5","#35529b"],
+    eyes:[10,20], arms:["tuck","out"],
+    detail:[14,16,[
+      "hrrrrhh.",
+      "garrahj.",
+      ".hrrahg.",
+      ".graaj..",
+      ".grahj..",
+      ".gahj...",
+      "..hj....",
+    ]],
+    grid:[
+      "....................................", // 00
+      "....................#...............",
+      ".....#.............#Y#........#.....",
+      ".....#L#..........#Y#.......#a#.....",
+      ".....#Wv#.........#h##.....#Yr#.....",
+      ".....#WLv#.........#Yeu#..#YYa#.....",
+      ".....#WLuv#..#####..#v#..#YGa#......",
+      "......#LuvU##rrrrr#uU##..#GGh#......",
+      "......#buLL#arrHHaruUrrrahYGh#......",
+      ".......#bUUahHHrreurarrar#bU#.......",
+      "......#nuUbhrraHHrrrruarraUWn#......", // 10
+      ".....#mWuebnrrraraaLruaLa#neub#.....",
+      "....#nWueUrhraHaahhruuurHr#ueWn#....",
+      "....#wnburrrrrrhaaLuuuuuLrh#UU##....",
+      "....#wmarHrrrrahrrrruuurarrhhh#.....",
+      "....#mLhaHrrrrahrrrLauaLrrharHr#....",
+      "....#warrrahrgarrrahgaararharHr#....",
+      "...#maarrHaajfgrrahjgfrhjrjhharr#...",
+      "..#harrahrajgsfgrahjgfsshgaharrrh#..",
+      ".#arrrahagfffgffgfffffgffggaharrra#.",
+      "#rrhaHrrag####ppffffpp####garhhrhra#", // 20
+      "#v##aHrrag#WWPpPffffPpPWW#garHhev##.",
+      ".#b#aHrragWPpPVWffffWVPpPWgarHhee#..",
+      "..#ehHrragfVllVffffffVllVfgarHhee#..",
+      ".#aehHrragfggggffffffggggfgarHheea#.",
+      "#raehHrragigffffffffffffgigarHheeea#",
+      "#rheuhrrajffffffffffffffffgarHheeer#",
+      "#aheuhrrajfffffffccfffffffjarHhueuh#",
+      "#raeuharaj#gffffffffffffg#jrHheuuha#",
+      ".#reuharaj################jrHhuuhr#.",
+      ".#raheuuhraj#WntmmntnWW##jrhuueha#..", // 30
+      ".#raheuuhraj#WGntttnGWm#jjrahueuahr#",
+      ".#raheeuuhaj#WWWnttntWW#jjrahuueaha#",
+      ".#aaheuueuhj#WWWntntnWW#jaheeeuaah#.",
+      ".#rhhueeeuh##WWWmntmmGW#hhueeeurh#..",
+      ".#rhueuuuh##GWWntWWWWmWn#huueuha#...",
+      ".#arheuuuj##tnWntWWWWtWn##juuahr#...",
+      "..#r#euhj##mmWntWWWmmtWnm#huu#hr#...",
+      "..#h#euh###mWmntWWWmWtmnm##uu#h##...",
+      "...##euuj##ttWntWWmmWnttt##uh##.....",
+      "......#ue###nmnt####tnmn##.##.......", // 40
+      ".......#uH#..#fg#..#gf#.............",
+      "........##...#mw#..#wm#.............",
+      "............#mtG#..#Gtm#............",
+      "............####....####............",
+      "....................................",
+    ]
+  },
+  gentildonna: {
+    name:"Gentildonna", // 1116
+    hair:["#431d32","#622637","#813a3d","#a1564f","#c57a66","#eba789"],
+    iris:["#5f0d26","#a71b3e","#ed3e5a","#ff96ad"],
+    outfit:["#231b2b","#d82b34","#e7b961","#ff5355"],
+    sleeve:["#8b1c31","#c62e37","#deb05b","#fffcf0","#efce8a"],
+    eyes:[10,20], arms:["rest","hip"],
+    detail:[13,14,[
+      "..ahaaaha..",
+      ".ghaaaahg..",
+      ".ghaaahjg..",
+      ".jhaahjg...",
+      "gjhaajg....",
+      "gjhhjf.....",
+      ".jsfg......",
+    ]],
+    grid:[
+      "....................................", // 00
+      "......#......................#......",
+      "......#t#..................#t#......",
+      "......#xt#................#tx#......",
+      "......#xtt#..............#ttx#......",
+      ".....#zttt#....#####....#ttmt#......",
+      ".....#zttt#..##aaaaa###mnttYm#......",
+      ".....#zttt###aaaaahaaa#WnmtGm#......",
+      ".....#ztt##aaaaahaaaa#WwneYGm#......",
+      ".....#tj#haaahaahaaaa#wWnneem#......",
+      "....#Y#hhaaahaahaaaaah#Wnneeem#.....", // 10
+      "....#m#haaahaaraaaaaahr#wWnnen#.....",
+      "....#j#haraaharrraarrhaa#WwWnn#.....",
+      "...#t#haraahaaaaaaahhaaah#WwWn#t#...",
+      "...#tt#haaahaaaahhaahhaaaah#W#tt#...",
+      "...#xtt#aahaahgaaaahhgfhhaah#ttx#...",
+      "...#ztt#aahahggahaajgfgaaahh#ttz#...",
+      "...#xtt#aaajggshahjffsgfgjha#ttx#...",
+      "..#ttt#haajgssgahjgffgssfgjha#ttt#..",
+      "#xtt#hahjg#####fggggf#####gjhah#ttx#",
+      "#tt#hahjgf#pWPp#ffff#pPWp#fgjhah#tt#", // 20
+      "#txt#haajgWPppPWffffWPppPWgjaah#txt#",
+      "#xt#jhaajgWVpPVWffffWVPpVWgjaahj#tx#",
+      "#mm#jhaajgfVllVffffffVllVfgjaahj#mm#",
+      ".#hj#jhahjgggigffffffgigggjhahj#jh#.",
+      ".#jsj#jhaajfjgffffffffgjfjaahj#jsj#.",
+      ".#ahj#jhaajgajgfcDDcfgjagjaahj#jha#.",
+      ".#jah#jhaahjhjgffccffgjhjhaahj#haj#.",
+      "..#jh#jhaaaajsgffffffgsjaaaahj#hj#..",
+      ".#sjh##jhahjs##########sjhahj##hjs#.",
+      ".#jaajh#jhjs#gtttmmtttg#sjhj#hjaaj#.", // 30
+      "..#hhaja#js#gttttttttttg#sj#ajahh#..",
+      "...#sjhj#ajs#tttmttmttt#sja#jhjs#...",
+      "....####.#hj#ntmWWWmtnn#jh#.####....",
+      "........#ahj#nnmWmmWmnn#jha#........",
+      "........#ha#nnnmBWWBmnnn#ah#........",
+      "........#ha#nnnmWBBwmnnn#ah#........",
+      "......#ah#j#nnmWwmwWmnn##j#ha#......",
+      ".....#jahaj#nnmttmmttmnn#jahaj#.....",
+      "......##hjj##nmtmttmtmn##jjh##......",
+      "......####nnmtwWwwwwWwtmnn####......", // 40
+      ".........#tnt#Wm#..#mW#tnt#.........",
+      "........#tn#t#WW#..#WW#t#nt#........",
+      "........#tm##mmW#..#Wmm##mt#........",
+      "........##..####....####..##........",
       "....................................",
     ]
   }

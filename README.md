@@ -775,9 +775,10 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
   to browse the portraits and Enter to select one. In short windows, scroll the portraits
   to see the rest of the roster. Picking a portrait shows that chibi.
   - Rice Shower, Oguri Cap, Inari One, Copano Rickey, Narita Taishin, Mayano Top Gun
-  - Curren-chan, Smart Falcon, Mejiro McQueen, Gold Ship, Orfevre, Dream Journey
-  - Fenomeno, Nakayama Festa, Winning Ticket, Biwa Hayahide, Agnes Tachyon, Mejiro Palmer
-  - K.S. Miracle, Daiichi Ruby, Daitaku Helios, Haru Urara
+  - Curren-chan, Smart Falcon, Mejiro McQueen, Stay Gold, Gold Ship, Orfevre
+  - Dream Journey, Fenomeno, Nakayama Festa, Winning Ticket, Biwa Hayahide, Agnes Tachyon
+  - Mejiro Palmer, K.S. Miracle, Daiichi Ruby, Daitaku Helios, Haru Urara, Neo Universe
+  - Gentildonna
 
   Turn off **Show chibi** to hide her without losing your selection. The overlay remembers
   both settings. While unfolded, your chibi runs, skips and jumps between visible sections, pausing for about

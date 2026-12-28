@@ -15,9 +15,10 @@ const assert = require("node:assert/strict");
     const sprite = overlay.locator("#chibi canvas");
     const names = [
       "Rice Shower", "Oguri Cap", "Inari One", "Copano Rickey", "Narita Taishin", "Mayano Top Gun",
-      "Curren-chan", "Smart Falcon", "Mejiro McQueen", "Gold Ship", "Orfevre", "Dream Journey",
-      "Fenomeno", "Nakayama Festa", "Winning Ticket", "Biwa Hayahide", "Agnes Tachyon", "Mejiro Palmer",
-      "K.S. Miracle", "Daiichi Ruby", "Daitaku Helios", "Haru Urara"
+      "Curren-chan", "Smart Falcon", "Mejiro McQueen", "Stay Gold", "Gold Ship", "Orfevre",
+      "Dream Journey", "Fenomeno", "Nakayama Festa", "Winning Ticket", "Biwa Hayahide", "Agnes Tachyon",
+      "Mejiro Palmer", "K.S. Miracle", "Daiichi Ruby", "Daitaku Helios", "Haru Urara", "Neo Universe",
+      "Gentildonna"
     ];
     const option = name => menu.getByRole("button", {name, exact: true});
     const sheet = () => sprite.evaluate(canvas => canvas.toDataURL());
@@ -96,7 +97,9 @@ const assert = require("node:assert/strict");
       await toggle.click();
       assert.ok(await menu.evaluate(el => {
         const rect = el.getBoundingClientRect();
+        const list = el.querySelector("#chibiChoices");
         return rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight &&
+          list.scrollHeight <= list.clientHeight && list.scrollWidth <= list.clientWidth &&
           el.scrollWidth <= el.clientWidth && document.body.scrollWidth <= innerWidth &&
           document.getElementById("ovop").offsetWidth >= 30;
       }), "menu and toolbar at " + width);
