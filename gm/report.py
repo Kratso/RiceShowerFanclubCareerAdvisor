@@ -1,8 +1,11 @@
 """Milestone 9: the post-run report. Every decision screen of a career, in order, with what
 the advisor recommended, what the player picked and the value lost.
 
-    from gm.report import build
-    careers, rollup = build(read_packets(folder)[0], cfg)
+    from gm import report, runlog
+    files = runlog.CaptureFiles(folder)
+    starts = {}
+    careers = report.careers_in(files.responses(), starts=starts)
+    rollup = report.build_archive(files, cfg, careers, starts)
 
 `build` runs the four gm.runlog walkers (main turns, events, races/continues, skills/evolutions)
 once over the packets, turns every record into a `Screen`, and groups the screens per career
@@ -242,18 +245,22 @@ class Career:
         return [s for s in self.screens if s.kind == kind]
 
 
-def careers_in(packets) -> list[Career]:
-    """Every career in the capture (by run_id), first seen first: a cheap parse-only pass."""
+def careers_in(packets, *, starts: dict[int, str] | None = None) -> list[Career]:
+    """Discover careers and optionally mark each change of run for selective replay."""
     from .finish import parse_finish
     from .parse import default_master, parse_response
     from .results import CHECKPOINTS, milestone
     master = default_master()
     seen: dict[str, Career] = {}
     finals: dict[str, dict] = {}
+    current = ""
     for pk in packets:
         if pk.kind != "R":
             continue
-        if isinstance(pk.data, dict) and "single_mode_finish_common" in (pk.data.get("data") or pk.data):
+        body = pk.data.get("data", pk.data) if isinstance(pk.data, dict) else None
+        if not isinstance(body, dict):
+            continue
+        if "single_mode_finish_common" in body:
             try:
                 fin = parse_finish(pk.data, master)
             except Exception:   # noqa: BLE001
@@ -265,7 +272,11 @@ def careers_in(packets) -> list[Career]:
             st = parse_response(pk.data, master)
         except Exception:       # noqa: BLE001
             st = None
-        if st is None or not st.run_id:
+        if st is None:
+            continue
+        if starts is not None and st.run_id != current:
+            current = starts[pk.ns] = st.run_id
+        if not st.run_id:
             continue
         c = seen.get(st.run_id)
         if c is None:
@@ -276,8 +287,7 @@ def careers_in(packets) -> list[Career]:
         for t in CHECKPOINTS:
             if t <= st.turn < t + 3 and t not in c.milestones:
                 c.milestones[t] = milestone(st)
-        d = (pk.data.get("data") or pk.data) if isinstance(pk.data, dict) else None
-        ci = d.get("chara_info") if isinstance(d, dict) else None
+        ci = body.get("chara_info")
         if isinstance(ci, dict) and ci.get("skill_array") is not None and st.turn >= c.turns[1]:
             c.last_chara = {**ci, "turn": st.turn}
     for run_id, fin in finals.items():
@@ -309,6 +319,7 @@ class Build:
     race_records: list = field(default_factory=list)
     skill_records: list = field(default_factory=list)
     skills_unfollowed: int = 0
+    totals: dict[str, tuple[int, int]] | None = None  # archive builds discard each career's raw rows
 
 
 def build(packets, cfg: dict, only: set[str] | None = None, master=None, table=None, *, careers=None) -> Build:
@@ -340,6 +351,37 @@ def build(packets, cfg: dict, only: set[str] | None = None, master=None, table=N
     return b
 
 
+def build_archive(files: runlog.CaptureFiles, cfg: dict, careers: list[Career], starts: dict[int, str],
+                  only: set[str] | None = None) -> Build:
+    """Score one selected career at a time. The index needs screens and counts, not RunStates."""
+    from .events import EventTable
+    from .parse import default_master
+    from .results import LAST_TURN
+    master = default_master()
+    selected = [c for c in careers if only is None or c.run_id in only]
+    groups = files.by_run(starts, {c.run_id for c in selected})
+    table = EventTable()
+    out = Build([])
+    totals = check(out)
+    for c in selected:
+        paths = [files.folder / name for name in groups.pop(c.run_id)]
+        if only is None and c.turns[0] >= LAST_TURN:
+            # Finish-only careers contribute just the skipped-buy count to the full index.
+            if master.skill_meta:
+                _, skipped = runlog.skill_decisions(runlog.iter_packets(paths), cfg)
+                out.skills_unfollowed += skipped
+            continue
+        out.careers.append(c)
+        part = build(runlog.Replay(paths), cfg, {c.run_id}, master=master, table=table, careers=[c])
+        out.skills_unfollowed += part.skills_unfollowed
+        for key, (hits, count) in check(part).items():
+            a, b = totals[key]
+            totals[key] = (a + hits, b + count)
+        del part
+    out.totals = totals
+    return out
+
+
 # ---------------------------------------------------------------- numbers
 
 def agreement(screens: list[Screen]) -> dict:
@@ -353,6 +395,8 @@ def agreement(screens: list[Screen]) -> dict:
 
 def check(b: Build) -> dict[str, tuple[int, int]]:
     """The compare tools' headline numbers, recomputed from the screens (only the careers built)."""
+    if b.totals is not None:
+        return b.totals
     keep = {c.run_id for c in b.careers}
     sc = [s for c in b.careers for s in c.screens]
 

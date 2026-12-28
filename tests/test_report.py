@@ -7,7 +7,9 @@ import shutil
 import sys
 import tempfile
 import unittest
+import weakref
 from pathlib import Path
+from unittest import mock
 
 import msgpack
 
@@ -56,6 +58,100 @@ class Pairing(unittest.TestCase):
         self.assertEqual((self.n, len(self.packets)), (9, 9))
         self.assertEqual([p.kind for p in self.packets[:3]], ["R", "Q", "R"])
         self.assertEqual(runlog.read_packets(self.tmp, until=1001)[1], 2)
+
+    def test_snapshot_orders_requests_and_skips_bad_or_missing_packets(self):
+        (self.tmp / "9Q.msgpack").write_bytes(msgpack.packb({"early": True}))
+        (self.tmp / "1000Q.msgpack").write_bytes(msgpack.packb({}))
+        (self.tmp / "20R.msgpack").write_bytes(b"\xc1")
+        (self.tmp / "21R.msgpack").write_bytes(msgpack.packb([]))
+        files = runlog.CaptureFiles(self.tmp, until=1001)
+        (self.tmp / "1001Q.msgpack").unlink()
+        (self.tmp / "42R.msgpack").write_bytes(msgpack.packb({}))
+        self.assertEqual(len(files), 6)
+        self.assertEqual([(p.ns, p.kind) for p in runlog.iter_packets(files)],
+                         [(9, "Q"), (1000, "Q"), (1000, "R")])
+        self.assertEqual([p.ns for p in files.responses()], [1000])
+
+    def test_replay_budget_does_not_limit_the_decisions(self):
+        replay = runlog.Replay(runlog.capture_files(self.tmp), budget=128)
+        self.assertEqual(list(replay), self.packets)
+        self.assertEqual(list(replay), self.packets)
+        self.assertLessEqual(sum(map(len, replay.cache.values())), 128)
+
+    def test_read_ahead_is_bounded_and_preserves_packet_order(self):
+        requested = []
+
+        def paths():
+            for path in runlog.CaptureFiles(self.tmp):
+                requested.append(path)
+                yield path
+
+        stream = runlog.iter_packets(paths(), prefetch=True)
+        first = next(stream)
+        self.assertLessEqual(len(requested), 4)
+        self.assertEqual([first, *stream], self.packets)
+
+    def test_archive_matches_whole_capture_including_skipped_final_buys(self):
+        from gm.parse import default_master
+        last = load_fixture("t19_mid_tree")
+        last["data"]["chara_info"].update(single_mode_chara_id=4242, turn=78)
+        (self.tmp / "1010R.msgpack").write_bytes(msgpack.packb(last))
+        (self.tmp / "1011Q.msgpack").write_bytes(msgpack.packb({"gain_skill_info_array": [{"skill_id": 1}]}))
+        packets, _ = runlog.read_packets(self.tmp)
+        before = report.build(packets, self.cfg, {"3944", "3949"})
+        files = runlog.CaptureFiles(self.tmp)
+        starts = {}
+        careers = report.careers_in(files.responses(), starts=starts)
+        after = report.build_archive(files, self.cfg, careers, starts)
+        self.assertEqual(report.check(after), report.check(before))
+        self.assertEqual(report.render_index(after), report.render_index(before))
+        self.assertEqual(after.skills_unfollowed, int(bool(default_master().skill_meta)))
+        self.assertEqual(after.careers, before.careers)
+        self.assertFalse(after.turn_rows or after.event_rows or after.race_records or after.skill_records)
+
+    def test_selected_replay_keeps_previews_and_only_reads_that_runs_requests(self):
+        files = runlog.CaptureFiles(self.tmp)
+        starts = {}
+        careers = report.careers_in(files.responses(), starts=starts)
+        with mock.patch.object(runlog, "Replay", wraps=runlog.Replay) as replay:
+            result = report.build_archive(files, self.cfg, careers, starts, {"3949"})
+        self.assertEqual([p.stem for p in replay.call_args.args[0]], ["1006R", "1007R", "1008Q"])
+        self.assertEqual(result.careers[0].index, 2)
+        self.assertIn("preview", result.careers[0].screens[0].note)
+
+    def test_resumed_run_keeps_both_segments_and_late_requests(self):
+        for i, pk in enumerate(self.packets[:2], 1010):
+            (self.tmp / f"{i}{pk.kind}.msgpack").write_bytes(msgpack.packb(pk.data))
+        files = runlog.CaptureFiles(self.tmp)
+        starts = {}
+        careers = report.careers_in(files.responses(), starts=starts)
+        groups = files.by_run(starts, {"3944"})
+        self.assertEqual(groups["3944"], files.names[:6] + files.names[-2:])
+        self.assertEqual([c.run_id for c in careers], ["3944", "3949"])
+        self.assertEqual(careers[0].last_ns, 1010)
+
+    def test_background_jobs_release_decoded_packets(self):
+        from tools import build_event_db
+        for i in range(50):
+            (self.tmp / f"{2000+i}R.msgpack").write_bytes(msgpack.packb({"extra": b"x" * 8192}))
+        original = runlog.Packet
+        live = weakref.WeakValueDictionary()
+        peak = 0
+
+        def watch(*args):
+            nonlocal peak
+            packet = original(*args)
+            live[id(packet)] = packet
+            peak = max(peak, len(live))
+            return packet
+
+        with mock.patch.object(runlog, "Packet", watch), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(report_cli.main([str(self.tmp), "--out", str(self.tmp / "reports")]), 0)
+            self.assertEqual(build_event_db.main([str(self.tmp), "--db", str(self.tmp / "test.sqlite")]), 0)
+        self.assertGreater(peak, 0)
+        self.assertLessEqual(peak, 4)
+        story = self.packets[6].data["data"]["unchecked_event_array"][0]["story_id"]
+        self.assertIn(story, build_event_db.EventTable(self.tmp / "test.sqlite").events)
 
     def test_turns_pair_with_the_state_before(self):
         ds = runlog.turn_decisions(self.packets, no_master())
@@ -188,8 +284,24 @@ class FinalUma(unittest.TestCase):
         c.turns = (1, 78)
         self.assertEqual(report_cli.repair_kind(c, self.tmp, self.tmp), "rebuild")
 
+    def test_past_results_keep_archived_actions_until_the_career_is_rebuilt(self):
+        import json
+        career = report.careers_in(self.packets)[0]
+        log = self.tmp / f"{career.slug}.json"
+        saved = [{"kind": "turn", "player": "rest", "status": "followed"}]
+        log.write_text(json.dumps({"run_id": career.run_id, "screens": saved}), encoding="utf-8")
+        merged, = report_cli.result_logs(self.tmp, [career], [])
+        self.assertEqual(merged["screens"], saved)
+        self.assertEqual(merged["final"]["rank_score"], 22400)
+        log.write_text(json.dumps({"run_id": career.run_id, "screens": [None]}), encoding="utf-8")
+        fallback, = report_cli.result_logs(self.tmp, [career], [])
+        self.assertEqual(fallback["screens"], [])
+        log.write_text(json.dumps({"run_id": career.run_id, "screens": saved}), encoding="utf-8")
+        fresh = report.build(self.packets, self.cfg, {career.run_id}).careers[0]
+        updated, = report_cli.result_logs(self.tmp, [fresh], [fresh])
+        self.assertEqual(updated["screens"], report.career_json(fresh)["screens"])
+
     def test_selective_repair(self):
-        from unittest import mock
         out, logs = self.tmp / "reports", self.tmp / "logs"
         args = [str(self.tmp), "--out", str(out), "--json", str(logs)]
         log = logs / "career-01-3944.json"
@@ -383,7 +495,6 @@ except ImportError:
 @unittest.skipUnless(HAVE_WEB, "fastapi/httpx not installed")
 class PanelLink(unittest.TestCase):
     def test_startup_and_leaving_career_schedule_repair(self):
-        from unittest import mock
         import asyncio
         from fastapi.testclient import TestClient
         from capture.source import StateSource, SourceEvent
@@ -448,8 +559,6 @@ class PanelLink(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_rebuild_refreshes_the_event_database_first(self):
-        from unittest import mock
-
         import gm.events as events
         from web.app import ReportBuilder
         calls = []

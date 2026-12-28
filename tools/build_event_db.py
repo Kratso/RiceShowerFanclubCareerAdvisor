@@ -35,7 +35,7 @@ sys.path.insert(0, str(ROOT))
 from gm.eventdb import DB_PATH, connect, outcome_key, which_outcome  # noqa: E402
 from gm.events import EventTable, EventTracker, choice_position, clean, fill_choices, gains  # noqa: E402
 from gm.parse import default_master, parse_response  # noqa: E402
-from gm.runlog import read_packets  # noqa: E402
+from gm.runlog import CaptureFiles, iter_packets  # noqa: E402
 
 SOURCE = "GameTora, 2026-12-04"
 ACUPUNCTURE = "Just an Acupuncturist, No Worries!"
@@ -140,9 +140,9 @@ def main(argv=None) -> int:
                        [(s, n, c, o, p, json.dumps(e), SOURCE) for s, n, c, o, p, e in ODDS])
         print(f"odds: {len(ODDS)} outcome rows ({SOURCE})")
         if a.folder:
-            packets = read_packets(a.folder)[0]
+            files = CaptureFiles(a.folder)
             old = {s: (h, seen) for s, h, seen in db.execute("select story, hand, seen from events")}
-            found = harvest_previews(packets)
+            found = harvest_previews(files.responses())
             added = updated = kept = 0
             for sid, e in sorted(found.items()):
                 h, seen = old.get(sid, (0, 0))
@@ -158,7 +158,7 @@ def main(argv=None) -> int:
                   f"{kept} hand rows kept")
             if not a.check:
                 db.commit()      # the observation walk reads the table through EventDB
-            obs = observe(packets, EventTable(a.db), master)
+            obs = observe(iter_packets(files, prefetch=True), EventTable(a.db), master)
             before = db.execute("select count(*) from observed").fetchone()[0]
             db.executemany("insert or ignore into observed values (?, ?, ?, ?, ?, ?)", obs)
             after = db.execute("select count(*) from observed").fetchone()[0]

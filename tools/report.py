@@ -27,7 +27,7 @@ sys.path.insert(0, str(ROOT))
 
 from gm import report  # noqa: E402
 from gm.io import load_config  # noqa: E402
-from gm.runlog import read_packets  # noqa: E402
+from gm.runlog import CaptureFiles  # noqa: E402
 from gm.reporting import FINAL_TURN, read_pair  # noqa: E402
 
 
@@ -86,27 +86,35 @@ def update_last(out: Path, every: list):
             return
 
 
-def write_results(out: Path, logs: Path | None, every: list, built: list) -> int:
-    """The past results page: every career of the capture, plus the decision logs written before
-    (careers whose captures are gone, and the ones not rebuilt this time)."""
+def result_logs(logs: Path | None, every: list, built: list):
+    """Merge archived decisions with current career metadata, one log at a time."""
     from gm import results
-    by = {}
+    current = {c.run_id: c for c in every}
+    fresh = {c.run_id for c in built if c.screens}
+    archived = set()
     for p in sorted(logs.glob("career-*.json")) if logs and logs.is_dir() else ():
         try:
             d = json.loads(p.read_text(encoding="utf-8"))
+            run = str(d["run_id"])
+            if run in fresh:
+                continue
+            c = current.get(run)
+            if c and c.turns[0] < FINAL_TURN:
+                d = {**report.career_json(c), "screens": d.get("screens") or []}
             results.record(d)  # a damaged archived log must not block other careers
-            by[str(d["run_id"])] = d
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
             continue
-    fresh = {c.run_id for c in built if c.screens}
-    for c in every:  # build attaches decisions to the selected careers in place
-        if c.turns[0] >= FINAL_TURN and c.run_id in by:
-            continue
-        new = report.career_json(c)
-        if c.run_id not in fresh and c.run_id in by:
-            new["screens"] = by[c.run_id].get("screens") or []
-        by[c.run_id] = new
-    rows = results.collect(by.values())
+        archived.add(run)
+        yield d
+    for c in every:
+        if c.run_id not in archived:
+            yield report.career_json(c)
+
+
+def write_results(out: Path, logs: Path | None, every: list, built: list) -> int:
+    """The past results page, including careers whose captures are gone."""
+    from gm import results
+    rows = results.collect(result_logs(logs, every, built))
     md = results.render(rows)
     publish(out / "results.md", md.replace(results.CHART + "\n", ""))
     publish(out / "results.html", results.to_html(md, rows))
@@ -137,8 +145,9 @@ def main(argv=None) -> int:
     cfg = load_config(a.config)
     cfg["advisor"] = a.advisor
     t0 = time.time()
-    packets, nfiles = read_packets(a.dir, a.until)
-    every = report.careers_in(packets)
+    files = CaptureFiles(a.dir, a.until)
+    starts = {}
+    every = report.careers_in(files.responses(), starts=starts)
     only = None
     if a.career is not None:
         pick = [c for c in every if c.index == a.career]
@@ -168,12 +177,7 @@ def main(argv=None) -> int:
                 update_last(a.out, every)
             print(f"Restored {pages} HTML reports" if pages else "No career reports need repair")
             return 0
-    if only is None:
-        # Preserve the capture indices but omit finish-only careers from the index and its metrics.
-        eligible = {c.run_id for c in every if c.turns[0] < FINAL_TURN}
-    else:
-        eligible = only
-    b = report.build(packets, cfg, eligible, careers=every)
+    b = report.build_archive(files, cfg, every, starts, only)
     a.out.mkdir(parents=True, exist_ok=True)
     written = []
     for c in b.careers:
@@ -199,7 +203,7 @@ def main(argv=None) -> int:
         (a.out / "index.md").write_text(idx, encoding="utf-8")
         (a.out / "index.html").write_text(report.md_to_html(idx, "Rice Shower Advisor run reports"), encoding="utf-8")
     empty = [c for c in b.careers if not c.screens]
-    print(f"{nfiles} files, {len(b.careers)} careers: {len(written)} reports written to {a.out}"
+    print(f"{len(files)} files, {len(b.careers)} careers: {len(written)} reports written to {a.out}"
           + (f" ({len(empty)} with no decision screens: run {', '.join(c.run_id for c in empty)})" if empty else "")
           + f" in {time.time() - t0:.0f}s")
     if a.check:

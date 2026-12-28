@@ -121,6 +121,12 @@ If you installed Rice Setup Probe, `hachimi\RiceSetupProbe.dll` is also there, a
 
 ## Automatic reports
 
+Task Manager can show a second **Rice Shower Advisor** process. At startup and between
+careers it checks for missing or damaged reports. After a career the app also refreshes
+the event database. These jobs run one at a time and exit when finished. They read saved
+captures in small batches, so a large history can take a few minutes to scan. Keep the
+captures if you want to rebuild old reports.
+
 Tester versions send the reports of your finished careers, including earlier ones, to the
 advisor's developer: the advisor's picks, your picks and the final result, with a random install
 id, the app version and your name if you typed one. Captures and account data are not sent.

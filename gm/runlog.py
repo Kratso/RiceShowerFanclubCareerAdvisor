@@ -17,6 +17,10 @@ the report can merge them per career, in order.
 """
 from __future__ import annotations
 
+import os
+from collections import deque
+from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -42,34 +46,108 @@ class Packet:
     data: dict
 
 
-def _ns(p: Path) -> int:
+def _ns(name: str) -> int:
     try:
-        return int(p.stem[:-1])
+        return int(name[:-len("R.msgpack")])
     except ValueError:
         return 0
 
 
-def capture_files(folder: Path, until: int | None = None) -> list[Path]:
-    return sorted((p for p in list(Path(folder).glob("*R.msgpack")) + list(Path(folder).glob("*Q.msgpack"))
-                   if until is None or _ns(p) <= until), key=lambda p: (_ns(p), p.name))
-
-
-def read_packets(folder: Path, until: int | None = None) -> tuple[list[Packet], int]:
-    """Every decodable dict packet in timestamp order, plus the number of files seen."""
-    files = capture_files(folder, until)
-    out = []
-    for p in files:
+class CaptureFiles:
+    """A fixed, ordered snapshot of filenames. Create full paths only as we read them."""
+    def __init__(self, folder: Path, until: int | None = None):
+        self.folder = Path(folder)
         try:
-            data = msgpack.unpackb(p.read_bytes(), raw=False, strict_map_key=False)
+            names = os.listdir(self.folder)
+        except (FileNotFoundError, NotADirectoryError):
+            names = []
+        self.names = sorted((n for n in names if n.endswith(("R.msgpack", "Q.msgpack"))
+                             and (until is None or _ns(n) <= until)), key=lambda n: (_ns(n), n))
+
+    def __len__(self) -> int:
+        return len(self.names)
+
+    def __iter__(self) -> Iterator[Path]:
+        return (self.folder / n for n in self.names)
+
+    def responses(self) -> Iterator[Packet]:
+        paths = (self.folder / n for n in self.names if n.endswith("R.msgpack"))
+        return iter_packets(paths, prefetch=True)
+
+    def by_run(self, starts: dict[int, str], only: set[str]) -> dict[str, list[str]]:
+        """Requests and previews follow the last decision state, even after its final turn."""
+        groups = {run: [] for run in only}
+        current = None
+        for name in self.names:
+            if name.endswith("R.msgpack") and (ns := _ns(name)) in starts:
+                current = groups.get(starts[ns])
+            if current is not None:
+                current.append(name)
+        return groups
+
+
+def capture_files(folder: Path, until: int | None = None) -> list[Path]:
+    return list(CaptureFiles(folder, until))
+
+
+def _read_ahead(files: Iterable[Path], read):
+    """Overlap file opens on large scans. Keep at most four pending reads, in order."""
+    limit = 4
+    pending = deque()
+    with ThreadPoolExecutor(max_workers=limit) as pool:
+        for path in files:
+            pending.append((path, pool.submit(read, path)))
+            if len(pending) == limit:
+                yield pending.popleft()
+        yield from pending
+
+
+def iter_packets(files: Iterable[Path], *, read=Path.read_bytes, prefetch=False) -> Iterator[Packet]:
+    """Decode a snapshot of capture paths one file at a time, skipping bad or vanished files."""
+    reads = _read_ahead(files, read) if prefetch else ((p, None) for p in files)
+    for p, future in reads:
+        try:
+            raw = future.result() if future is not None else read(p)
+            data = msgpack.unpackb(raw, raw=False, strict_map_key=False)
         except Exception:       # noqa: BLE001
             continue
         if isinstance(data, dict):
-            out.append(Packet(_ns(p), p.stem[-1], data))
-    return out, len(files)
+            yield Packet(_ns(p.name), p.stem[-1], data)
 
 
-def _packets(src) -> list[Packet]:
-    return read_packets(src)[0] if isinstance(src, (str, Path)) else src
+class Replay:
+    """Re-iterable input for the four decision walkers, scoped to one career.
+
+    Keep up to 16 MiB of the original MessagePack to avoid reopening small files on
+    each pass. A long gap between careers can include many unrelated responses.
+    Stream any overflow from disk instead of retaining the decoded archive.
+    """
+    def __init__(self, files: list[Path], budget: int = 16 * 1024 * 1024):
+        self.files = files
+        self.remaining = budget
+        self.cache: dict[Path, bytes] = {}
+
+    def _read(self, path: Path) -> bytes:
+        if path in self.cache:
+            return self.cache[path]
+        raw = path.read_bytes()
+        if len(raw) <= self.remaining:
+            self.cache[path] = raw
+            self.remaining -= len(raw)
+        return raw
+
+    def __iter__(self) -> Iterator[Packet]:
+        return iter_packets(self.files, read=self._read)
+
+
+def read_packets(folder: Path, until: int | None = None) -> tuple[list[Packet], int]:
+    """Materialize packets for callers that need a list, plus the number of files seen."""
+    files = CaptureFiles(folder, until)
+    return list(iter_packets(files)), len(files)
+
+
+def _packets(src) -> Iterable[Packet]:
+    return iter_packets(CaptureFiles(src)) if isinstance(src, (str, Path)) else src
 
 
 # ---------------------------------------------------------------- main turns (tools/compare.py)
