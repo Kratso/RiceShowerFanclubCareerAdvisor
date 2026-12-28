@@ -15,8 +15,9 @@ const assert = require("node:assert/strict");
     const sprite = overlay.locator("#chibi canvas");
     const names = [
       "Rice Shower", "Oguri Cap", "Inari One", "Copano Rickey", "Narita Taishin", "Mayano Top Gun",
-      "Curren-chan", "Smart Falcon", "Mejiro McQueen", "Gold Ship", "Winning Ticket", "Biwa Hayahide",
-      "Agnes Tachyon", "Mejiro Palmer", "K.S. Miracle", "Daiichi Ruby", "Daitaku Helios", "Haru Urara"
+      "Curren-chan", "Smart Falcon", "Mejiro McQueen", "Gold Ship", "Orfevre", "Dream Journey",
+      "Fenomeno", "Nakayama Festa", "Winning Ticket", "Biwa Hayahide", "Agnes Tachyon", "Mejiro Palmer",
+      "K.S. Miracle", "Daiichi Ruby", "Daitaku Helios", "Haru Urara"
     ];
     const option = name => menu.getByRole("button", {name, exact: true});
     const sheet = () => sprite.evaluate(canvas => canvas.toDataURL());
@@ -36,12 +37,19 @@ const assert = require("node:assert/strict");
       sheets.add(await sheet());
       await sprite.evaluate(canvas => {
         const selected = document.querySelector('#chibiChoices [aria-pressed="true"]');
-        const {grid, name, detail} = chibis[selected.value];
+        const {grid, name, detail, eyes} = chibis[selected.value];
         const portrait = selected.querySelector("canvas");
         if (grid.length !== 46 || grid.some(row => row.length !== 36)) throw Error(name + " grid size");
         if (canvas.height !== 46 || canvas.width !== 36 * 56) throw Error(name + " sheet size");
         const source = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
         const still = portrait.getContext("2d").getImageData(0, 0, 36, 46).data;
+        // A stray iris pixel outside the 6 × 6 eye patches stays visible during a blink.
+        for (let y = 19; y < 25; y++) {
+          for (const {index: x} of grid[y].matchAll(/[pPVl]/g)) {
+            if (!eyes.some(left => x >= left && x < left + 6))
+              throw Error(name + " iris outside blink at " + x + ", " + y);
+          }
+        }
         if (detail) {
           // Both still and blink have the same head position. Glasses and bangs must not blink.
           const [x, y, rows] = detail;
@@ -116,7 +124,7 @@ const assert = require("node:assert/strict");
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Enter");
     await menu.waitFor({state: "hidden"});
-    assert.match(await toggle.getAttribute("title"), /Daitaku Helios/);
+    assert.ok((await toggle.getAttribute("title")).includes(names.at(-2)));
     await page.evaluate(() => window.previewApi.resize(460 * devicePixelRatio, 720 * devicePixelRatio));
 
     await overlay.locator("#ovfold").click();
