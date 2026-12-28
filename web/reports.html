@@ -79,7 +79,7 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
   <h1>Run reports</h1>
   <span class="spacer"></span>
   <span id="buildmsg"></span>
-  <button id="build" title="Add new events and outcomes seen to the event database, then rewrite every career's report from the capture folder (takes a few minutes)">Rebuild reports</button>
+  <button id="build" title="Update the event database and rebuild reports for careers that still have captures (takes a few minutes)">Rebuild reports</button>
   <a id="open" href="#" target="_blank" title="Open the report shown on the right in its own tab">open in a new tab</a>
   <select id="pickSel" aria-label="Report to show"></select>
 </header>
@@ -222,8 +222,9 @@ async function loadSending(change) {
   $("sending").hidden = !sending.available;
   if (!sending.available) return;
   $("sendtext").textContent = !sending.enabled ? "Automatic reports are off. Nothing is sent."
-    : `Finished careers, including earlier ones, are sent to the advisor's developer: your picks, the advisor's, and the result. No account data. ${sending.sent} sent so far`
-      + (sending.paused ? "; the developer has paused reports." : ".");
+    : `The developer receives your picks, the advisor's picks and the result for finished careers, including earlier ones. No account data. ${sending.sent} sent so far. `
+      + (sending.cleanup_sent ? "After confirmation, the app removes raw career captures and keeps reports and decision logs. Cleaned careers can’t be rescored. " : "")
+      + (sending.paused ? "The developer has paused reports." : "");
   $("sendtoggle").textContent = sending.enabled ? "Turn off" : "Turn on";
   if (document.activeElement !== $("sendname")) $("sendname").value = sending.tester;
   if (sending.enabled && !change && !document.hidden) loadSending({seen: true});

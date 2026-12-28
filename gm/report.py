@@ -236,6 +236,7 @@ class Career:
     database: bool = True           # master.mdb was read when the report was made
     database_problem: str = ""      # why not (Master.problem)
     estimate: dict | None = None    # without an end screen: {"turn", "rank_score", "grade"} from last_chara
+    archived: bool = False          # only the saved decisions and replay boundaries remain
 
     @property
     def slug(self) -> str:
@@ -245,7 +246,7 @@ class Career:
         return [s for s in self.screens if s.kind == kind]
 
 
-def careers_in(packets, *, starts: dict[int, str] | None = None) -> list[Career]:
+def careers_in(packets, *, starts: dict[int, str] | None = None, archived: dict | None = None) -> list[Career]:
     """Discover careers and optionally mark each change of run for selective replay."""
     from .finish import parse_finish
     from .parse import default_master, parse_response
@@ -253,6 +254,14 @@ def careers_in(packets, *, starts: dict[int, str] | None = None) -> list[Career]
     master = default_master()
     seen: dict[str, Career] = {}
     finals: dict[str, dict] = {}
+    # A cleaned career still occupies a number and separates neighboring runs.
+    # A shared replay or roster packet can survive even if all its turns are gone.
+    archived = archived or {}
+    boundaries = sorted((ns, run) for run, item in archived.items() for ns in item["starts"])
+    if starts is not None:
+        starts.update(boundaries)
+    remaining = iter(boundaries)
+    boundary = next(remaining, None)
     current = ""
     for pk in packets:
         if pk.kind != "R":
@@ -272,8 +281,11 @@ def careers_in(packets, *, starts: dict[int, str] | None = None) -> list[Career]
             st = parse_response(pk.data, master)
         except Exception:       # noqa: BLE001
             st = None
-        if st is None:
+        if st is None or st.run_id in archived:
             continue
+        while boundary and boundary[0] <= pk.ns:
+            current = boundary[1]
+            boundary = next(remaining, None)
         if starts is not None and st.run_id != current:
             current = starts[pk.ns] = st.run_id
         if not st.run_id:
@@ -296,6 +308,20 @@ def careers_in(packets, *, starts: dict[int, str] | None = None) -> list[Career]
     for c in seen.values():
         if c.final is None and c.last_chara is not None:
             c.estimate = estimate_final(c.last_chara, master)
+    if archived:
+        for run, item in archived.items():
+            seen[run] = Career(item["career"], run, first_ns=item["starts"][0],
+                               last_ns=item["last"], turns=tuple(item["turns"]), archived=True,
+                               milestones={int(k): m for k, m in item.get("milestones", {}).items()})
+        ordered = sorted(seen.values(), key=lambda c: c.first_ns)
+        # Keep the actual saved filenames even if still older raw captures
+        # were removed manually outside the app.
+        number = 1
+        for c in ordered:
+            if not c.archived:
+                c.index = number
+            number = max(number, c.index + 1)
+        return ordered
     return list(seen.values())
 
 
@@ -358,7 +384,7 @@ def build_archive(files: runlog.CaptureFiles, cfg: dict, careers: list[Career], 
     from .parse import default_master
     from .results import LAST_TURN
     master = default_master()
-    selected = [c for c in careers if only is None or c.run_id in only]
+    selected = [c for c in careers if not c.archived and (only is None or c.run_id in only)]
     groups = files.by_run(starts, {c.run_id for c in selected})
     table = EventTable()
     out = Build([])

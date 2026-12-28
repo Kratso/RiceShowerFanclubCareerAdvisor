@@ -442,3 +442,4 @@ updates:                         # the update notice (gm/update.py): asks GitHub
 
 reports:                         # tester builds only (gm/reporting.py): finished careers go to the developer
   auto_send: true                # false = never send; the panel then hides its switch
+  cleanup_sent: true             # remove sent careers' raw captures, keep reports and decision logs

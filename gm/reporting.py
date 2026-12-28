@@ -124,10 +124,11 @@ class Reporter:
     EVERY = 60
 
     def __init__(self, state: Path, logs, load, busy=lambda: False, allowed=lambda: True,
-                 url: str | None = None, clock=time.time, send=request):
+                 url: str | None = None, clock=time.time, send=request, cleanup=None):
         self.path, self.logs, self.load, self.busy, self.allowed = Path(state), logs, load, busy, allowed
         self.url = endpoint() if url is None else url
         self.clock, self.send = clock, send
+        self.cleanup = cleanup
         self._lock = threading.RLock()          # the state; never held during a request
         self._stop = threading.Event()
         self._unfinished: dict[str, float] = {}  # log name -> mtime of careers without an ending
@@ -142,10 +143,14 @@ class Reporter:
             old = json.loads(self.path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return s
-        if isinstance(old, dict):
-            s.update({k: v for k, v in old.items() if k in s and type(v) in (type(s[k]), float)})
-        if not re.fullmatch(r"[0-9a-f]{32}", s["install"]):
-            s["install"] = secrets.token_hex(16)
+        if not isinstance(old, dict):
+            return s
+        s.update({k: v for k, v in old.items() if k in s and (
+            type(v) is type(s[k]) or (type(s[k]) is int and type(v) is float))})
+        if not isinstance(old.get("install"), str) or not re.fullmatch(r"[0-9a-f]{32}", old["install"]):
+            s.update(install=secrets.token_hex(16), sent={}, synced_at=0)
+        s["sent"] = {run: at for run, at in s["sent"].items() if re.fullmatch(r"[0-9]{1,20}", run)
+                     and type(at) in (float, int) and 0 <= at < float("inf")}
         return s
 
     def _save(self) -> None:
@@ -222,6 +227,18 @@ class Reporter:
         s = self.s
         if not self.on() or self.busy() or not s["seen_at"] or now - s["seen_at"] < GRACE:
             return False
+        sent = self._send_due(now)
+        # Also catch up on confirmations from a previous install version or a
+        # receiver sync, even when there is nothing to send or a cap was reached.
+        if self.cleanup and s["sent"] and self.on() and not self.busy():
+            try:
+                self.cleanup(set(s["sent"]))
+            except (OSError, ValueError) as e:
+                print(f"Report cleanup will retry ({type(e).__name__})")
+        return sent
+
+    def _send_due(self, now: float) -> bool:
+        s = self.s
         if now < s["next_at"] <= now + 2 * DAY:     # further away than that: the PC's clock was wrong
             return False
         if len(s["sent"]) >= TOTAL or sum(t > now - DAY for t in s["sent"].values()) >= PER_DAY:
@@ -232,7 +249,11 @@ class Reporter:
         run = item[0]
         try:
             if not 0 <= now - s["synced_at"] < DAY:
-                runs = self.send(self.url + "/v1/sent", self._headers()).get("runs") or []
+                answer = self.send(self.url + "/v1/sent", self._headers())
+                runs = answer.get("runs") if isinstance(answer, dict) else None
+                if not isinstance(runs, list) or answer.get("ok") is not True or not all(
+                        re.fullmatch(r"[0-9]{1,20}", str(r)) for r in runs):
+                    raise ValueError("Invalid list of confirmed uploads")
                 with self._lock:
                     for r in runs:
                         s["sent"].setdefault(str(r), 0)
@@ -242,9 +263,11 @@ class Reporter:
                     return False                    # the next step picks another one
             if not self.on():                       # turned off meanwhile
                 return False
-            self.send(self.url + "/v1/reports", {
+            answer = self.send(self.url + "/v1/reports", {
                 **self._headers(), "X-Run-Id": run, "X-App-Version": VERSION,
                 "X-Tester": quote(s["tester"]), "Content-Type": "application/zip"}, item[2])
+            if not isinstance(answer, dict) or answer.get("ok") is not True:
+                raise ValueError("Upload not acknowledged")
         except Refused as e:
             self._failed(now, run, e)
             return False

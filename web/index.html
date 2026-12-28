@@ -1903,7 +1903,8 @@ function renderReporting(s) {
   box.hidden = !s.available;
   if (!s.available) return;
   box.innerHTML = `<span id="freptext">${s.enabled
-    ? "Finished careers, including earlier ones, are sent to the advisor's developer: your picks, the advisor's, and the result. No account data."
+    ? "The developer receives your picks, the advisor's picks and the result for finished careers, including earlier ones. No account data."
+      + (s.cleanup_sent ? " After confirmation, the app removes raw career captures and keeps reports and decision logs. Cleaned careers can’t be rescored." : "")
     : "Automatic reports are off. Nothing is sent."}</span>
     <button id="freptoggle">${s.enabled ? "Turn off" : "Turn on"}</button>`;
   $("freptoggle").onclick = e => { e.currentTarget.disabled = true; loadReporting({enabled: !s.enabled}); };

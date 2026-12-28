@@ -70,6 +70,54 @@ class Base(unittest.TestCase):
 
 
 class Sending(Base):
+    def test_only_confirmed_reports_are_offered_for_cleanup(self):
+        self.career(1)
+        cleanup = mock.Mock()
+        r = self.reporter(cleanup=cleanup)
+        self.fail = Refused(413)
+        r.s["synced_at"] = self.now
+        self.assertFalse(r.step())
+        cleanup.assert_not_called()
+        self.fail = None
+        self.career(2)
+        self.now += GAP
+        self.assertTrue(r.step())
+        cleanup.assert_called_once_with({"2"})
+        cleanup.reset_mock()
+        # A restart or a reached cap must not strand an already confirmed career.
+        with mock.patch.object(reporting, "TOTAL", 1):
+            self.assertFalse(self.reporter(cleanup=cleanup).step())
+        cleanup.assert_called_once_with({"2"})
+        r.configure(enabled=False)
+        cleanup.reset_mock()
+        r.step()
+        cleanup.assert_not_called()
+
+    def test_cleanup_reconciles_confirmations_and_retries_without_resending(self):
+        self.career(7)
+        self.server.add("7")
+        cleanup = mock.Mock(side_effect=[OSError, None])
+        r = self.reporter(cleanup=cleanup)
+        self.assertFalse(r.step())
+        self.assertFalse(r.step())
+        self.assertEqual(self.posted(), [])
+        self.assertEqual(cleanup.call_args_list, [mock.call({"7"}), mock.call({"7"})])
+
+    def test_bad_acknowledgement_is_never_confirmation(self):
+        self.career(8)
+        for answer in (None, {}, {"ok": False}, {"ok": True, "runs": "8"}, {"ok": True, "runs": ["8", "bad"]}):
+            cleanup = mock.Mock()
+            r = self.reporter(cleanup=cleanup, send=mock.Mock(return_value=answer))
+            r.s.update(next_at=0, synced_at=0)
+            self.assertFalse(r.step())
+            self.assertEqual(r.s["sent"], {})
+            cleanup.assert_not_called()
+        r.s.update(next_at=0, synced_at=self.now)
+        r.send.return_value = {"ok": False}
+        self.assertFalse(r.step())
+        self.assertEqual(r.s["sent"], {})
+        cleanup.assert_not_called()
+
     def test_finish_only_waits_for_real_turns(self):
         from web.app import feedback_pairs
         self.career(1, turns=(78, 78), screens=[{"kind": "evolution", "turn": 78}])
@@ -204,7 +252,8 @@ class Sending(Base):
 
     def test_damaged_state_file(self):
         (self.tmp / "runs").mkdir()
-        for text in ("{", "[]", '{"install": "x", "sent": 3}'):
+        for text in ("{", "[]", '{"install": "x", "sent": 3}', '{"sent": {"1": 10}}',
+                     '{"install": "x", "sent": {"1": 10}}', '{"install": 1.2, "sent": 1.5}'):
             (self.tmp / "runs" / "reporting.json").write_text(text)
             s = self.reporter(seen=False).s
             self.assertRegex(s["install"], "^[0-9a-f]{32}$")

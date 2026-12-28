@@ -78,9 +78,14 @@ class CaptureFiles:
         """Requests and previews follow the last decision state, even after its final turn."""
         groups = {run: [] for run in only}
         current = None
+        # A boundary can outlive its response when a sent career was cleaned.
+        changes = iter(sorted(starts.items()))
+        change = next(changes, None)
         for name in self.names:
-            if name.endswith("R.msgpack") and (ns := _ns(name)) in starts:
-                current = groups.get(starts[ns])
+            ns = _ns(name)
+            while change and (change[0] < ns or (change[0] == ns and name.endswith("R.msgpack"))):
+                current = groups.get(change[1])
+                change = next(changes, None)
             if current is not None:
                 current.append(name)
         return groups

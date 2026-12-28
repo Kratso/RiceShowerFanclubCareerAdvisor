@@ -25,7 +25,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from gm import report  # noqa: E402
+from gm import report, retention  # noqa: E402
 from gm.io import load_config  # noqa: E402
 from gm.runlog import CaptureFiles  # noqa: E402
 from gm.reporting import FINAL_TURN, read_pair  # noqa: E402
@@ -99,7 +99,10 @@ def result_logs(logs: Path | None, every: list, built: list):
             if run in fresh:
                 continue
             c = current.get(run)
-            if c and c.turns[0] < FINAL_TURN:
+            if c and c.archived:
+                d = {**d, "started": results.started(c.first_ns),
+                     "milestones": c.milestones or d.get("milestones", {})}
+            elif c and c.turns[0] < FINAL_TURN:
                 d = {**report.career_json(c), "screens": d.get("screens") or []}
             results.record(d)  # a damaged archived log must not block other careers
         except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
@@ -135,6 +138,7 @@ def main(argv=None) -> int:
     g.add_argument("--run-id", help="only this career (chara_info.single_mode_chara_id)")
     g.add_argument("--last", action="store_true", help="only the most recent career")
     ap.add_argument("--repair", action="store_true", help="repair incomplete reports alongside any requested run")
+    ap.add_argument("--index-captures", action="store_true", help=argparse.SUPPRESS)
     ap.add_argument("--exclude-run", help="leave this active career alone during automatic repair")
     ap.add_argument("--until", type=int, help="ignore capture files with a later timestamp (ns)")
     ap.add_argument("--check", action="store_true", help="print the compare tools' headline numbers")
@@ -142,12 +146,22 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     if a.repair and (not a.json or a.last or a.career is not None):
         ap.error("--repair requires --json and supports only --run-id as a selector")
+    managed = a.dir.resolve() == HOME / "captures"
+    if a.index_captures and (not managed or a.until is not None or not a.json
+                             or a.json.resolve() != HOME / "runs" / "feedback"
+                             or a.out.resolve() != HOME / "runs" / "report"):
+        ap.error("capture indexing requires the app's own capture and report folders")
     cfg = load_config(a.config)
     cfg["advisor"] = a.advisor
     t0 = time.time()
     files = CaptureFiles(a.dir, a.until)
     starts = {}
-    every = report.careers_in(files.responses(), starts=starts)
+    index = retention.load_index(HOME) if managed else {}
+    archived = {run: item for run, item in index.items() if item["state"] != "ready"
+                and (a.until is None or item["starts"][0] <= a.until)}
+    every = report.careers_in(files.responses(), starts=starts, archived=archived)
+    if a.index_captures:
+        retention.remember(HOME, index, every, starts)
     only = None
     if a.career is not None:
         pick = [c for c in every if c.index == a.career]
@@ -159,6 +173,9 @@ def main(argv=None) -> int:
         only = {a.run_id}
     elif a.last and every:
         only = {max(every, key=lambda c: c.last_ns).run_id}
+    if only and only <= archived.keys():
+        print("This career's captures were cleaned after upload. Its saved report and decision log are unchanged.")
+        return 0
     if a.repair:
         only = only or set()
         pages = 0
@@ -166,7 +183,7 @@ def main(argv=None) -> int:
             if c.run_id == a.exclude_run or c.run_id in only:
                 continue
             kind = repair_kind(c, a.out, a.json)
-            if kind == "rebuild":
+            if kind == "rebuild" and not c.archived:
                 only.add(c.run_id)
             elif kind == "html":
                 md = (a.out / f"{c.slug}.md").read_text(encoding="utf-8")
@@ -200,6 +217,9 @@ def main(argv=None) -> int:
     write_results(a.out, a.json, every, written)
     if only is None:
         idx = report.render_index(b)
+        if archived:
+            idx += "\n## Saved reports from sent careers\n\n"
+            idx += "".join(f"- [{c.slug}]({c.slug}.md)\n" for c in every if c.archived)
         (a.out / "index.md").write_text(idx, encoding="utf-8")
         (a.out / "index.html").write_text(report.md_to_html(idx, "Rice Shower Advisor run reports"), encoding="utf-8")
     empty = [c for c in b.careers if not c.screens]

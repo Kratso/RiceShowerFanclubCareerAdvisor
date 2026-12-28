@@ -39,7 +39,7 @@ from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
 from gm.io import ROOT, load_config
 from gm.sparks import SparkStore, read_json, write_json
-from gm import skills
+from gm import retention, skills
 from gm.career import CareerSetup, planner_data
 from gm.live_setup import LiveSetup, read_probe, restore_roster, skill_selection, BAD
 from gm.inspiration import inspiration_panel
@@ -545,13 +545,41 @@ class ReportBuilder:
         self.captures = Path(captures) if captures else None
         self.out = out
         self.lock = threading.Lock()
+        self.files_lock = threading.Lock()
         self.running = False
         self.last: dict | None = None          # {"ok", "at", "seconds", "message"}
         self.queued: list[tuple[str | None, bool]] = []
         self.feedback = FEEDBACK
+        self.reporter = None
 
     def repair(self) -> bool:
         return self.start(repair=True)
+
+    def cleanup_enabled(self) -> bool:
+        """Only the desktop data folder. Never a checkout, dump or custom capture path."""
+        from gm.paths import APP
+        return bool(self.reporter and self.reporter.on() and self.hub and self.captures
+                    and ROOT != APP and self.captures.resolve() == ROOT / "captures"
+                    and self.hub.config_path.resolve() == ROOT / "config.yaml"
+                    and self.out.resolve() == ROOT / "runs" / "report"
+                    and self.feedback.resolve() == ROOT / "runs" / "feedback"
+                    and self.hub.cfg and (self.hub.cfg.get("reports") or {}).get("cleanup_sent", True) is True)
+
+    def cleanup(self, confirmed: set[str]) -> None:
+        """The sender retries every minute. Never race a rebuild or remove the displayed finish."""
+        def allowed(run):
+            return (self.cleanup_enabled() and not self.running
+                    and run != getattr(self.hub.last_state, "run_id", None)
+                    and run != (self.hub.finish or {}).get("run_id"))
+
+        if not self.cleanup_enabled() or not self.files_lock.acquire(blocking=False):
+            return
+        try:
+            removed = retention.cleanup(ROOT, confirmed, allowed=allowed)
+            if removed:
+                print(f"Cleared {removed} raw capture files from confirmed careers")
+        finally:
+            self.files_lock.release()
 
     def start(self, run_id: str | None = None, *, repair=False) -> bool:
         """Everything, or only the career `run_id` (when it ends: its report and decision log)."""
@@ -569,7 +597,8 @@ class ReportBuilder:
 
     def _drain(self, run_id, repair):
         while True:
-            self._run(run_id, repair)
+            with self.files_lock:
+                self._run(run_id, repair)
             with self.lock:
                 if not self.queued:
                     self.running = False
@@ -592,7 +621,10 @@ class ReportBuilder:
         t0 = time.time()
         try:
             advisor = self.hub.advisor if self.hub else "stable"
-            refresh = bool(run_id) or not repair
+            indexing = self.cleanup_enabled()
+            # One initial harvest for careers sent before this version. Ordinary
+            # startup repairs can keep using the saved ranges after that.
+            refresh = bool(run_id) or not repair or (indexing and not (ROOT / "runs" / retention.INDEX).is_file())
             ok, msg = self._step("build_event_db.py") if refresh else (True, "")
             if ok or repair:
                 if refresh and ok:
@@ -600,6 +632,8 @@ class ReportBuilder:
                     _events._table = None
                 refreshed = refresh and ok
                 only = ["--run-id", run_id] if run_id else []
+                if refreshed and indexing:
+                    only.append("--index-captures")
                 if repair:
                     only.append("--repair")
                     if self.hub and self.hub.phase == "career" and self.hub.last_state:
@@ -787,7 +821,9 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
     app.state.reporter = Reporter(
         hub.config_path.parent / "runs" / "reporting.json", lambda: FEEDBACK, feedback_pairs,
         busy=lambda: app.state.builder.running,
+        cleanup=app.state.builder.cleanup,
         allowed=lambda: ((hub.cfg or {}).get("reports") or {}).get("auto_send", True) is not False)
+    app.state.builder.reporter = app.state.reporter
 
     import sys
     from capture.source import CarrotBlenderUdp
@@ -1068,13 +1104,14 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
 
     @app.get("/api/reporting")
     def reporting():
-        return app.state.reporter.snapshot()
+        return {**app.state.reporter.snapshot(), "cleanup_sent": app.state.builder.cleanup_enabled()}
 
     @app.post("/api/reporting")
     def post_reporting(body: dict = Body(...)):
         """The panel's switch and name field, and `seen`: the notice was on screen."""
         try:
-            return app.state.reporter.configure(body.get("enabled"), body.get("tester"), body.get("seen") is True)
+            app.state.reporter.configure(body.get("enabled"), body.get("tester"), body.get("seen") is True)
+            return reporting()
         except OSError:
             return JSONResponse({"error": "Could not save the setting."}, status_code=500)
 

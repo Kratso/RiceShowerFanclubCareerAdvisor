@@ -124,14 +124,25 @@ If you installed Rice Setup Probe, `hachimi\RiceSetupProbe.dll` is also there, a
 Task Manager can show a second **Rice Shower Advisor** process. At startup and between
 careers it checks for missing or damaged reports. After a career the app also refreshes
 the event database. These jobs run one at a time and exit when finished. They read saved
-captures in small batches, so a large history can take a few minutes to scan. Keep the
-captures if you want to rebuild old reports.
+captures in small batches, so a large history can take a few minutes to scan.
 
 Tester versions send the reports of your finished careers, including earlier ones, to the
 advisor's developer: the advisor's picks, your picks and the final result, with a random install
 id, the app version and your name if you typed one. Captures and account data are not sent.
 Turn it off on the end-of-career screen or the Reports page. Nothing is sent before one of them
 has shown you the notice.
+
+After the receiver confirms an upload, the desktop app automatically removes that
+career’s raw turn captures from its own capture folder. This includes earlier uploads.
+The app first saves event statistics and checks the readable reports and decision log.
+It keeps those files, Past results, shared data such as race replays, and anything it
+cannot confidently match to the career. Cleanup waits while the career or its finish
+screen is active. Failed or pending uploads keep their captures.
+
+You can still read and export a cleaned career, but you can no longer replay all its
+turns or rescore it. To keep raw captures, set `cleanup_sent: false` under `reports`
+in `%LOCALAPPDATA%\GM Advisor\config.yaml` before starting the app. Turning off
+automatic reports also stops cleanup.
 
 ## Updating and removing
 
