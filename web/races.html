@@ -49,9 +49,13 @@ td button{background:none;border:none;padding:0;text-align:left}
 td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;text-overflow:ellipsis}
 #pack{margin-top:14px}
 #pack .heading{padding-bottom:8px}
-#track{position:relative;margin:0 30px 10px;min-height:86px;background:linear-gradient(90deg,#323d55 1px,transparent 1px) left top/25% 100%;border-right:2px solid #73e8c1}
-#axis{display:flex;justify-content:space-between;margin:0 30px 9px;color:#aab5d0;font-size:12px}
-#axis span{width:0;display:flex;justify-content:center;white-space:nowrap}
+#pack label{white-space:nowrap;cursor:pointer;font-size:13px}
+#rangeL{width:5em;background:#101420;border:1px solid #536483;border-radius:6px;color:#eff2fc;padding:4px 5px;font:inherit}
+#fullField{accent-color:#baa0ff;vertical-align:middle}
+#track{position:relative;z-index:1;margin:0 30px 10px;min-height:86px;border-right:2px solid #73e8c1}
+#axis{position:relative;height:16px;margin:0 32px 9px 30px;color:#aab5d0;font-size:12px}
+#axis span{position:absolute;width:0;display:flex;justify-content:center;white-space:nowrap}
+#axis span:not(:last-child)::before{content:"";position:absolute;bottom:calc(100% + 10px);height:var(--track-height);width:1px;background:#323d55}
 .marker{position:absolute;left:0;top:0;width:26px;height:26px;padding:0;border-radius:50%;font-weight:700;font-size:12px;background:#73e8c1;color:#101420;border:2px solid #101420}
 .marker.low{background:#ff899b}
 .marker.mid{background:#ffcd75}
@@ -210,18 +214,19 @@ details[open]>summary.formLine b:before{content:"⌄ "}
 </section>
 <section id="pack">
 <div class="heading"><h2>Field positions</h2><small id="scale"></small>
-  <label hidden><input type="checkbox" id="fullField"> Full field</label>
+  <label>Range <input type="number" id="rangeL" min="1" step="1" value="15" aria-label="Lengths behind leader"> L</label>
+  <label><input type="checkbox" id="fullField" checked> Full field</label>
   <strong id="pick" class="push"></strong></div>
 <div id="track" role="group" aria-label="Runners by gap to leader"></div>
 <div id="axis"></div>
 <div id="legend">HP <span style="color:#73e8c1">Over 50%</span><span style="color:#ffcd75">21–50%</span><span style="color:#ff899b">0–20%</span><span class="ring">Skill in last 3s</span></div>
-<small style="display:block;padding:0 14px 12px">Gate numbers move right toward the leader. Vertical spacing separates markers.</small>
+<small style="display:block;padding:0 14px 12px">The leader is on the right. The range resets to 15L at last spurt. Each runner’s gap is to the runner immediately ahead.</small>
 </section>
 <div id="grid">
 <section>
 <div class="heading"><h2>Running order</h2><small id="field"></small><span class="push muted">Select a runner to follow their skills</span></div>
 <div class="scroll"><table>
-<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th>Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Flag / Skill</th></tr></thead>
+<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th title="Gap to the runner immediately ahead">Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Flag / Skill</th></tr></thead>
 <tbody id="order"></tbody></table></div>
 </section>
 <aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div>
@@ -632,9 +637,44 @@ function packPaths({frames,spans,runners},width,fixedRange){
 let lastPackTime=null, packFrame=0, shownTime=0, paths=null;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
 const metresPerLength=2.5;
-const spurtRange=15*metresPerLength;
+const rangeL=$("rangeL"), fullField=$("fullField");
+let spurtView=null, lengths=rangeL.valueAsNumber;
+rangeL.oninput=()=>{
+  if(!rangeL.value || !rangeL.validity.valid)return;
+  lengths=rangeL.valueAsNumber;
+  fullField.checked=false;
+  render();
+};
+rangeL.onblur=()=>{rangeL.value=lengths};
+fullField.onchange=render;
+function roundedLengths(value){
+  return value<10?Math.round(value*2)/2:Math.round(value);
+}
+function lengthLabel(value){
+  return Number.isInteger(value)?value+"L":(Math.floor(value)||"")+"½L";
+}
 function gapLabel(metres){
-  return Number((Math.max(0,metres)/metresPerLength).toFixed(2))+"L";
+  // Subtracting interpolated course positions can put an exact cutoff just above it.
+  const epsilon=1e-9;
+  if(metres<=.2+epsilon)return "Nose";
+  if(metres<=.4+epsilon)return "Neck";
+  if(metres<=.8+epsilon)return "Head";
+  return lengthLabel(roundedLengths((metres+epsilon)/metresPerLength));
+}
+function drawAxis(axis,range,height){
+  // Place the grid at the labelled distances, keeping 0L at the leader.
+  const span=range/metresPerLength;
+  const max=span<10?Math.floor(span*2)/2:Math.floor(span);
+  const intervals=Math.min(4,max*2);
+  axis.style.setProperty("--track-height",height+"px");
+  while(axis.children.length>intervals+1)axis.lastElementChild.remove();
+  for(let i=0;i<=intervals;i++){
+    const label=axis.children[i]||axis.appendChild(document.createElement("span"));
+    const tick=roundedLengths(max*(intervals-i)/intervals);
+    label.style.right=100*tick/span+"%";
+    const text=lengthLabel(tick);
+    if(label.textContent!==text)label.textContent=text;
+  }
 }
 function movePack(track,axis,at,smooth,fixedRange){
   cancelAnimationFrame(packFrame);
@@ -659,12 +699,7 @@ function movePack(track,axis,at,smooth,fixedRange){
       track.children[i].hidden=x<0;
       track.children[i].style.transform="translate("+ (x-13)+"px,"+(y-13)+"px)";
     }
-    const range=mix(ranges[k],ranges[k+1]);
-    for(let i=0;i<5;i++){
-      const label=axis.children[i]||axis.appendChild(document.createElement("span"));
-      const text=gapLabel((4-i)*range/4);
-      if(label.textContent!==text)label.textContent=text;
-    }
+    drawAxis(axis,mix(ranges[k],ranges[k+1]),height);
     if(progress<1)packFrame=requestAnimationFrame(paint);
   }
   paint(start);
@@ -679,6 +714,7 @@ function choose(){
   $("reviewRunner").replaceChildren(...race.runners.map((h,i)=>
     new Option((owner(h)?"★ ":"")+identity({...h,i}),i)));
   race.spans=packRanges(race.frames);
+  spurtView=null;
   paths=null;
   lastPackTime=null;
   $("field").textContent=race.runners.length+" runners";
@@ -722,22 +758,25 @@ function drawPack(rows,skills){
   lastPackTime=time;
   track.classList.toggle("gates",gates);
   const spurt=race.markers?.find(mark=>mark.label==="Last spurt");
-  const inSpurt=spurt && leader+.001>=spurt.at;
-  const fullField=$("fullField");
-  fullField.parentElement.hidden=!inSpurt;
-  if(!inSpurt)fullField.checked=false;
-  const limited=inSpurt && !fullField.checked;
-  $("scale").textContent=(gates?"Starting gates":finished?"At the winner’s finish":"Lengths behind leader")+
-    (limited?" · "+gapLabel(spurtRange):"");
-  movePack(track,axis,at,smooth,limited?spurtRange:null);
+  const inSpurt=!!spurt && leader+.001>=spurt.at;
+  if(spurtView!==inSpurt){
+    spurtView=inSpurt;
+    fullField.checked=!inSpurt;
+    rangeL.value=rangeL.defaultValue;
+    lengths=rangeL.valueAsNumber;
+  }
+  $("scale").textContent=gates?"Starting gates":finished?"At the winner’s finish":"Lengths behind leader";
+  movePack(track,axis,at,smooth,fullField.checked?null:lengths*metresPerLength);
   const hp=rows.map(()=>0);
   for(const runner of rows)hp[runner.i]=runner.hp;
   $("pick").textContent="";
-  for(const h of field){
+  for(const [k,h] of field.entries()){
     const dot=track.children[h.i], latest=skills[h.i].at(-1);
     dot.classList.toggle("low",hp[h.i]<=20);
     dot.classList.toggle("mid",hp[h.i]>20 && hp[h.i]<=50);
-    dot.title=identity(h)+(gates?"":" · "+gapLabel(leader-h.m)+" back")+" · "+hp[h.i]+"% HP";
+    const ahead=field[k-1];
+    const gap=ahead?gapLabel(ahead.m-h.m)+" behind #"+(ahead.i+1):"Leader";
+    dot.title=identity(h)+(gates?"":" · "+gap)+" · "+hp[h.i]+"% HP";
     dot.setAttribute("aria-label",dot.title);
     dot.setAttribute("aria-pressed",h.i===focusIndex);
     dot.classList.toggle("active",!!latest && time-latest[0]<3);
@@ -780,7 +819,10 @@ function render(){
     c[1].title=identity(h);
     c[1].className=owner(h)?"mine":"";
     c[2].textContent=h.style;
-    c[3].textContent=h.done?seconds(h.finish):!k||!time?"–":gapLabel((rows[0].done && distance?distance:rows[0].m)-h.m);
+    // Keep a finished runner at the line for the next runner's live gap.
+    const ahead=rows[k-1];
+    c[3].textContent=h.done?seconds(h.finish):!ahead||!time?"–":
+      gapLabel((ahead.done && distance?distance:ahead.m)-h.m);
     c[4].textContent=h.speed.toFixed(1);
     c[5].textContent=h.hp+"%";
     c[5].className="hp";
@@ -829,7 +871,6 @@ $("follow").onchange=()=>{
   $("status").textContent="Waiting for game clock";
 };
 $("speed").onchange=manual;
-$("fullField").onchange=render;
 $("all").onclick=()=>focusRunner(-1);
 $("reset").onclick=()=>{presented=false;setReview(false);seek(0)};
 $("play").onclick=toggle;

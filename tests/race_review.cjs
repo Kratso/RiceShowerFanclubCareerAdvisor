@@ -103,17 +103,47 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       await p.evaluate(()=>{focusRunner(2);seek(6.24)});
       const visibleGates=()=>p.locator("#track .marker:visible").allTextContents();
       assert.deepEqual(await visibleGates(),["1","2","3"]);
-      assert(!await p.isVisible("#fullField"));
+      assert(await p.isChecked("#fullField"));
       assert.equal(await p.textContent("#scale"),"Lengths behind leader");
-      assert.match(await p.textContent("#pick"),/18L back/);
-      assert.deepEqual(await p.locator("#order td:nth-child(4)").allTextContents(),["–","15L","18L"]);
+      assert.match(await p.textContent("#pick"),/3L behind #2/);
+      const gaps=()=>p.locator("#order td:nth-child(4)").allTextContents();
+      assert.deepEqual(await gaps(),["–","15L","3L"]);
+      await p.fill("#rangeL","10");
+      assert(!await p.isChecked("#fullField"));
+      assert.deepEqual(await visibleGates(),["1"]);
       // The leader reaches 750 m at 6.25s, before the selected runner.
       await p.evaluate(()=>seek(6.25));
-      assert.deepEqual(await p.locator("#axis span").allTextContents(),["15L","11.25L","7.5L","3.75L","0L"]);
-      assert.match(await p.locator("#track .marker").nth(1).getAttribute("title"),/15L back/);
+      assert.equal(await p.inputValue("#rangeL"),"15");
+      assert.deepEqual(await p.locator("#axis span").allTextContents(),["15L","11L","7½L","4L","0L"]);
+      assert.deepEqual(await p.evaluate(()=>[
+        0,.2,.201,.4,.401,.8,.801,1.875,3.75,23.75,24.375,25,26.24,26.25
+      ].map(m=>gapLabel(1600-(1600-m)))),
+        ["Nose","Nose","Neck","Neck","Head","Head","½L","1L","1½L","9½L","10L","10L","10L","11L"]);
+      assert.match(await p.locator("#track .marker").nth(1).getAttribute("title"),/15L behind #1/);
       assert.equal(await p.textContent("#distance"),"150 m left");
       assert.deepEqual(await visibleGates(),["1","2"]);
       assert.equal(await p.locator("#order tr").count(),3);
+      await p.fill("#rangeL","18");
+      assert.deepEqual(await visibleGates(),["1","2","3"]);
+      for(const [t,label] of [[7.49,"Nose"],[7.48,"Neck"],[7.45,"Head"],[7.4,"½L"],[7.25,"1½L"],[7.51,"Nose"]]){
+        await p.evaluate(at=>seek(at),t);
+        assert.equal((await gaps())[2],label);
+        const [gate,ahead]=t<7.5?[3,2]:[2,3];
+        const title=await p.locator("#track .marker").nth(gate-1).getAttribute("title");
+        assert(title.includes(label+" behind #"+ahead),title);
+      }
+      await p.fill("#rangeL","0");
+      await p.locator("#rangeL").blur();
+      assert.equal(await p.inputValue("#rangeL"),"18");
+      await p.fill("#rangeL","1");
+      assert.deepEqual(await p.locator("#axis span").allTextContents(),["1L","½L","0L"]);
+      await p.fill("#rangeL","13");
+      await p.evaluate(()=>seek(8));
+      assert.equal(await p.textContent("#axis span:first-child"),"13L");
+      assert.deepEqual(await visibleGates(),["1","3"]);
+      assert.deepEqual(await gaps(),["–","12L","3L"]);
+      assert.match(await p.textContent("#pick"),/12L behind #1/);
+      assert.match(await p.locator("#track .marker").nth(1).getAttribute("title"),/3L behind #3/);
       await p.check("#fullField");
       assert.deepEqual(await visibleGates(),["1","2","3"]);
       await p.click("#reset");
@@ -123,6 +153,8 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       await p.evaluate(()=>seek(end()));
       assert.equal(await p.textContent("#axis span:first-child"),"15L");
       assert.deepEqual(await visibleGates(),["1","2","3"]);
+      assert.match(await p.locator("#track .marker").nth(2).getAttribute("title"),/12L behind #1/);
+      assert.deepEqual(await gaps(),["8.50s","9.10s","9.50s"]);
       await p.selectOption("#race","0");
       await p.click("#reviewToggle");
       assert.match(await p.textContent("#inactive"),/no matching skill list/);
