@@ -40,6 +40,13 @@ d['race_result']['review']=career_review(d['race_result'],races,"42")
 print(json.dumps(dict(races=races, trials=summarize(obs,m,{races[2]["trial"]}), advice=d)))
 `],{encoding:"utf8"}));
 
+// Gate 2 sits exactly 15 lengths back. Gate 3 catches up during the last spurt.
+for(const [t,leader,second,third] of sample.races[1].frames){
+  if(t<5)continue;
+  second[0]=leader[0]-37.5;
+  third[0]=leader[0]-(t<8?45:30);
+}
+
 (async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true});
   const errors=[];
@@ -93,6 +100,29 @@ print(json.dumps(dict(races=races, trials=summarize(obs,m,{races[2]["trial"]}), 
       await p.click("#closeReview");
       await p.click("#reset");
       assert(!await p.isVisible("#review"));
+      await p.evaluate(()=>{focusRunner(2);seek(6.24)});
+      const visibleGates=()=>p.locator("#track .marker:visible").allTextContents();
+      assert.deepEqual(await visibleGates(),["1","2","3"]);
+      assert(!await p.isVisible("#fullField"));
+      assert.equal(await p.textContent("#scale"),"Lengths behind leader");
+      assert.match(await p.textContent("#pick"),/18L back/);
+      assert.deepEqual(await p.locator("#order td:nth-child(4)").allTextContents(),["–","15L","18L"]);
+      // The leader reaches 750 m at 6.25s, before the selected runner.
+      await p.evaluate(()=>seek(6.25));
+      assert.deepEqual(await p.locator("#axis span").allTextContents(),["15L","11.25L","7.5L","3.75L","0L"]);
+      assert.match(await p.locator("#track .marker").nth(1).getAttribute("title"),/15L back/);
+      assert.equal(await p.textContent("#distance"),"150 m left");
+      assert.deepEqual(await visibleGates(),["1","2"]);
+      assert.equal(await p.locator("#order tr").count(),3);
+      await p.check("#fullField");
+      assert.deepEqual(await visibleGates(),["1","2","3"]);
+      await p.click("#reset");
+      await p.evaluate(()=>focusRunner(-1));
+      await p.click("#marks button:has-text('Last spurt')");
+      assert.deepEqual(await visibleGates(),["1","2"]);
+      await p.evaluate(()=>seek(end()));
+      assert.equal(await p.textContent("#axis span:first-child"),"15L");
+      assert.deepEqual(await visibleGates(),["1","2","3"]);
       await p.selectOption("#race","0");
       await p.click("#reviewToggle");
       assert.match(await p.textContent("#inactive"),/no matching skill list/);

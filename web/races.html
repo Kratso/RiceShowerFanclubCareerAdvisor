@@ -209,7 +209,9 @@ details[open]>summary.formLine b:before{content:"⌄ "}
   </details>
 </section>
 <section id="pack">
-<div class="heading"><h2>Field positions</h2><small id="scale"></small><strong id="pick" class="push"></strong></div>
+<div class="heading"><h2>Field positions</h2><small id="scale"></small>
+  <label hidden><input type="checkbox" id="fullField"> Full field</label>
+  <strong id="pick" class="push"></strong></div>
 <div id="track" role="group" aria-label="Runners by gap to leader"></div>
 <div id="axis"></div>
 <div id="legend">HP <span style="color:#73e8c1">Over 50%</span><span style="color:#ffcd75">21–50%</span><span style="color:#ff899b">0–20%</span><span class="ring">Skill in last 3s</span></div>
@@ -566,7 +568,7 @@ function packRanges(frames){
 // Compute both endpoints of every short segment together. When two paths
 // approach or cross horizontally, they must stay separated at BOTH ends.
 // Gate order breaks ties consistently even as the race order changes.
-function packPaths({frames,spans,runners},width){
+function packPaths({frames,spans,runners},width,fixedRange){
   const finish=Math.min(frames.at(-1)[0],runners.find(h=>h.rank===1)?.finish ?? Infinity);
   const steps=Math.max(1,Math.ceil(finish*10)), dt=finish/steps;
   const n=runners.length, clearance=36;
@@ -578,7 +580,7 @@ function packPaths({frames,spans,runners},width){
     const a=frames[j-1], b=frames[j], f=(t-a[0])/(b[0]-a[0]);
     const metres=runners.map((_,i)=>a[i+1][0]+f*(b[i+1][0]-a[i+1][0]));
     const leader=Math.max(...metres);
-    const range=spans[j-1]+f*(spans[j]-spans[j-1]);
+    const range=fixedRange ?? (spans[j-1]+f*(spans[j]-spans[j-1]));
     ranges.push(range);
     const x=metres.map(m=>width*(1-(leader-m)/range));
     xs.push(x);
@@ -586,6 +588,8 @@ function packPaths({frames,spans,runners},width){
     if(!k)continue;
     const prev=xs[k-1];
     for(let i=0;i<n;i++)for(let other=0;other<i;other++){
+      // Runners outside the window for this entire segment need no vertical space.
+      if((prev[i]<0 && x[i]<0) || (prev[other]<0 && x[other]<0))continue;
       const before=prev[i]-prev[other], after=x[i]-x[other];
       if(Math.min(before,after)>=clearance || Math.max(before,after)<=-clearance)continue;
       for(const tick of [k-1,k]){
@@ -622,17 +626,22 @@ function packPaths({frames,spans,runners},width){
   const ys=xs.map((_,k)=>runners.map((_,i)=>(down[i][k]-up[i][k])/2));
   const heights=ys.map(y=>Math.max(108,44+2*Math.max(...y.map(Math.abs))));
   ease(heights,90);
-  return {width,xs,ys,heights,ranges,dt,steps};
+  return {width,fixedRange,xs,ys,heights,ranges,dt,steps};
 }
 
 let lastPackTime=null, packFrame=0, shownTime=0, paths=null;
 const reducedMotion=matchMedia("(prefers-reduced-motion: reduce)");
-function movePack(track,axis,at,smooth){
+const metresPerLength=2.5;
+const spurtRange=15*metresPerLength;
+function gapLabel(metres){
+  return Number((Math.max(0,metres)/metresPerLength).toFixed(2))+"L";
+}
+function movePack(track,axis,at,smooth,fixedRange){
   cancelAnimationFrame(packFrame);
   const width=track.clientWidth;
   if(!width)return;
-  if(!paths || paths.width!==width){
-    paths=packPaths(race,width);
+  if(!paths || paths.width!==width || paths.fixedRange!==fixedRange){
+    paths=packPaths(race,width,fixedRange);
     smooth=false;
   }
   const {xs,ys,heights,ranges,steps,dt}=paths;
@@ -647,12 +656,13 @@ function movePack(track,axis,at,smooth){
     track.style.height=height+"px";
     for(let i=0;i<track.children.length;i++){
       const x=mix(xs[k][i],xs[k+1][i]), y=height/2+mix(ys[k][i],ys[k+1][i]);
+      track.children[i].hidden=x<0;
       track.children[i].style.transform="translate("+ (x-13)+"px,"+(y-13)+"px)";
     }
     const range=mix(ranges[k],ranges[k+1]);
     for(let i=0;i<5;i++){
       const label=axis.children[i]||axis.appendChild(document.createElement("span"));
-      const text=i===4?"0 m":((4-i)*range/4).toFixed(1)+" m";
+      const text=gapLabel((4-i)*range/4);
       if(label.textContent!==text)label.textContent=text;
     }
     if(progress<1)packFrame=requestAnimationFrame(paint);
@@ -711,17 +721,23 @@ function drawPack(rows,skills){
   track.classList.toggle("smooth",smooth);
   lastPackTime=time;
   track.classList.toggle("gates",gates);
-  $("scale").textContent=gates?"Starting gates":finished?"At the winner’s finish":"Metres behind leader";
-  movePack(track,axis,at,smooth);
+  const spurt=race.markers?.find(mark=>mark.label==="Last spurt");
+  const inSpurt=spurt && leader+.001>=spurt.at;
+  const fullField=$("fullField");
+  fullField.parentElement.hidden=!inSpurt;
+  if(!inSpurt)fullField.checked=false;
+  const limited=inSpurt && !fullField.checked;
+  $("scale").textContent=(gates?"Starting gates":finished?"At the winner’s finish":"Lengths behind leader")+
+    (limited?" · "+gapLabel(spurtRange):"");
+  movePack(track,axis,at,smooth,limited?spurtRange:null);
   const hp=rows.map(()=>0);
   for(const runner of rows)hp[runner.i]=runner.hp;
   $("pick").textContent="";
   for(const h of field){
-    const gap=Math.max(0,leader-h.m);
     const dot=track.children[h.i], latest=skills[h.i].at(-1);
     dot.classList.toggle("low",hp[h.i]<=20);
     dot.classList.toggle("mid",hp[h.i]>20 && hp[h.i]<=50);
-    dot.title=identity(h)+(gates?"":" · "+gap.toFixed(1)+" m back")+" · "+hp[h.i]+"% HP";
+    dot.title=identity(h)+(gates?"":" · "+gapLabel(leader-h.m)+" back")+" · "+hp[h.i]+"% HP";
     dot.setAttribute("aria-label",dot.title);
     dot.setAttribute("aria-pressed",h.i===focusIndex);
     dot.classList.toggle("active",!!latest && time-latest[0]<3);
@@ -764,7 +780,7 @@ function render(){
     c[1].title=identity(h);
     c[1].className=owner(h)?"mine":"";
     c[2].textContent=h.style;
-    c[3].textContent=h.done?seconds(h.finish):!k||!time?"–":(Math.max(0,(rows[0].done && distance?distance:rows[0].m)-h.m)).toFixed(1)+" m";
+    c[3].textContent=h.done?seconds(h.finish):!k||!time?"–":gapLabel((rows[0].done && distance?distance:rows[0].m)-h.m);
     c[4].textContent=h.speed.toFixed(1);
     c[5].textContent=h.hp+"%";
     c[5].className="hp";
@@ -813,6 +829,7 @@ $("follow").onchange=()=>{
   $("status").textContent="Waiting for game clock";
 };
 $("speed").onchange=manual;
+$("fullField").onchange=render;
 $("all").onclick=()=>focusRunner(-1);
 $("reset").onclick=()=>{presented=false;setReview(false);seek(0)};
 $("play").onclick=toggle;
