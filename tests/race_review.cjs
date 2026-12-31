@@ -106,8 +106,13 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       assert(await p.isChecked("#fullField"));
       assert.equal(await p.textContent("#scale"),"Lengths behind leader");
       assert.match(await p.textContent("#pick"),/3L behind #2/);
-      const gaps=()=>p.locator("#order td:nth-child(4)").allTextContents();
+      const gaps=()=>p.locator("#order .margin").allTextContents();
+      const gapsInView=()=>p.locator("#order .margin").evaluateAll(items=>items.every(item=>{
+        const bounds=item.getBoundingClientRect(), view=item.closest(".scroll").getBoundingClientRect();
+        return bounds.width>0 && bounds.left>=view.left && bounds.right<=view.right;
+      }));
       assert.deepEqual(await gaps(),["–","15L","3L"]);
+      assert(await gapsInView());
       await p.fill("#rangeL","10");
       assert(!await p.isChecked("#fullField"));
       assert.deepEqual(await visibleGates(),["1"]);
@@ -154,7 +159,15 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       assert.equal(await p.textContent("#axis span:first-child"),"15L");
       assert.deepEqual(await visibleGates(),["1","2","3"]);
       assert.match(await p.locator("#track .marker").nth(2).getAttribute("title"),/12L behind #1/);
-      assert.deepEqual(await gaps(),["8.50s","9.10s","9.50s"]);
+      assert.deepEqual(await gaps(),["–","12L","3L"]);
+      assert.deepEqual(await p.locator("#order .finishTime").allTextContents(),["8.50s","9.10s","9.50s"]);
+      assert(await gapsInView());
+      assert.match(await p.textContent("#result"),/12L ahead of P2/);
+      await p.selectOption("#reviewRunner","1");
+      assert.match(await p.textContent("#result"),/3L behind P2/);
+      await p.evaluate(()=>seek(6.24));
+      assert.deepEqual(await gaps(),["–","15L","3L"]);
+      assert.equal(await p.textContent("#order .finishTime"),"");
       await p.selectOption("#race","0");
       await p.click("#reviewToggle");
       assert.match(await p.textContent("#inactive"),/no matching skill list/);
@@ -231,6 +244,8 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       assert(!await frame.locator("#reviewToggle").isVisible());
       clock.time=10;
       await frame.locator("#review").waitFor();
+      assert.deepEqual(await frame.locator("#order .margin").allTextContents(),["–","12L","3L"]);
+      assert(await frame.locator("#order .margin").nth(1).isVisible());
       assert(!await frame.locator("#timeline").isVisible());
       assert(await frame.locator("body").evaluate(b=>b.scrollWidth<=b.clientWidth));
       if(process.env.RACE_SHOTS)await panel.screenshot({path:process.env.RACE_SHOTS+"/overlay-"+width+".png"});

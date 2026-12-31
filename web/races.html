@@ -40,6 +40,10 @@ th,td{text-align:right;border-top:1px solid #2c354b;padding:7px}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.04em}
 td:first-child,th:first-child{padding-left:14px}
 td:nth-child(2),th:nth-child(2),td:last-child,th:last-child{text-align:left}
+#grid :is(td,th):nth-child(2){text-align:right;width:62px}
+#grid :is(td,th):nth-child(3){text-align:left}
+#order .margin{display:block;color:#73e8c1;font-weight:700}
+#order .finishTime{display:block;font-size:11px}
 td:last-child{width:24%;max-width:180px;overflow:hidden;text-overflow:ellipsis}
 tbody tr{cursor:pointer}
 tbody tr:hover,.selected{background:#302e50}
@@ -157,7 +161,7 @@ details[open]>summary.formLine b:before{content:"⌄ "}
   #review{padding:9px}
 }
 @media(max-width:620px){
-  .embedded :is(td,th):is(:nth-child(3),:nth-child(5),:nth-child(7)){display:none}
+  .embedded #grid :is(td,th):is(:nth-child(4),:nth-child(5),:nth-child(7)){display:none}
   .embedded :is(td,th){padding:4px 3px;font-size:12px}
   .embedded .heading .muted{display:none}
   .embedded td:last-child{max-width:90px;white-space:normal;overflow-wrap:anywhere}
@@ -168,8 +172,7 @@ details[open]>summary.formLine b:before{content:"⌄ "}
   .embedded :is(td,th):nth-child(6){display:none}
   .embedded table{table-layout:fixed}
   .embedded th:first-child{width:32px}
-  .embedded th:nth-child(2){width:43%}
-  .embedded th:nth-child(4){width:55px}
+  .embedded #grid th:nth-child(3){width:43%}
   .embedded td button{width:100%}
   .embedded td button :is(b,small){max-width:calc(100% - 29px)}
   .embedded th:last-child{white-space:normal;width:auto}
@@ -226,13 +229,13 @@ details[open]>summary.formLine b:before{content:"⌄ "}
 <section>
 <div class="heading"><h2>Running order</h2><small id="field"></small><span class="push muted">Select a runner to follow their skills</span></div>
 <div class="scroll"><table>
-<thead><tr><th>Pos</th><th>Gate / Uma / trainer</th><th>Style</th><th title="Gap to the runner immediately ahead">Gap</th><th>m/s</th><th>HP</th><th>Skills</th><th>Flag / Skill</th></tr></thead>
+<thead><tr><th>Pos</th><th title="Gap to the runner immediately ahead">Gap</th><th>Gate / Uma / trainer</th><th>Style</th><th>m/s</th><th>HP</th><th>Skills</th><th>Flag / Skill</th></tr></thead>
 <tbody id="order"></tbody></table></div>
 </section>
 <aside><div class="heading"><h2>Activations</h2><button class="push" id="all">All runners</button></div><div id="feed"></div>
 <button id="history" hidden aria-controls="feed" aria-expanded="false">Show earlier activations</button></aside>
 </div>
-<footer>Select a marker to pause at its start. Pace Down break marks the end of position keep. Last spurt marks the final sixth of the course. Select a runner to see their recorded spurt start separately. C3 and C4 mark the last two corners when course data is available. Controls affect Race Watch only. Positions and gaps use interpolated distances. HP is relative to each runner’s starting HP. Finish times replace gaps as runners cross the line.</footer>
+<footer>Select a marker to pause at its start. Pace Down break marks the end of position keep. Last spurt marks the final sixth of the course. Select a runner to see their recorded spurt start separately. C3 and C4 mark the last two corners when course data is available. Controls affect Race Watch only. Positions and gaps use interpolated distances. HP is relative to each runner’s starting HP. Finish gaps are measured when the runner one place ahead crosses the line.</footer>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -441,7 +444,9 @@ function drawReview(){
   if(reviewed===i || !r)return;
   reviewed=i;
   $("reviewRunner").value=i;
-  $("result").textContent=(embedded?"#"+(i+1)+" "+h.name+" · ":"")+"P"+h.rank+" of "+race.runners.length+" · "+seconds(h.finish);
+  const margin=h.rank===1?race.margins[2]:race.margins[h.rank];
+  $("result").textContent=(embedded?"#"+(i+1)+" "+h.name+" · ":"")+"P"+h.rank+" of "+race.runners.length+" · "+seconds(h.finish)+
+    (margin?" · "+margin+(h.rank===1?" ahead of P2":" behind P"+(h.rank-1)):"");
   $("metrics").replaceChildren();
   const sp=r.spurt, first=kind=>r.moments.find(m=>m.kind===kind)?.at;
   const skills=race.events.filter(e=>e[1]===i).map(([at,,name])=>({at,name,kind:"skill"}));
@@ -714,6 +719,7 @@ function choose(){
   $("reviewRunner").replaceChildren(...race.runners.map((h,i)=>
     new Option((owner(h)?"★ ":"")+identity({...h,i}),i)));
   race.spans=packRanges(race.frames);
+  race.margins=finishMargins();
   spurtView=null;
   paths=null;
   lastPackTime=null;
@@ -741,6 +747,18 @@ function standings(at){
     return {...h,i,m,speed,hp:Math.round(100*hp/Math.max(1,frames[0][i+1][2])),done:at>=h.finish || at>=end()};
   });
   return rows.sort((x,y)=>x.done && y.done ? x.rank-y.rank : Number(y.done)-Number(x.done)||y.m-x.m);
+}
+function finishMargins(){
+  // Compare each pair at the earlier finisher's crossing, before they slow down.
+  const margins=[];
+  const order=[...race.runners].sort((a,b)=>a.rank-b.rank);
+  for(const [k,h] of order.entries()){
+    if(!k)continue;
+    const ahead=order[k-1];
+    const field=standings(Math.min(ahead.finish,end()));
+    margins[h.rank]=gapLabel(field.find(r=>r.rank===ahead.rank).m-field.find(r=>r.rank===h.rank).m);
+  }
+  return margins;
 }
 function identity(h){
   return "#"+(h.i+1)+" "+h.name+(h.trainer?" · "+h.trainer:"");
@@ -806,23 +824,24 @@ function render(){
     const tr=body.rows[k]||body.insertRow();
     if(!tr.cells.length){
       for(let n=0;n<8;n++)tr.insertCell();
-      tr.cells[1].innerHTML='<button><span class="gate"></span><b></b><small></small></button>';
+      tr.cells[1].innerHTML='<span class="margin"></span><small class="finishTime"></small>';
+      tr.cells[2].innerHTML='<button><span class="gate"></span><b></b><small></small></button>';
       tr.onclick=()=>focusRunner(Number(tr.dataset.index));
     }
     tr.dataset.index=h.i;
     tr.className=h.i===focusIndex?"selected":"";
     const c=tr.cells, list=skills[h.i], latest=list.at(-1);
     c[0].textContent=h.done?h.rank:time===0?"–":k+1;
-    c[1].querySelector("span").textContent="#"+(h.i+1);
-    c[1].querySelector("b").textContent=h.name+(owner(h)?" ★":"");
-    c[1].querySelector("small").textContent=h.trainer;
-    c[1].title=identity(h);
-    c[1].className=owner(h)?"mine":"";
-    c[2].textContent=h.style;
-    // Keep a finished runner at the line for the next runner's live gap.
     const ahead=rows[k-1];
-    c[3].textContent=h.done?seconds(h.finish):!ahead||!time?"–":
+    c[1].firstElementChild.textContent=!ahead||!time?"–":h.done?race.margins[h.rank]:
       gapLabel((ahead.done && distance?distance:ahead.m)-h.m);
+    c[1].lastElementChild.textContent=h.done?seconds(h.finish):"";
+    c[2].querySelector("span").textContent="#"+(h.i+1);
+    c[2].querySelector("b").textContent=h.name+(owner(h)?" ★":"");
+    c[2].querySelector("small").textContent=h.trainer;
+    c[2].title=identity(h);
+    c[2].className=owner(h)?"mine":"";
+    c[3].textContent=h.style;
     c[4].textContent=h.speed.toFixed(1);
     c[5].textContent=h.hp+"%";
     c[5].className="hp";
