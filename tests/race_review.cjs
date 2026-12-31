@@ -10,7 +10,7 @@ const sample=JSON.parse(execFileSync(python,["-B","-c",`
 import json
 from types import SimpleNamespace
 from tests.test_race_review import replay, start, database
-from tests.test_trial_history import match
+from tests.test_trial_history import match, race_sheet, standing
 from gm.race_watch import decode, career_review
 from gm.trial_history import extract_trials, extract_history, summarize
 from gm.io import load_config, load_state
@@ -45,7 +45,11 @@ s=load_state('examples/turn_classic_june.json')
 s.race_result=RaceResult(77,1,3)
 d=advice_to_dict(s,advise(s,cfg),cfg)
 d['race_result']['review']=career_review(d['race_result'],races,"42")
-print(json.dumps(dict(races=races, trials=summarize(obs,m,{races[2]["trial"]}), advice=d)))
+sheet=race_sheet()
+sheet["race_result_array"][-1]["race_scenario"]=replay()
+run=summarize([(1,r) for r in extract_history(sheet)]+[(2,r) for r in extract_history(standing(score=1028051))],
+              m,{races[2]["trial"]})["latest"]
+print(json.dumps(dict(races=races, trials=summarize(obs,m,{races[2]["trial"]}), run=run, advice=d)))
 `],{encoding:"utf8"}));
 
 // Gate 2 sits exactly 15 lengths back. Gate 3 catches up during the last spurt.
@@ -68,9 +72,12 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       const u=new URL(route.request().url());
       if(u.origin!=="http://localhost")return route.abort();
       if(["/","/races"].includes(u.pathname))return route.fulfill({path:u.pathname==="/"?"web/index.html":"web/races.html",contentType:"text/html"});
-      if(u.pathname==="/api/races/trials"){
+      if(u.pathname==="/trials")return route.fulfill({path:"web/trials.html",contentType:"text/html"});
+      if(u.pathname==="/api/trials"){
         calls++;
-        return trials?route.fulfill({json:trials}):route.fulfill({status:503});
+        const stamp=String(trial_revision);
+        const payload=u.searchParams.get("revision")===stamp?{revision:stamp}:{...trials,revision:stamp};
+        return trials?route.fulfill({json:payload}):route.fulfill({status:503});
       }
       if(u.pathname==="/api/races")return route.fulfill({json:{revision,trial_revision,clock:u.searchParams.get("follow")==="true"?clock:null,
         races:u.searchParams.get("revision")===revision?[]:sample.races}});
@@ -187,7 +194,8 @@ for(const [t,leader,second,third] of sample.races[1].frames){
     await p.waitForSelector("#order tr");
     assert(!await p.isVisible("#review"));
     assert.match(await p.textContent("#order"),/Blocked|Spot struggle/);
-    await p.click("#openTrials");
+    assert.equal(await p.locator("#trials,#openTrials").count(),0);
+    await p.goto("http://localhost/trials");
     await p.waitForSelector("#ranking tbody tr");
     assert.match(await p.textContent("#trialStats"),/1,080,000.*Class 5.*3 matches.*Promotion.*-22,000.*Keep.*\+68,000.*Demotion.*\+68,001/);
     assert.equal(await p.locator("#trend svg").count(),1);
@@ -228,24 +236,31 @@ for(const [t,leader,second,third] of sample.races[1].frames){
       await fits(p);
       if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/trials-"+width+".png"});
     }
-    await p.keyboard.press("ArrowRight");
-    assert(await p.isChecked("#follow"));
     await p.locator("#forms .formRow button").first().click();
+    await p.waitForSelector("#review");
     assert.equal(await p.inputValue("#race"),"2");
     assert.equal(await p.inputValue("#reviewRunner"),"0");
     assert(await p.isVisible("#review"));
     assert(!await p.isChecked("#follow"));
     await p.click("#follow");
     await p.waitForSelector("#review",{state:"hidden"});
-    await p.click("#openTrials");
-    await p.waitForSelector("#forms .formRow");
+    await p.goto("http://localhost/trials");
+    await p.waitForSelector("#ranking tbody tr");
+    trials={...trials,view:"result",latest:sample.run};
+    trial_revision++;
+    await p.waitForSelector("#breakdown table");
+    assert.equal(await p.locator("#breakdown table").count(),5);
+    assert.equal(await p.locator("#breakdown tbody tr").count(),15);
+    assert.match(await p.textContent("#breakdown"),/1,028,051.*28,051.*3 of 5 races won/);
+    await fits(p);
+    if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/last-run.png",fullPage:true});
     trials=null;
     await p.click("#refreshTrials");
     await p.waitForSelector("#trialStatus:has-text('Couldn’t load')");
     trials={groups:[]};
     await p.click("#refreshTrials");
     await p.waitForSelector("#trialStatus:has-text('No personal results')");
-    await p.keyboard.press("Escape");
+    await p.goto("http://localhost/races");
     clock.time=10;
     await p.waitForSelector("#review");
     clock.time=1;
@@ -257,8 +272,8 @@ for(const [t,leader,second,third] of sample.races[1].frames){
     revision="43";
     await p.waitForSelector("#review",{state:"hidden"});
     await p.close();
-    trials=sample.trials;
-    const direct=await make(800,"/races?trials=1");
+    trials=structuredClone(sample.trials);
+    const direct=await make(800,"/trials");
     await direct.waitForSelector("#ranking tbody tr");
     trials.weeks.unshift({week:"2026-12-07",runners:[],history:[]});
     trial_revision++;
@@ -277,6 +292,31 @@ for(const [t,leader,second,third] of sample.races[1].frames){
     revision="42";
     for(const width of [1280,360]){
       const panel=await make(width,"/?live=1"+(width<500?"&overlay=1&compact=1":""));
+      assert.equal(await panel.getAttribute("#tabs a[href='/trials']","href"),"/trials");
+      const sendView=(view,seq)=>panel.evaluate(([trial_view,trial_signal])=>{
+        window.socket.onmessage({data:JSON.stringify({type:"status",meta:{phase:"idle",trial_view,trial_signal}})});
+      },[view,seq]);
+      trials={...sample.trials,view:"tracker"};
+      await sendView("tracker",1);
+      const tt=panel.frameLocator("#trialFrame");
+      await tt.locator("#ranking tbody tr").first().waitFor();
+      await fits(panel);
+      await tt.locator("#backLive").click();
+      await panel.waitForSelector("html.in-trials",{state:"detached"});
+      await sendView("tracker",1);
+      assert(!await panel.isVisible("#trialFrame"));
+      trials={...trials,view:"result",latest:sample.run};
+      await sendView("result",2);
+      await tt.locator("#breakdown table").first().waitFor();
+      if(process.env.RACE_SHOTS)await panel.screenshot({path:process.env.RACE_SHOTS+"/auto-"+width+".png"});
+      await sendView(null,2);
+      assert(!await panel.isVisible("#trialFrame"));
+      if(width<500){
+        await panel.click("#ovtrials");
+        await tt.locator("#trialNav").waitFor();
+        await panel.click("#ovtrials");
+        assert(!await panel.isVisible("#trialFrame"));
+      }
       await panel.evaluate(data=>{
         window.opened="";
         window.open=path=>window.opened=path;

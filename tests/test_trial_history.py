@@ -1,4 +1,5 @@
 """Local-only Team Trials history and form comparisons."""
+import asyncio
 import json
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 import msgpack
 from fastapi.testclient import TestClient
 
@@ -41,7 +43,95 @@ def standing(term=20261130, score=None, at=1796300435):
     return dict(data_headers=dict(servertime=at), data=body)
 
 
+def race_sheet(seed=80):
+    starts, results = [], []
+    for i, slot in enumerate((2, 1, 5, 4, 3), 1):
+        body = match(seed+i, slot=slot)
+        starts.append(dict(body["race_start_params_array"][0], round=i))
+        results.append(dict(body["race_result_array"][0], round=i, team_total_score=200000,
+                            team_score_array=[dict(score=67560)],
+                            win_type=1 if i <= 3 else 2))
+    return dict(race_start_params_array=starts, race_result_array=results[::-1])
+
+
 class TrialTracker(unittest.TestCase):
+    def test_live_finish_is_visible_during_first_history_scan(self):
+        async def check(folder):
+            app = create_app(JsonReplay("examples"), captures=folder)
+            hub = app.state.hub
+            hub.handle(parse_packet(race_sheet(), "1796300410000000000R.msgpack"))
+            hub.handle(parse_packet(standing(score=1028051), "1796300435000000000R.msgpack"))
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                url = "/api/trials?progressive=true"
+                response = (await client.get(url)).json()
+                self.assertTrue(response["pending"])
+                self.assertEqual(len(response["latest"]["rounds"]), 5)
+                for _ in range(100):
+                    await asyncio.sleep(.01)
+                    loaded = (await client.get(url, params={"progressive": True,
+                                                           "revision": response["revision"]})).json()
+                    if "weeks" in loaded:
+                        break
+                self.assertFalse(loaded["pending"])
+                self.assertEqual(len(loaded["weeks"]), 2)
+                self.assertEqual(loaded["latest"], response["latest"])
+
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            (folder / "1R.msgpack").write_bytes(msgpack.packb(standing(term=20261123)))
+            asyncio.run(check(folder))
+
+    def test_auto_view_and_standalone_page(self):
+        app = create_app(JsonReplay("examples"))
+        client = TestClient(app)
+        hub = app.state.hub
+        self.assertIn('id="runTab"', client.get("/trials").text)
+        self.assertNotIn('id="trials"', client.get("/races").text)
+        self.assertEqual(client.get("/races?trials=1").url.path, "/trials")
+        def send(body):
+            hub.handle(parse_packet(body, "live"))
+            return hub.status["meta"]["trial_view"]
+        self.assertIsNone(send(standing()))
+        self.assertIsNone(send(dict(team_stadium_user=dict(team_class=5))))
+        menu = standing()
+        menu["data"].update(team_stadium_id=1, race_status=0)
+        self.assertEqual(send(menu), "tracker")
+        self.assertEqual(send(race_sheet()), "tracker")
+        before = client.get("/api/trials").json()
+        self.assertIsNone(before["latest"])
+        revision = dict(revision=before["revision"])
+        self.assertEqual(client.get("/api/trials", params=revision).json(), revision)
+        final = standing(score=1028051, at=1796300455)
+        final["data"]["final_win_type"] = 1
+        self.assertEqual(send(final), "result")
+        data = client.get("/api/trials", params=revision).json()
+        self.assertEqual(data["view"], "result")
+        run = data["latest"]
+        self.assertEqual((run["outcome"], run["score"], run["bonus"]), ("Win", 1028051, 28051))
+        self.assertEqual([r["slot"] for r in run["rounds"]], ["mile", "sprint", "dirt", "long", "medium"])
+        self.assertEqual(sum(r["outcome"]=="Win" for r in run["rounds"]), 3)
+        self.assertEqual(run["rounds"][0]["team_points"], 67560)
+        self.assertEqual([h["place"] for h in run["rounds"][0]["runners"]], [1,2,3])
+        self.assertNotIn("Opponent private", json.dumps(run))
+        self.assertNotIn("99220001", json.dumps(run))
+        self.assertIsNone(send(dict(friend_support_card_data=[], succession_trained_chara_data={})))
+        self.assertEqual(hub.phase, "setup")
+
+    def test_saved_breakdown_reconciles_before_attaching_runner_scores(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            h = TrialHistory()
+            (folder / "1R.msgpack").write_bytes(msgpack.packb(race_sheet()))
+            (folder / "2R.msgpack").write_bytes(msgpack.packb(standing(score=1028051)))
+            self.assertEqual(len(h.snapshot(folder)["latest"]["rounds"]), 5)
+            # A second final without a sheet cannot reuse the previous one.
+            h.observe(extract_history(standing(score=1028051, at=1796300450)), 3)
+            self.assertFalse(h.snapshot(folder)["latest"]["rounds"])
+            h.observe(extract_history(race_sheet(120)), 4)
+            h.observe(extract_history(standing(score=1028052, at=1796300470)), 5)
+            self.assertFalse(h.snapshot(folder)["latest"]["rounds"])
+
     def test_standings_and_finals_are_separate_and_private(self):
         app = create_app(JsonReplay("examples"))
         client = TestClient(app)
@@ -59,7 +149,9 @@ class TrialTracker(unittest.TestCase):
                                      promotion=1100000, keep=1027939, demotion=1027938,
                                      promotion_rank=10000, keep_rank=26224, demotion_rank=26225))
         self.assertEqual(final["score"], 1029058)
-        for private in ("viewer", "88009911", "1500000", "28051"):
+        self.assertNotIn("bonus", final)
+        self.assertEqual(result["latest"]["bonus"], 28051)
+        for private in ("viewer", "88009911", "1500000"):
             self.assertNotIn(private, json.dumps(result))
 
     def test_reset_and_bad_packets(self):

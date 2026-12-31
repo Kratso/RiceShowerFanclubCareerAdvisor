@@ -19,7 +19,7 @@ body { display: grid; grid-template-rows: auto minmax(0,1fr); grid-template-colu
 header { min-width: 0; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 header h1 { font-size: 18px; font-weight: 650; margin: 0; }
 header a { color: var(--blue); text-decoration: none; font-size: 13px; }
-#tabs { display: flex; gap: 4px; }
+#tabs { display: flex; flex-wrap: wrap; gap: 4px; }
 #tabs a { color: var(--dim); font-weight: 600; padding: 4px 12px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 #tabs a:hover { color: var(--text); border-color: var(--blue); }
 #tabs a.sel { color: var(--text); background: #203659; border-color: var(--blue); }
@@ -75,7 +75,7 @@ nav .sep { color: var(--dim); font-size: 11px; text-transform: uppercase; letter
 </head>
 <body>
 <header>
-  <nav id="tabs"><a href="/?live=1" title="The live advisor panel">Live</a><a href="/presets">Presets</a><a href="/reports" class="sel">Reports</a></nav>
+  <nav id="tabs"><a href="/?live=1" title="The live advisor panel">Live</a><a href="/trials">Team Trials</a><a href="/presets">Presets</a><a href="/reports" class="sel">Reports</a></nav>
   <h1>Run reports</h1>
   <span class="spacer"></span>
   <span id="buildmsg"></span>

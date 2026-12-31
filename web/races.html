@@ -91,7 +91,7 @@ td button small{display:block;margin-left:29px;max-width:170px;overflow:hidden;t
 #history{display:none}
 .embedded #history:not([hidden]){display:block;width:calc(100% - 12px);margin:6px}
 #race{max-width:100%}
-#reviewToggle,#openTrials{color:#d8cdff}
+#reviewToggle{color:#d8cdff}
 #reviewToggle[aria-expanded=true]{background:#393357}
 #review{padding:12px 14px;margin-top:14px;border-color:#485374}
 #review .heading{padding:0 0 10px}
@@ -115,74 +115,7 @@ summary{cursor:pointer;color:#cec1ff}
 #moments button:is(:hover,[aria-current=true]){border-color:#bdaaff;background:#302e50}
 #moments time{min-width:54px;color:#aab5d0;font-size:12px}
 #reviewNote{padding:8px 14px;color:#ffcb78}
-#trials{width:min(850px,96vw);max-width:96vw;max-height:90vh;background:#191f30;color:inherit;padding:18px;border:1px solid #485374;border-radius:16px}
-#trials::backdrop{background:#080b16c9}
-#trials .heading{padding:10px 0 12px;position:sticky;top:-18px;background:#191f30;z-index:1;margin-top:-10px}
-#trials h2{font-size:20px}
-#trials p{line-height:1.55;color:#bbc5de;font-size:13px}
-#slots{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
-#slots button:first-letter{text-transform:uppercase}
-#trials [aria-pressed=true]{background:#393357;border-color:#bdaaff}
-#trials [hidden]{display:none}
-#trialNav,#rankTools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
-#trials :is(select,button){font-size:13px;padding:6px 9px}
-#trials h3{margin:0 auto 0 0;font-size:15px}
-#trialStats,#leaders{display:grid;grid-template-columns:repeat(auto-fit,minmax(126px,1fr));gap:7px;margin:10px 0}
-.metric{background:#111726;border-radius:9px;padding:10px;min-width:0;overflow-wrap:anywhere}
-.metric small,.metric b{display:block}
-.metric b{font-size:18px;line-height:1.55}
-.metric small:last-child{font-size:12px}
-#leaders{grid-template-columns:1fr 1fr}
-#leaders b{font-size:16px}
-#trend svg{display:block;width:100%;margin:8px 0 0}
-#trend .keys{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
-#trend .keys span:before{content:"● ";font-size:10px}
-#scoreLog{margin:8px 0 18px;font-size:13px}
-#scoreLog .scroll{max-height:230px}
-#trials :is(td,th){text-align:right;width:auto;max-width:none;padding:7px}
-#trials :is(td,th):first-child{text-align:left}
-#trials tr{cursor:default}
-#trials td small{display:block;margin-top:3px}
-#ranking .bar{display:block;height:3px;border-radius:2px;margin:4px 0 0 auto;background:#bdaaff}
-#ranking td:first-child{white-space:normal;overflow-wrap:anywhere}
-#ranking .scroll{margin-bottom:8px}
-#rankTools{font-size:13px}
-#rankTools label{color:#bbc5de}
-#rankTools input{vertical-align:middle;accent-color:#bdaaff}
-#slots:empty,#forms:empty{display:none}
-.formLine{display:grid;grid-template-columns:minmax(0,1.9fr) .55fr .85fr .85fr .8fr;align-items:center;gap:6px;text-align:right;padding:10px;font-size:13px}
-.formLine>:first-child{text-align:left;overflow-wrap:anywhere}
-.formLine small{display:block;color:#bbc5de}
-summary.formLine{color:inherit;list-style:none}
-summary.formLine::-webkit-details-marker{display:none}
-.formLine b:before{content:"› ";color:#bdaaff}
-details[open]>summary.formLine b:before{content:"⌄ "}
-.formLine strong{color:#73e8c1}
-.formHead{color:#aab5d0;font-size:12px;padding-block:6px}
-.formRow{border-top:1px solid #343d53}
-.formRow[open],.formRow:hover{background:#232b41}
-.formRow p{padding:0 10px 10px}
-.formRow button{margin:0 10px 10px;color:#d8cdff;font-size:13px}
-.previous{margin:12px 0}
-#trialHelp{margin-top:14px}
-@media(max-width:520px){
-  #trials{padding:10px}
-  #trials .heading{gap:6px;top:-10px}
-  #trials :is(button,select){font-size:12px;padding:6px}
-  #trialStats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  #trialStats .metric:first-child:nth-last-child(odd){grid-column:1/-1}
-  #trialPeriod{max-width:100%}
-  #rankTools h3{width:100%}
-  #ranking :is(td,th){padding:6px 3px;font-size:12px}
-  #ranking :is(td,th):nth-child(3){display:none}
-  #leaders b{font-size:14px}
-  .metric{padding:8px}
-  .formLine{grid-template-columns:minmax(0,1.7fr) .65fr .9fr .9fr;gap:4px;padding-inline:3px;font-size:12px}
-  .formLine>:last-child{display:none}
-  #slots button{padding:5px 7px;font-size:13px}
-  #trials h2{font-size:17px}
-}
-.embedded :is(#openTrials,#timeline,#inactive,#reviewRunner,#closeReview,#reviewNote){display:none}
+.embedded :is(#timeline,#inactive,#reviewRunner,#closeReview,#reviewNote){display:none}
 .embedded #review{padding:6px;margin-top:5px}
 .embedded #review .heading{padding-bottom:4px}
 .embedded #metrics>*{padding:3px 4px;font-size:11px}
@@ -214,35 +147,8 @@ details[open]>summary.formLine b:before{content:"⌄ "}
   .embedded th:last-child{white-space:normal;width:auto}
 }
 </style>
-<header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><button id="openTrials" aria-haspopup="dialog">Team Trials</button><span id="status">Connecting…</span></header>
+<header><a href="/?live=1">‹ Advisor</a><h1>Race watch</h1><span id="status">Connecting…</span></header>
 <p id="reviewNote" hidden></p>
-<dialog id="trials" aria-labelledby="trialsTitle">
-  <div class="heading"><h2 id="trialsTitle">Team Trials</h2><button class="push" id="refreshTrials">Refresh</button><button id="closeTrials" autofocus>Close</button></div>
-  <div id="trialNav" hidden>
-    <button id="trackerTab" aria-pressed="true" aria-controls="tracker">Tracker</button>
-    <button id="formTab" aria-pressed="false" aria-controls="recentForm">Recent form</button>
-    <select class="push" id="trialPeriod" aria-label="Team Trials period"></select>
-  </div>
-  <p id="trialStatus" role="status"></p>
-  <div id="tracker" hidden>
-    <div id="trialStats"></div>
-    <div id="trend"></div>
-    <details id="scoreLog"><summary></summary><div class="scroll"></div></details>
-    <div id="rankTools">
-      <h3>Runner rankings</h3>
-      <select id="rankPoints" aria-label="Runner points"><option value="score">With bonuses</option><option value="base">Base points</option></select>
-      <select id="rankSort" aria-label="Sort runners"><option value="avg">Highest average</option><option value="low">Lowest average</option><option value="total">Total points</option></select>
-      <label><input id="includePast" type="checkbox"> Earlier builds</label>
-    </div>
-    <div id="leaders"></div>
-    <div id="ranking"></div>
-  </div>
-  <div id="recentForm" hidden>
-    <div id="slots" role="group" aria-label="Team Trials distance"></div>
-    <div id="forms"></div>
-    <p id="trialHelp"></p>
-  </div>
-</dialog>
 <section id="empty">Waiting for a room match, career race or Team Trials replay. Keep the advisor connected while you race.</section>
 <main hidden id="watch">
 <section class="controls">
@@ -299,293 +205,12 @@ const embedded=parent!==window && new URLSearchParams(location.search).has("embe
 if(embedded)document.documentElement.classList.add("embedded");
 let revision="", races=[], race, time=0, playing=false, last=0, focusIndex=-1, feedKey="";
 const seconds = t => t.toFixed(2)+"s";
-const points=n=>n.toLocaleString("en-US");
-const signed=n=>n==null?"—":(n>0?"+":"")+points(n);
 function node(tag,text,cls=""){
   const el=document.createElement(tag);
   el.className=cls;
   el.textContent=text;
   return el;
 }
-let selectedSlot, trialRequest=0, trialData, trialRevision, recentForm=false;
-const scoreText=n=>n==null?"—":points(n);
-const mean=values=>values.length?Math.round(values.reduce((sum,n)=>sum+n,0)/values.length):null;
-const trialTime=at=>new Date(at*1000).toISOString().slice(5,16).replace("T"," ");
-function trialMetric(label,value,detail,color=""){
-  const el=node("div","","metric"), amount=node("b",value);
-  amount.style.color=color;
-  el.append(node("small",label),amount,node("small",detail));
-  return el;
-}
-function trialTable(labels){
-  const table=node("table",""), header=table.createTHead().insertRow();
-  for(const label of labels)header.append(node("th",label));
-  return table.createTBody();
-}
-let trendWidth=0, trendRows=[], weeklySummary=false;
-function drawTrend(){
-  const rows=trendRows, all=weeklySummary;
-  const colors={best:"#73e8c1",score:"#c4b1ff",promotion:"#80caff",demotion:"#ff97a8",keep:"#ffcd75"};
-  const labels={best:"Weekly best",score:all?"Match average":"Match",promotion:"Promotion",demotion:"Demotion",keep:"Keep"};
-  const keys=Object.keys(labels).filter(k=>rows.some(r=>r[k]!=null));
-  const panel=$("trend");
-  panel.replaceChildren();
-  if(rows.length<2 || !keys.length)return;
-  const legend=node("div","","keys");
-  const values=rows.flatMap(r=>keys.map(k=>r[k]).filter(n=>n!=null));
-  const lo=Math.min(...values), hi=Math.max(...values);
-  trendWidth=panel.clientWidth;
-  const width=Math.max(280,trendWidth), left=69, right=width-6;
-  const x=i=>left+(right-left)*i/(rows.length-1);
-  const y=v=>hi===lo?55:98-86*(v-lo)/(hi-lo);
-  function shape(tag,attrs){
-    const el=document.createElementNS("http://www.w3.org/2000/svg",tag);
-    for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
-    return el;
-  }
-  const svg=shape("svg",{viewBox:"0 0 "+width+" 124",role:"img","aria-label":all?"Scores by week":"Scores by recorded update"});
-  function label(text,x,y,anchor){
-    const el=shape("text",{x,y,"text-anchor":anchor,fill:"#aab5d0","font-size":11});
-    el.textContent=text;
-    svg.append(el);
-  }
-  for(const n of new Set([lo,hi,Math.round((hi+lo)/2)])){
-    label(points(n),left-7,y(n)+4,"end");
-    svg.append(shape("line",{x1:left,x2:right,y1:y(n),y2:y(n),stroke:"#354057"}));
-  }
-  label(rows[0].label,left,118,"start");
-  label(rows.at(-1).label,right,118,"end");
-  for(const k of keys){
-    const key=node("span",labels[k]);
-    key.style.color=colors[k];
-    legend.append(key);
-    let path="";
-    rows.forEach((r,i)=>{
-      if(r[k]==null)return;
-      path+=(i && rows[i-1][k]!=null?"L":"M")+x(i)+" "+y(r[k]);
-      const dot=shape("circle",{cx:x(i),cy:y(r[k]),r:k==="score"?3:2,fill:colors[k]});
-      const title=shape("title",{});
-      title.textContent=r.label+" · "+labels[k]+" "+points(r[k]);
-      dot.append(title);
-      svg.append(dot);
-    });
-    if(k!=="score" || all)svg.append(shape("path",{d:path,stroke:colors[k],"stroke-width":2,
-      fill:"none","pointer-events":"none","stroke-dasharray":k==="keep"?"4 3":"none"}));
-  }
-  panel.append(legend,svg);
-}
-new ResizeObserver(()=>{
-  if($("trend").clientWidth && $("trend").clientWidth!==trendWidth && trendRows.length>1)drawTrend();
-}).observe($("trend"));
-function showScores(period){
-  const all=!period, weeks=all?trialData.weeks:[period];
-  const matches=w=>w.history.map(r=>r.score).filter(Boolean);
-  const scores=weeks.flatMap(matches), data=weeks.flatMap(w=>w.history);
-  const best=Math.max(0,...data.map(r=>r.best),...scores)||null;
-  const last=period?.history.at(-1);
-  const teamClass=w=>w.history.findLast(r=>r.team_class)?.team_class;
-  const classNumber=period && teamClass(period);
-  const stats=$("trialStats");
-  stats.replaceChildren(trialMetric(all?"Best recorded":"Weekly best",scoreText(best),
-    all?weeks.length+(weeks.length===1?" week":" weeks"):(classNumber?"Class "+classNumber+" · ":"")+
-      (last?.rank?"#"+points(last.rank):last?"Unranked":"No standings"),"#73e8c1"),
-    trialMetric("Avg match",scoreText(mean(scores)),scores.length+(scores.length===1?" match":" matches"),"#c4b1ff"));
-  if(all)stats.append(trialMetric("Total points",scoreText(scores.length?scores.reduce((a,b)=>a+b):null),"Recorded matches"));
-  else for(const [key,title] of [["promotion","Promotion"],["keep","Keep"],["demotion","Demotion"]]){
-    const rank=last?.[key+"_rank"];
-    if(last?.[key])stats.append(trialMetric(title+(rank?" · #"+points(rank):""),points(last[key]),best?signed(best-last[key])+" vs line":"No score",
-      key==="demotion"?"#ff97a8":key==="keep"?"#ffcd75":"#80caff"));
-  }
-  const rows=all?weeks.map(w=>({...w.history.at(-1),label:w.week,team_class:teamClass(w),score:mean(matches(w))})).reverse()
-    :period.history.map(r=>({...r,label:trialTime(r.at)}));
-  trendRows=rows;
-  weeklySummary=all;
-  drawTrend();
-  const log=$("scoreLog");
-  log.hidden=!data.length;
-  log.querySelector("summary").textContent=all?"Weekly standings · Last recorded cutoffs":
-    "Score and cutoff history · "+rows.length+" updates (UTC)";
-  const body=trialTable([all?"Week":"UTC",all?"Avg match":"Match","Best","Rank","Promote","Keep","Demote"]);
-  for(const r of rows.slice().reverse()){
-    const tr=body.insertRow(), date=tr.insertCell();
-    if(all){
-      const button=node("button",r.label+" ›");
-      button.onclick=()=>{$("trialPeriod").value=r.label;showTracker()};
-      date.append(button);
-      if(r.team_class)date.append(node("small","Class "+r.team_class));
-    }else date.textContent=r.label;
-    for(const k of ["score","best","rank","promotion","keep","demotion"])tr.insertCell().textContent=scoreText(r[k]);
-  }
-  log.querySelector(".scroll").replaceChildren(body.parentNode);
-  $("trialStatus").textContent=all?"All recorded weeks · Select a week to see its class cutoffs and score gaps.":
-    !last?"Open Team Trials in game with the advisor connected to capture standings.":
-    "Last update "+trialTime(last.at)+" UTC · "+(last.promotion||last.keep||last.demotion?
-      "Gaps compare your weekly best with each cutoff. Check ranks for ties.":"No class cutoffs reported yet.");
-}
-function showRankings(){
-  const period=trialData.weeks.find(w=>w.week===$("trialPeriod").value);
-  const key=$("rankPoints").value, sort=$("rankSort").value;
-  const rows=(period||trialData).runners.filter(r=>r.current||$("includePast").checked);
-  const leaders=$("leaders"), ranking=$("ranking");
-  leaders.replaceChildren();
-  if(!rows.length){
-    ranking.replaceChildren(node("p","No runner scores recorded for this period. Complete a match with the advisor connected."));
-    return;
-  }
-  const avg=r=>r[key]/r.starts;
-  rows.sort((a,b)=>avg(b)-avg(a)||b.starts-a.starts||a.name.localeCompare(b.name));
-  function highlight(label,r,color){
-    const ties=rows.filter(other=>avg(other)===avg(r));
-    const title=ties.length>1?r.name+" + "+(ties.length-1)+" tied":r.name;
-    leaders.append(trialMetric(label,title,points(Math.round(avg(r)))+" pts · "+r.slot+" · "+r.starts+
-      (r.starts===1?" start":" starts"),color));
-  }
-  highlight("Highest average",rows[0],"#73e8c1");
-  if(rows.length>1)highlight("Lowest average",rows.at(-1),"#ffafbb");
-  const max=avg(rows[0]);
-  if(sort==="low")rows.reverse();
-  if(sort==="total")rows.sort((a,b)=>b[key]-a[key]);
-  const body=trialTable(["Runner","Starts","Wins","Average","Total"]);
-  for(const r of rows){
-    const tr=body.insertRow(), who=tr.insertCell();
-    who.append(node("b",r.name),node("small",[r.slot,r.grade,r.style,!r.current?"earlier":""].filter(Boolean).join(" · ")));
-    tr.insertCell().textContent=r.starts;
-    tr.insertCell().textContent=r.wins;
-    const score=tr.insertCell(), bar=node("span","","bar");
-    bar.style.width=100*avg(r)/(max||1)+"%";
-    score.append(points(Math.round(avg(r))),bar);
-    tr.insertCell().textContent=points(r[key]);
-  }
-  const wrap=node("div","","scroll");
-  wrap.append(body.parentNode);
-  ranking.replaceChildren(wrap,node("p","Averages use each build’s recorded starts. The latest lineup in this period is shown by default. Team bonuses only count toward match scores."));
-}
-function showTracker(){
-  $("trackerTab").setAttribute("aria-pressed",!recentForm);
-  $("formTab").setAttribute("aria-pressed",recentForm);
-  $("recentForm").hidden=!recentForm;
-  $("tracker").hidden=$("trialPeriod").hidden=recentForm;
-  if(recentForm){
-    $("trialStatus").textContent="Latest lineup · Up to "+trialData.window+" races per category · Scores before bonuses";
-    return;
-  }
-  showScores(trialData.weeks.find(w=>w.week===$("trialPeriod").value));
-  showRankings();
-}
-$("trackerTab").onclick=()=>{recentForm=false;showTracker()};
-$("formTab").onclick=()=>{recentForm=true;showTracker()};
-$("trialPeriod").onchange=showTracker;
-for(const id of ["rankPoints","rankSort","includePast"])$(id).onchange=showRankings;
-function formRow(r,alternative){
-  const row=node("details","","formRow"), label=node("summary","","formLine");
-  const who=node("div","");
-  who.append(node("b",r.name),node("small",[r.grade,r.style].join(" · ")));
-  if(r.flag)who.append(node("span","Review · lowest "+r.lowest+"/"+r.compared,"warn"));
-  label.append(who,node("span",r.starts),node("strong",points(r.base)),node("span",signed(r.gap),r.flag?"warn":""),
-    node("span",r.place.toFixed(1)));
-  row.append(label);
-  if(r.flag){
-    row.open=true;
-    if(alternative){
-      const build=alternative.name===r.name?"an earlier build of "+r.name:alternative.name;
-      row.append(node("p","Compare "+build+" ("+alternative.grade+" · "+alternative.style+"), averaging "+
-        points(alternative.base)+" base points in "+alternative.starts+" earlier starts."));
-    }
-  }
-  if(r.compared){
-    const gap=r.differences;
-    row.append(node("p","Base points vs teammates  ·  Placement "+signed(gap.placement)+"  ·  Skills "+signed(gap.skills)+
-      "  ·  Other "+signed(gap.other)+"  ·  Lowest in "+r.lowest+"/"+r.compared+" races"));
-  }
-  row.append(node("p","Average finish "+r.place.toFixed(1)+" · "+r.wins+" wins · "+r.top3+"/"+r.starts+
-    " top three · "+r.skills.toFixed(1)+" skill activations per race · "+points(r.skill_points)+" base points from skills"),
-    node("p","Best base "+points(r.best)+" · Average with bonuses "+points(r.score)),
-    node("p","Recent base scores, oldest first  ·  "+r.recent.map(points).join(" → ")));
-  if(r.replay){
-    const index=races.findIndex(race=>race.trial===r.replay.trial), i=r.replay.gate-1;
-    if(races[index]?.runners[i]?.mine){
-      const b=node("button","Review race · "+races[index].title+" ›");
-      b.onclick=()=>{
-        if(races[index]?.trial!==r.replay.trial)return;
-        $("trials").close();
-        $("race").selectedIndex=index;
-        choose();
-        focusRunner(i);
-        openReview();
-        $("reviewRunner").focus({preventScroll:true});
-        $("review").scrollIntoView({block:"nearest"});
-      };
-      row.append(b);
-    }
-  }
-  return row;
-}
-function showSlot(group,minStarts){
-  selectedSlot=group.slot;
-  for(const b of $("slots").children)b.setAttribute("aria-pressed",b.dataset.slot===selectedSlot);
-  const forms=$("forms"), current=group.runners.filter(r=>r.current), previous=group.runners.filter(r=>!r.current);
-  const header=node("div","","formLine formHead");
-  for(const title of ["Runner","Starts","Avg base","vs team","Avg place"])header.append(node("span",title));
-  forms.replaceChildren(node("p",group.races+" recorded "+(group.races===1?"race":"races")+" · Select a runner for details."),header);
-  for(const r of current){
-    const other=previous.find(p=>p.starts>=minStarts && p.base>r.base &&
-      !current.some(c=>c!==r && c.name===p.name));
-    forms.append(formRow(r,other));
-  }
-  if(previous.length){
-    const past=node("details","","previous");
-    past.append(node("summary","Earlier builds ("+previous.length+")"),header.cloneNode(true));
-    for(const r of previous)past.append(formRow(r));
-    forms.append(past);
-  }
-}
-async function loadTrials(){
-  const request=++trialRequest, status=$("trialStatus");
-  status.textContent="Reading your Team Trials results from local captures…";
-  $("refreshTrials").disabled=true;
-  $("trialNav").hidden=$("tracker").hidden=$("recentForm").hidden=true;
-  $("slots").replaceChildren();
-  $("forms").replaceChildren();
-  $("trialHelp").textContent="";
-  try{
-    const response=await fetch("/api/races/trials",{cache:"no-store"});
-    if(!response.ok)throw Error();
-    const data=await response.json();
-    if(request!==trialRequest || !$("trials").open)return;
-    if(!data.weeks?.length){
-      status.textContent="No personal results yet. Complete a Team Trials session with the advisor connected, then refresh.";
-      return;
-    }
-    const select=$("trialPeriod"), previous=select.value;
-    const followLatest=previous===trialData?.weeks[0]?.week;
-    trialData=data;
-    select.replaceChildren(...data.weeks.map(w=>new Option("Week of "+w.week,w.week)),new Option("All time","all"));
-    if(!followLatest && (previous==="all" || data.weeks.some(w=>w.week===previous)))select.value=previous;
-    $("trialNav").hidden=false;
-    $("formTab").disabled=!data.groups.length;
-    if(!data.groups.length)recentForm=false;
-    showTracker();
-    if(!data.groups.length)return;
-    const flagged=g=>g.runners.filter(r=>r.flag).length;
-    for(const g of data.groups){
-      const b=node("button",g.slot);
-      b.dataset.slot=g.slot;
-      if(flagged(g))b.append(node("span"," · "+flagged(g)+" to review","warn"));
-      b.onclick=()=>showSlot(g,data.min_starts);
-      $("slots").append(b);
-    }
-    showSlot(data.groups.find(g=>g.slot===selectedSlot)||data.groups.find(flagged)||data.groups[0],data.min_starts);
-    $("trialHelp").textContent="“vs team” compares base points with your two teammates in the same races. After "+data.min_starts+
-      " complete races, Review flags a runner who averages less and trails both teammates at least two thirds of the time. Retraining or changing style starts a new record.";
-  }catch{
-    if(request===trialRequest)status.textContent="Couldn’t load your Team Trials results. Refresh to try again.";
-  }finally{
-    if(request===trialRequest)$("refreshTrials").disabled=false;
-  }
-}
-$("openTrials").onclick=()=>{$("trials").showModal();loadTrials()};
-$("closeTrials").onclick=()=>$("trials").close();
-$("refreshTrials").onclick=loadTrials;
 function pause(){
   playing=false;
   $("play").textContent=time===0?"Start":time>=end()?"Replay":"Resume";
@@ -1129,7 +754,7 @@ $("reset").onclick=()=>{presented=false;setReview(false);seek(0)};
 $("play").onclick=toggle;
 $("seek").oninput=e=>seek(Number(e.target.value));
 document.onkeydown=e=>{
-  if(embedded || !race || $("trials").open || e.target.matches("select,input,summary") || e.altKey || e.ctrlKey)return;
+  if(embedded || !race || e.target.matches("select,input,summary") || e.altKey || e.ctrlKey)return;
   if(e.code==="Space" && !e.target.matches("button")){e.preventDefault();toggle()}
   if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();seek(time+(e.key==="ArrowLeft"?-1:1))}
 };
@@ -1185,20 +810,25 @@ async function poll(){
       $("empty").hidden=true;
       $("watch").hidden=false;
       $("follow").checked=true;
-      const index=Number(requestedReview.get("race"));
-      if(requested===data.revision && races[index])$("race").selectedIndex=index;
+      const trial=!embedded && !revision && requestedReview.get("trial");
+      const index=trial?races.findIndex(r=>r.trial===trial):Number(requestedReview.get("race"));
+      const runner=Number(requestedReview.get("gate"))-1;
+      const valid=trial?races[index]?.runners[runner]?.mine:requested===data.revision && races[index];
+      if(valid)$("race").selectedIndex=index;
       choose();
       revision=data.revision;
-      if(requested){
-        if(requested===revision && races[index])openReview();
+      if(requested || trial){
+        if(valid){
+          if(trial)focusRunner(runner);
+          openReview();
+          if(trial)$("review").scrollIntoView({block:"nearest"});
+        }
         else{
           $("reviewNote").hidden=false;
           $("reviewNote").textContent="A newer race has replaced that result. Showing the latest replay.";
         }
       }
     }
-    if($("trials").open && (data.races.length || (trialRevision!=null && trialRevision!==data.trial_revision)))loadTrials();
-    trialRevision=data.trial_revision;
     sync(data.clock);
     if(embedded){
       const active=!!data.clock;
@@ -1214,6 +844,5 @@ async function poll(){
   }catch{$("status").textContent="Advisor unavailable · retrying…"}
   finally{setTimeout(poll,delay)}
 }
-if(!embedded && requestedReview.has("trials"))$("openTrials").click();
 poll();
 </script></html>

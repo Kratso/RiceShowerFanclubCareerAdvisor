@@ -461,6 +461,14 @@ html.overlay #ovbar .ovtitle { min-width:0;overflow:hidden;text-overflow:ellipsi
 #ovbar, #ovgrip { display: none; }
 html.overlay #tabs { display: none; }
 #raceFrame { display:none; border:0; width:100%; }
+#trialFrame { display:none; border:0; width:100%; }
+html.in-trials:not(.racing) { overflow:hidden; }
+html.in-trials:not(.racing) body { display:flex; flex-direction:column; height:100dvh; padding-bottom:0; }
+html.in-trials:not(.racing) body > :not(#ovbar,#ovgrip,#trialFrame,script,style,svg) { display:none!important; }
+html.in-trials:not(.racing) #trialFrame { display:block; flex:1 1 0; min-height:0; }
+html.in-trials.compact:not(.racing) body { height:auto; }
+html.in-trials.compact:not(.racing) #trialFrame { flex:0 0 400px; }
+#ovbar #ovtrials[aria-pressed=true] { border-color:#b4a4ff; background:#524885; }
 /* The toolbar height varies with window width. Let the race page own scrolling. */
 html.racing { overflow:hidden; }
 html.racing body { display:flex; flex-direction:column; height:100dvh; }
@@ -761,17 +769,19 @@ html.overlay.chibi:not(.compact) #chibi {
     <div id="chibiChoices"></div>
   </div>
   <button id="ovfold" title="Fold to the top bar and the suggestion, or unfold everything">Fold</button>
-  <button id="ovraces" title="Open race playback, finish reviews and Team Trials in your browser">Races</button>
+  <button id="ovraces" title="Open race playback and finish reviews in your browser">Races</button>
+  <button id="ovtrials" aria-pressed="false" title="Show Team Trials in the advisor">TT</button>
   <button id="ovpresets" title="Open spark presets">Presets</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
   <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <iframe id="raceFrame" title="Live race"></iframe>
+<iframe id="trialFrame" title="Team Trials"></iframe>
 <div id="racePending" class="card" hidden></div>
 <div id="chibi" aria-hidden="true">
   <div class="runner"><canvas width="36" height="46"></canvas></div>
 </div>
-<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a href="/races" target="_blank" rel="noopener">Races</a><a href="/races?trials=1" target="_blank" rel="noopener" title="Team Trials standings and runner averages">TT tracker</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a href="/races" target="_blank" rel="noopener">Races</a><a href="/trials" title="Team Trials standings and runner averages">Team Trials</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
@@ -2268,6 +2278,36 @@ function routePhase(phase) {
   }
 }
 $("showSummary").onclick = () => {pinnedLive = true; currentPhase = null; routePhase("idle");};
+// Keep the current career or independent training timer mounted beneath Team Trials.
+let trialSignal, skipInitialTT=q.get("return")==="tt", trialScroll=0;
+function showTrials(active){
+  const root=document.documentElement;
+  if(active===root.classList.contains("in-trials"))return;
+  if(active){
+    closeDecisions();
+    trialScroll=scrollY;
+    $("trialFrame").src="/trials?embedded=1";
+  }else $("trialFrame").removeAttribute("src");
+  root.classList.toggle("in-trials",active);
+  $("ovtrials").setAttribute("aria-pressed",active);
+  scrollTo(0,active?0:trialScroll);
+}
+function syncTrials(meta){
+  const signal=meta.trial_view?meta.trial_view+":"+meta.trial_signal:null;
+  if(signal===trialSignal)return;
+  trialSignal=signal;
+  if(!skipInitialTT)showTrials(!!signal);
+  skipInitialTT=false;
+}
+$("ovtrials").onclick=()=>showTrials(!document.documentElement.classList.contains("in-trials"));
+window.addEventListener("message",e=>{
+  if(e.origin!==location.origin || e.source!==$("trialFrame").contentWindow)return;
+  const path=e.data?.trialLink;
+  if(path==="back")return showTrials(false);
+  if(typeof path!=="string" || (path!=="/trials" && !path.startsWith("/races?")))return;
+  if(window.pywebview?.api)window.pywebview.api.open_external(path);
+  else window.open(path,"_blank","noopener");
+});
 let delay = 500, lastMeta = null;
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
@@ -2284,6 +2324,7 @@ function connect() {
     else if (msg.type === "finish") onFinish(msg);
     else if (msg.type === "status") { lastMeta = msg.meta; setStatus(msg.meta, true); routePhase(msg.meta.phase);
       syncShop(msg.meta);
+      syncTrials(msg.meta);
     }
   };
   ws.onclose = () => { clearInterval(ping); setStatus(null, false); setTimeout(connect, delay); delay = Math.min(delay * 2, 5000); };

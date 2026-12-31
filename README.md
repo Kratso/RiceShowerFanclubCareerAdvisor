@@ -28,6 +28,7 @@ game from one screen to the next:
 | A normal career turn | [Career decisions](#career-decisions), ranked actions, events, races, skills and [inspirations](#inspirations) |
 | Skill learning screen | Skill purchases in front (needs Rice Setup Probe) |
 | Race replay | [Race Watch](#race-watch) (follows the game with Rice Setup Probe) |
+| Team Trials menu or match finish | [Team Trials](#personal-team-trials) standings or the latest match breakdown |
 | Career finished | [End-of-career screen](#milestone-11--testers-end-of-career-feedback-secret-events-releases) and feedback export |
 
 Plan and research: see the "Grand Masters Run Advisor — Research & Implementation Plan" doc.
@@ -73,7 +74,7 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/raceplan.py` – chance of meeting fan and result deadlines | built, tested |
 | `gm/inspiration.py` – family spark estimates, distance S outlook and confirmed hits | built, tested |
 | `gm/reroll.py` and `web/presets.html` – next-roll estimates and roster rarity | built, tested |
-| `gm/race_watch.py`, `gm/race_review.py`, `gm/trial_history.py` and `web/races.html` – Race Watch playback, finish reviews and personal Team Trials | built, tested |
+| `gm/race_watch.py`, `gm/race_review.py`, `gm/trial_history.py`, `web/races.html` and `web/trials.html` – Race Watch playback, finish reviews and personal Team Trials | built, tested |
 | `gm/connection.py` – checks that the running game loaded CarrotBlender | built, tested |
 | `plugins/setup_probe/` – optional Hachimi plugin that reads career setup, the skill screen and the replay clock | experimental ([developer notes](plugins/setup_probe/README.md)) |
 
@@ -300,7 +301,17 @@ finish summary leaves with the game clock so the advisor can return.
 
 ### Personal Team Trials
 
-Open **TT tracker** on Live or **Races → Team Trials**. Pick a recorded week or **All time**.
+Open **Team Trials** (`/trials`) in the advisor or press **TT** on the desktop toolbar.
+The live panel switches to the tracker when the game sends the Team Trials menu.
+Select **‹ Advisor** to go back at any time. If the game reuses a cached menu without
+sending a response, use the toolbar or the page link.
+
+**Last run** opens when the final match score arrives. It shows the match bonus, score,
+weekly best, rank and the five races with each runner’s place, skills and points.
+Linked runners open their finish review in Race Watch. If the race sheet is missing or
+its totals plus the bonus don't match the final score, only the match summary appears.
+
+In **Tracker**, pick a recorded week or **All time**.
 The tracker shows your best score, average match score and recorded class cutoffs.
 The weekly chart follows each update in order. Open the history below it for exact scores
 and timestamps. A positive gap means your weekly best is above that line. **Keep** is

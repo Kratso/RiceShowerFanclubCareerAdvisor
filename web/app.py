@@ -33,7 +33,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from capture.source import SourceEvent, StateSource
 from gm.evaluate import advise
@@ -75,6 +75,8 @@ class Hub:
         self.race_revision = ""
         self.trials = TrialHistory()
         self.trial_revision = 0
+        self.trial_view = None
+        self.trial_signal = 0
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
         self.store_path = Path(store_path) if store_path else None
         self.advisor_path = self.config_path.parent / "runs" / (self.config_path.name + ".advisor")
@@ -109,6 +111,7 @@ class Hub:
             self.skill_selection = False
         return {"type": "status", "meta": {"phase": self.phase, "setup_seq": self.planner.seq if self.planner else 0, "training": self.training, "offer_seq": self.offer_seq, "advisor": self.advisor, "level": level, "message": message, "origin": origin,
                                            "skill_selection": self.skill_selection,
+                                           "trial_view": self.trial_view, "trial_signal": self.trial_signal,
                                            "source": self.source.describe(), "at": time.time()}}
 
     def _load_cfg(self) -> str | None:
@@ -127,7 +130,13 @@ class Hub:
             stamp = ev.origin.removesuffix("R.msgpack")
             at = int(stamp) if stamp.isdigit() and len(stamp) <= 20 else int(ev.at * 1_000_000_000)
             self.trials.observe(ev.trials, at)
+        if ev.trials or ev.trial_view:
             self.trial_revision += 1
+        if ev.trial_view:
+            self.trial_view = ev.trial_view
+            self.trial_signal += 1
+        elif ev.phase or ev.kind in ("state", "finish") or (ev.races and not ev.trials):
+            self.trial_view = None
         if ev.races:
             self.races = ev.races
             self.race_revision = str(time.time_ns())
@@ -193,6 +202,9 @@ class Hub:
             self.status = self._status("ok", "Career setup · choose a goal and preset", ev.origin)
             return [self.status]
         if ev.kind != "state":
+            if ev.trial_view:
+                self.status = self._status("ok", "Team Trials", ev.origin)
+                return [self.status]
             self.status = self._status("error" if ev.kind == "error" else "skip", ev.message, ev.origin)
             return [self.status]
         warn = self._load_cfg()
@@ -861,15 +873,36 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
         return FileResponse(INDEX.with_name("overlay-preview.html"), headers={"Cache-Control": "no-store"})
 
     @app.get("/races")
-    async def races_page():
+    async def races_page(trials: str | None = None):
+        if trials is not None:
+            return RedirectResponse("/trials")
         return FileResponse(INDEX.with_name("races.html"), headers={"Cache-Control": "no-store"})
 
+    @app.get("/trials")
+    async def trials_page():
+        return FileResponse(INDEX.with_name("trials.html"), headers={"Cache-Control": "no-store"})
+
     next_replay_search = 0.0
+    initial_trials = None
 
     @app.get("/api/races/trials")
-    async def trial_history():
+    @app.get("/api/trials")
+    async def trial_history(revision: str = "", progressive: bool = False):
+        nonlocal initial_trials
+        pending = False
+        if captures and progressive:
+            if initial_trials is None:
+                initial_trials = asyncio.create_task(asyncio.to_thread(hub.trials.scan, captures))
+            pending = not initial_trials.done()
+            if not pending:
+                initial_trials.result()
+        token = f"{hub.trial_revision}:{hub.race_revision}:{int(pending)}"
+        if revision == token:
+            return {"revision": token}
         loaded = {r["trial"] for r in hub.races if r.get("trial")}
-        return await asyncio.to_thread(hub.trials.snapshot, captures, loaded)
+        view = hub.trial_view
+        data = await asyncio.to_thread(hub.trials.snapshot, None if pending else captures, loaded)
+        return dict(data, revision=token, view=view, pending=pending)
 
     @app.get("/api/races")
     async def races(revision: str = "", follow: bool = False):

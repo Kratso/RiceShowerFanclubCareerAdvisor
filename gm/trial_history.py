@@ -30,6 +30,10 @@ class Trial:
     slot: str
     runners: dict[bytes, ttlog.Runner]
     gates: dict[bytes, int]
+    number: int | None
+    total: int | None
+    team_points: int
+    outcome: str | None
 
 
 @dataclass(frozen=True)
@@ -46,11 +50,27 @@ class Standing:
     demotion_rank: int | None
     score: int | None
     server_at: int | None
+    bonus: int | None
+    outcome: str | None
 
 
 def _positive(data, key):
     value = data.get(key) if isinstance(data, dict) else None
     return value if type(value) is int and 0 < value < 2**31 else None
+
+
+def _outcome(data, key):
+    return {1: "Win", 2: "Loss", 3: "Draw"}.get(_positive(data, key))
+
+
+def trial_view(body, records):
+    # Login and profile responses can carry standings too. Only the stadium
+    # menu and a confirmed match finish should bring the page to the front.
+    if any(isinstance(r, Standing) and r.score for r in records):
+        return "result"
+    if _positive(body, "team_stadium_id") and "race_status" in body and "team_stadium_user" in body:
+        return "tracker"
+    return None
 
 
 def _week(at):
@@ -74,14 +94,16 @@ def extract_history(packet):
     except ValueError:
         return records
     lines = body.get("border_line")
+    total = body.get("total_score_info")
+    bonus = total.get("all_race_result_score_bonus") if isinstance(total, dict) else None
     records.append(Standing(
         week, _positive(ranking, "team_class") or _positive(body.get("team_stadium_user"), "team_class"),
         _positive(ranking, "best_point"), _positive(ranking, "rank"),
         _positive(lines, "promotion_point"), _positive(lines, "keep_point"),
         _positive(lines, "demotion_point"), _positive(lines, "promotion_rank"),
         _positive(lines, "keep_rank"), _positive(lines, "demotion_rank"),
-        _positive(body.get("total_score_info"), "final_total_score"),
-        _positive(packet.get("data_headers"), "servertime")))
+        _positive(total, "final_total_score"), _positive(packet.get("data_headers"), "servertime"),
+        bonus if type(bonus) is int and bonus >= 0 else None, _outcome(body, "final_win_type")))
     return records
 
 
@@ -128,7 +150,9 @@ def _trial(start, result):
     if not key:
         key = _digest((slot, start.get("random_seed"), start.get("race_instance_id"),
                        sorted((k, r.finish, r.score) for k, r in runners.items()))).hex()
-    return Trial(key, slot, runners, gates)
+    team_points = sum(_positive(item, "score") or 0 for item in result.get("team_score_array") or ())
+    return Trial(key, slot, runners, gates, _positive(result, "round"),
+                 _positive(result, "team_total_score"), team_points, _outcome(result, "win_type"))
 
 
 def extract_trials(body):
@@ -207,12 +231,32 @@ def _key(record):
     return record if isinstance(record, Standing) else (record.slot, record.key)
 
 
+def _breakdown(final, races, at, master, loaded):
+    """Only attach a sheet whose round totals reconcile with the official score."""
+    result = dict(at=final.server_at or at // 1_000_000_000, score=final.score, bonus=final.bonus,
+                  outcome=final.outcome, best=final.best, rank=final.rank, rounds=[])
+    if (len(races) != len(ttlog.DISTANCE) or len({r.slot for r in races}) != len(races)
+            or not all(r.total for r in races) or final.bonus is None
+            or sum(r.total for r in races) + final.bonus != final.score):
+        return result
+    for race in sorted(races, key=lambda r: r.number or 0):
+        rows = []
+        for key, r in sorted(race.runners.items(), key=lambda item: item[1].finish):
+            replay = dict(trial=race.key, gate=race.gates[key]) if race.key in loaded else None
+            rows.append(dict(name=_name(r, master), place=r.finish, base=r.base, score=r.score,
+                             skills=r.gold + r.white + r.unique, replay=replay))
+        result["rounds"].append(dict(slot=race.slot, score=race.total, team_points=race.team_points,
+                                     outcome=race.outcome, runners=rows))
+    return result
+
+
 def summarize(observations, master, loaded=()):
     """Deduplicate before splitting by week or applying the recent-form limit."""
     slots = defaultdict(list)
     weeks = defaultdict(lambda: defaultdict(list))
     lines = defaultdict(list)
     seen = set()
+    sheet_at, sheet, latest = None, [], None
     for at, record in sorted(observations, key=lambda pair: pair[0]):
         key = _key(record)
         if key in seen:
@@ -220,10 +264,18 @@ def summarize(observations, master, loaded=()):
         seen.add(key)
         if isinstance(record, Standing):
             point = asdict(record)
+            point.pop("bonus")
+            point.pop("outcome")
             week = point.pop("week")
             point["at"] = point.pop("server_at") or at // 1_000_000_000
             lines[week].append(point)
+            if record.score:
+                latest = record, sheet, at
+                sheet = []
         else:
+            if at != sheet_at:
+                sheet_at, sheet = at, []
+            sheet.append(record)
             slots[record.slot].append(record)
             weeks[_week(at)][record.slot].append(record)
     periods = [dict(week=week, history=sorted(lines[week], key=lambda p: p["at"]),
@@ -243,7 +295,8 @@ def summarize(observations, master, loaded=()):
         rows.sort(key=lambda r: (not r["current"], not r["flag"], -r["base"]))
         groups.append(dict(slot=slot, races=len(races), runners=rows))
     return dict(groups=groups, window=WINDOW, min_starts=MIN_STARTS,
-                weeks=periods, runners=_leaders(slots, master))
+                weeks=periods, runners=_leaders(slots, master),
+                latest=_breakdown(*latest, master, loaded) if latest else None)
 
 
 def _read(path, size):
@@ -291,9 +344,13 @@ class TrialHistory:
         self._cache = cache
         return [(stamp[0], race) for stamp, races in cache.items() for race in races]
 
-    def snapshot(self, captures=None, loaded=()):
+    def scan(self, captures):
         with self._scan_lock:
-            records = self._recordings(captures) if captures else []
-            with self._lock:
-                records.extend(self._live.values())
-            return summarize(records, default_master() if records else None, loaded)
+            return self._recordings(captures)
+
+    def snapshot(self, captures=None, loaded=()):
+        # A live-only snapshot must never wait for the initial disk scan.
+        records = self.scan(captures) if captures else []
+        with self._lock:
+            records.extend(self._live.values())
+        return summarize(records, default_master() if records else None, loaded)
