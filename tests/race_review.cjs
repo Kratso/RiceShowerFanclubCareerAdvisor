@@ -12,7 +12,7 @@ from types import SimpleNamespace
 from tests.test_race_review import replay, start, database
 from tests.test_trial_history import match
 from gm.race_watch import decode, career_review
-from gm.trial_history import extract_trials, summarize
+from gm.trial_history import extract_trials, extract_history, summarize
 from gm.io import load_config, load_state
 from gm.evaluate import advise
 from gm.serialize import advice_to_dict
@@ -31,7 +31,15 @@ races.append(decode(replay(),team["race_start_params_array"][0],m,"Team Trials")
 obs=[]
 for i in range(7):
     results=[team if i==6 else match(i,build=2) if i>=3 else match(i,(21000,17000,16000)),match(i,slot=3)]
-    for body in results: obs.extend((i,t) for t in extract_trials(body))
+    for body in results: obs.extend(((1796300370+i)*10**9,t) for t in extract_trials(body))
+for i,score in enumerate([965000,1080000,1040000]):
+    packet=dict(ranking=dict(term_id=20261130,team_class=5,rank=2300,best_point=990000 if i==0 else 1080000),
+        border_line=dict(promotion_point=1100000+i*1000,keep_point=1010000+i*1000,demotion_point=1009999+i*1000,
+                         promotion_rank=2100,keep_rank=20500,demotion_rank=20501),
+        total_score_info=dict(final_total_score=score))
+    obs.extend(((1796300400+i*3600)*10**9,t) for t in extract_history(packet))
+obs.extend((1795700000*10**9,t) for t in extract_history(dict(ranking=dict(term_id=20261123,team_class=5,
+    best_point=1000000,rank=7000),border_line={},total_score_info=dict(final_total_score=1000000))))
 cfg=load_config()
 s=load_state('examples/turn_classic_june.json')
 s.race_result=RaceResult(77,1,3)
@@ -50,7 +58,7 @@ for(const [t,leader,second,third] of sample.races[1].frames){
 (async()=>{
   const browser=await chromium.launch({channel:"chrome",headless:true});
   const errors=[];
-  let clock=null, revision="42", calls=0, trials=sample.trials;
+  let clock=null, revision="42", trial_revision=0, calls=0, trials=sample.trials;
   const make=async(width,url)=>{
     const p=await browser.newPage({viewport:{width,height:820}});
     p.setDefaultTimeout(4500);
@@ -64,7 +72,7 @@ for(const [t,leader,second,third] of sample.races[1].frames){
         calls++;
         return trials?route.fulfill({json:trials}):route.fulfill({status:503});
       }
-      if(u.pathname==="/api/races")return route.fulfill({json:{revision,clock:u.searchParams.get("follow")==="true"?clock:null,
+      if(u.pathname==="/api/races")return route.fulfill({json:{revision,trial_revision,clock:u.searchParams.get("follow")==="true"?clock:null,
         races:u.searchParams.get("revision")===revision?[]:sample.races}});
       return route.abort();
     });
@@ -180,6 +188,35 @@ for(const [t,leader,second,third] of sample.races[1].frames){
     assert(!await p.isVisible("#review"));
     assert.match(await p.textContent("#order"),/Blocked|Spot struggle/);
     await p.click("#openTrials");
+    await p.waitForSelector("#ranking tbody tr");
+    assert.match(await p.textContent("#trialStats"),/1,080,000.*Class 5.*3 matches.*Promotion.*-22,000.*Keep.*\+68,000.*Demotion.*\+68,001/);
+    assert.equal(await p.locator("#trend svg").count(),1);
+    trials.weeks[0].history.at(-1).demotion=1012000;
+    trial_revision++;
+    await p.waitForSelector("#trialStats:has-text('+68,000 vs line') .metric:has-text('Demotion'):has-text('+68,000')");
+    assert.match(await p.textContent("#trialStats"),/Keep · #20,500.*Demotion · #20,501/);
+    assert.match(await p.textContent("#leaders"),/Highest averageRunner B.*Lowest averageRunner A/);
+    if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/tracker-default.png"});
+    await p.selectOption("#rankPoints","base");
+    await p.selectOption("#rankSort","low");
+    assert.match(await p.locator("#ranking tbody tr").first().textContent(),/Runner A.*10,000/);
+    await p.check("#includePast");
+    assert.equal(await p.locator("#ranking tbody tr").count(),7);
+    assert.match(await p.textContent("#leaders"),/Highest averageRunner A.*21,000/);
+    await p.selectOption("#rankSort","total");
+    assert.match(await p.locator("#ranking tbody tr").first().textContent(),/Runner B.*119,000/);
+    await p.selectOption("#trialPeriod","all");
+    assert.match(await p.textContent("#trialStats"),/4 matches.*4,085,000/);
+    await p.click("#scoreLog summary");
+    await p.locator("#scoreLog button").first().click();
+    assert.equal(await p.inputValue("#trialPeriod"),"2026-11-30");
+    await p.click("#scoreLog summary");
+    for(const width of [1200,520,360,320]){
+      await p.setViewportSize({width,height:780});
+      await fits(p);
+      if(process.env.RACE_SHOTS)await p.screenshot({path:process.env.RACE_SHOTS+"/tracker-"+width+".png"});
+    }
+    await p.click("#formTab");
     await p.waitForSelector("#forms .formRow");
     assert.match(await p.textContent("#forms"),/Review · lowest 4\/4.*Compare an earlier build of Runner A.*Placement -6,500/);
     assert.equal(await p.locator("#forms .previous .formRow").count(),1);
@@ -220,6 +257,19 @@ for(const [t,leader,second,third] of sample.races[1].frames){
     revision="43";
     await p.waitForSelector("#review",{state:"hidden"});
     await p.close();
+    trials=sample.trials;
+    const direct=await make(800,"/races?trials=1");
+    await direct.waitForSelector("#ranking tbody tr");
+    trials.weeks.unshift({week:"2026-12-07",runners:[],history:[]});
+    trial_revision++;
+    await direct.waitForFunction(()=>document.querySelector("#trialPeriod").value==="2026-12-07");
+    await direct.selectOption("#trialPeriod","2026-11-23");
+    trials.weeks.unshift({week:"2026-12-14",runners:[],history:[]});
+    trial_revision++;
+    await direct.waitForSelector("#trialPeriod option[value='2026-12-14']",{state:"attached"});
+    assert.equal(await direct.inputValue("#trialPeriod"),"2026-11-23");
+    assert.match(await direct.textContent("#ranking"),/No runner scores/);
+    await direct.close();
     const stale=await make(800,"/races?review=42&race=1");
     await stale.waitForSelector("#reviewNote");
     assert(!await stale.isVisible("#review"));

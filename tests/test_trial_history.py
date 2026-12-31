@@ -2,6 +2,7 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from capture.source import JsonReplay, parse_packet
 from gm import trial_history
-from gm.trial_history import TrialHistory, WINDOW, extract_trials
+from gm.trial_history import TrialHistory, WINDOW, extract_history, extract_trials
 from tests.test_ttlog import line
 from web.app import create_app
 
@@ -28,6 +29,82 @@ def match(seed, totals=(10000, 17000, 16000), *, slot=2, build=1, style=1, first
     results.append(dict(frame_order=4, team_id=2, finish_order=1, score_array=[line(60, 1, 90000)]))
     return dict(race_start_params_array=[dict(round=1, random_seed=seed, race_horse_data_array=horses[::-1])],
                 race_result_array=[dict(round=1, distance_type=slot, chara_result_array=results)])
+
+
+def standing(term=20261130, score=None, at=1796300435):
+    body = dict(team_stadium_user=dict(team_class=5, best_point=1500000, viewer_id=88009911),
+                ranking=dict(team_class=0, term_id=term, best_point=1083145, rank=13201, viewer_id=88009911),
+                border_line=dict(promotion_point=1100000, keep_point=1027939, demotion_point=1027938,
+                                 promotion_rank=10000, keep_rank=26224, demotion_rank=26225))
+    if score is not None:
+        body["total_score_info"] = dict(final_total_score=score, all_race_result_score_bonus=28051)
+    return dict(data_headers=dict(servertime=at), data=body)
+
+
+class TrialTracker(unittest.TestCase):
+    def test_standings_and_finals_are_separate_and_private(self):
+        app = create_app(JsonReplay("examples"))
+        client = TestClient(app)
+        hub = app.state.hub
+        hub.handle(parse_packet(standing(), "live"))
+        revision = client.get("/api/races").json()["trial_revision"]
+        hub.handle(parse_packet(standing(score=1029058, at=1796300440), "live"))
+        self.assertGreater(client.get("/api/races").json()["trial_revision"], revision)
+        result = client.get("/api/races/trials").json()
+        self.assertFalse(result["groups"])
+        week, = result["weeks"]
+        self.assertEqual(week["week"], "2026-11-30")
+        first, final = week["history"]
+        self.assertEqual(first, dict(at=1796300435, team_class=5, best=1083145, rank=13201, score=None,
+                                     promotion=1100000, keep=1027939, demotion=1027938,
+                                     promotion_rank=10000, keep_rank=26224, demotion_rank=26225))
+        self.assertEqual(final["score"], 1029058)
+        for private in ("viewer", "88009911", "1500000", "28051"):
+            self.assertNotIn(private, json.dumps(result))
+
+    def test_reset_and_bad_packets(self):
+        packet = standing(term=20261207)
+        packet["data"]["border_line"] = []
+        packet["data"]["ranking"].update(rank=0, best_point=0)
+        row, = extract_history(packet)
+        self.assertEqual(row.week, "2026-12-07")
+        self.assertIsNone(row.rank)
+        self.assertIsNone(row.best)
+        self.assertIsNone(row.keep)
+        packet["data"]["border_line"] = dict(promotion_point=0, demotion_point=True, keep_point=-1)
+        self.assertEqual(extract_history(packet), [row])
+        for bad in (None, {}, standing(20261399), standing("x"), {"ranking": [], "border_line": {}},
+                    {"team_stadium_user": {"best_point": 900000}}):
+            self.assertEqual(extract_history(bad), [])
+
+    def test_game_week_boundary_and_unlimited_build_totals(self):
+        reset = int(datetime(2026, 12, 7, 15, tzinfo=timezone.utc).timestamp()) * 10**9
+        h = TrialHistory()
+        h.observe(extract_trials(match(1)), reset - 1)
+        for i in range(WINDOW + 2):
+            h.observe(extract_trials(match(i + 2, build=2)), reset + i)
+        h.observe(extract_trials(match(1)), reset + 100)
+        data = h.snapshot()
+        new, old = data["weeks"]
+        self.assertEqual([new["week"], old["week"]], ["2026-12-07", "2026-11-30"])
+        self.assertEqual(data["groups"][0]["races"], WINDOW)
+        self.assertTrue(all(r["current"] and r["starts"] == 1 for r in old["runners"]))
+        self.assertTrue(all(r["starts"] == WINDOW + 2 for r in new["runners"]))
+        self.assertEqual(sorted(r["starts"] for r in data["runners"]), [1, WINDOW+2, WINDOW+3, WINDOW+3])
+        earlier, = [r for r in data["runners"] if not r["current"]]
+        self.assertEqual((earlier["base"], earlier["score"]), (10000, 30800))
+
+    def test_recorded_and_live_finals_count_once_even_with_equal_scores(self):
+        with tempfile.TemporaryDirectory() as name:
+            folder = Path(name)
+            packet = standing(score=1029058)
+            for i in (1, 2):
+                (folder / f"{i}R.msgpack").write_bytes(msgpack.packb(packet))
+            h = TrialHistory()
+            h.observe(extract_history(packet), 3)
+            h.observe(extract_history(standing(score=1029058, at=1796300555)), 4)
+            week, = h.snapshot(folder)["weeks"]
+            self.assertEqual([p["score"] for p in week["history"]], [1029058, 1029058])
 
 
 class PersonalTrials(unittest.TestCase):

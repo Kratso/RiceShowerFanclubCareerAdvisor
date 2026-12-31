@@ -1,4 +1,4 @@
-"""Personal Team Trials form. Keep only the player's line scores in memory.
+"""Personal Team Trials form, weekly standings and official match scores.
 
 The desktop already saves responses. Read them on demand, off the live event loop,
 and combine them with live results (including feeds with saving switched off).
@@ -8,7 +8,8 @@ import os
 import statistics
 import threading
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import msgpack
@@ -29,6 +30,59 @@ class Trial:
     slot: str
     runners: dict[bytes, ttlog.Runner]
     gates: dict[bytes, int]
+
+
+@dataclass(frozen=True)
+class Standing:
+    week: str
+    team_class: int | None
+    best: int | None
+    rank: int | None
+    promotion: int | None
+    keep: int | None
+    demotion: int | None
+    promotion_rank: int | None
+    keep_rank: int | None
+    demotion_rank: int | None
+    score: int | None
+    server_at: int | None
+
+
+def _positive(data, key):
+    value = data.get(key) if isinstance(data, dict) else None
+    return value if type(value) is int and 0 < value < 2**31 else None
+
+
+def _week(at):
+    # Global Team Trials opens Monday at 15:00 UTC. Race sheets lack term_id.
+    dt = datetime.fromtimestamp(at // 1_000_000_000, timezone.utc) - timedelta(hours=15)
+    return (dt.date() - timedelta(days=dt.weekday())).isoformat()
+
+
+def extract_history(packet):
+    """The standings and final match bonus arrive separately from the race sheets."""
+    body = packet.get("data", packet) if isinstance(packet, dict) else None
+    records = extract_trials(body)
+    if not isinstance(body, dict) or not ("border_line" in body or "total_score_info" in body):
+        return records
+    ranking = body.get("ranking")
+    term = _positive(ranking, "term_id")
+    if not term or len(str(term)) != 8:
+        return records
+    try:
+        week = datetime.strptime(str(term), "%Y%m%d").date().isoformat()
+    except ValueError:
+        return records
+    lines = body.get("border_line")
+    records.append(Standing(
+        week, _positive(ranking, "team_class") or _positive(body.get("team_stadium_user"), "team_class"),
+        _positive(ranking, "best_point"), _positive(ranking, "rank"),
+        _positive(lines, "promotion_point"), _positive(lines, "keep_point"),
+        _positive(lines, "demotion_point"), _positive(lines, "promotion_rank"),
+        _positive(lines, "keep_rank"), _positive(lines, "demotion_rank"),
+        _positive(body.get("total_score_info"), "final_total_score"),
+        _positive(packet.get("data_headers"), "servertime")))
+    return records
 
 
 def _digest(value):
@@ -94,11 +148,14 @@ def extract_trials(body):
     return out
 
 
+def _name(runner, master):
+    card = runner.card_id
+    return master.chara_names.get(card // 100) or master.card_names.get(card) or f"Card {card}"
+
+
 def _form(key, starts, master, current, loaded):
     rows = [s.runners[key] for s in starts]
     runner = rows[-1]
-    card = runner.card_id
-    name = master.chara_names.get(card // 100) or master.card_names.get(card) or f"Card {card}"
     gaps, lowest = [], 0
     parts = defaultdict(list)
     for s in starts:
@@ -113,7 +170,7 @@ def _form(key, starts, master, current, loaded):
     gap = round(statistics.mean(gaps)) if gaps else None
     flag = current and len(gaps) >= MIN_STARTS and lowest * 3 >= len(gaps) * 2 and gap < 0
     replay = next((dict(trial=s.key, gate=s.gates[key]) for s in reversed(starts) if s.key in loaded), None)
-    return dict(name=name, style=STYLES.get(runner.style, "—"), grade=grade(runner.grade),
+    return dict(name=_name(runner, master), style=STYLES.get(runner.style, "—"), grade=grade(runner.grade),
                 starts=len(rows), wins=sum(r.finish == 1 for r in rows), top3=sum(r.finish <= 3 for r in rows),
                 place=round(statistics.mean(r.finish for r in rows), 1),
                 base=round(statistics.mean(r.base for r in rows)), best=max(r.base for r in rows),
@@ -125,17 +182,59 @@ def _form(key, starts, master, current, loaded):
                 flag=flag, current=current, replay=replay)
 
 
+def _lineup(races):
+    return next((r for r in reversed(races) if len(r.runners) == 3), races[-1])
+
+
+def _leaders(slots, master):
+    rows = []
+    for slot, races in slots.items():
+        lineup = _lineup(races)
+        builds = defaultdict(list)
+        for race in races:
+            for key, runner in race.runners.items():
+                builds[key].append(runner)
+        for key, starts in builds.items():
+            runner = starts[-1]
+            rows.append(dict(name=_name(runner, master), slot=slot, grade=grade(runner.grade),
+                             style=STYLES.get(runner.style, "—"), current=key in lineup.runners,
+                             starts=len(starts), wins=sum(r.finish == 1 for r in starts),
+                             score=sum(r.score for r in starts), base=sum(r.base for r in starts)))
+    return rows
+
+
+def _key(record):
+    return record if isinstance(record, Standing) else (record.slot, record.key)
+
+
 def summarize(observations, master, loaded=()):
-    """Compare only complete three-runner lineups from the same race before bonuses."""
-    slots = defaultdict(dict)
-    for _, trial in sorted(observations, key=lambda pair: pair[0]):
-        slots[trial.slot].setdefault(trial.key, trial)
+    """Deduplicate before splitting by week or applying the recent-form limit."""
+    slots = defaultdict(list)
+    weeks = defaultdict(lambda: defaultdict(list))
+    lines = defaultdict(list)
+    seen = set()
+    for at, record in sorted(observations, key=lambda pair: pair[0]):
+        key = _key(record)
+        if key in seen:
+            continue
+        seen.add(key)
+        if isinstance(record, Standing):
+            point = asdict(record)
+            week = point.pop("week")
+            point["at"] = point.pop("server_at") or at // 1_000_000_000
+            lines[week].append(point)
+        else:
+            slots[record.slot].append(record)
+            weeks[_week(at)][record.slot].append(record)
+    periods = [dict(week=week, history=sorted(lines[week], key=lambda p: p["at"]),
+                    runners=_leaders(weeks[week], master))
+               for week in sorted(weeks.keys() | lines.keys(), reverse=True)]
     groups = []
     for slot in ttlog.DISTANCE.values():
-        races = list(slots[slot].values())[-WINDOW:]
+        races = slots.get(slot, [])[-WINDOW:]
         if not races:
             continue
-        lineup = next((r for r in reversed(races) if len(r.runners) == 3), races[-1])
+        lineup = _lineup(races)
         by_runner = defaultdict(list)
         for race in races:
             for key in race.runners:
@@ -143,16 +242,17 @@ def summarize(observations, master, loaded=()):
         rows = [_form(key, starts, master, key in lineup.runners, loaded) for key, starts in by_runner.items()]
         rows.sort(key=lambda r: (not r["current"], not r["flag"], -r["base"]))
         groups.append(dict(slot=slot, races=len(races), runners=rows))
-    return dict(groups=groups, window=WINDOW, min_starts=MIN_STARTS)
+    return dict(groups=groups, window=WINDOW, min_starts=MIN_STARTS,
+                weeks=periods, runners=_leaders(slots, master))
 
 
 def _read(path, size):
     with path.open("rb") as f:
         raw = f.read(size)
-    if b"race_start_params_array" not in raw or b"race_result_array" not in raw:
+    if (b"border_line" not in raw and b"total_score_info" not in raw
+            and (b"race_start_params_array" not in raw or b"race_result_array" not in raw)):
         return []
-    data = msgpack.unpackb(raw, raw=False, strict_map_key=False)
-    return extract_trials(data.get("data", data)) if isinstance(data, dict) else []
+    return extract_history(msgpack.unpackb(raw, raw=False, strict_map_key=False))
 
 
 class TrialHistory:
@@ -165,7 +265,7 @@ class TrialHistory:
     def observe(self, trials, at):
         with self._lock:
             for trial in trials:
-                self._live.setdefault((trial.slot, trial.key), (at, trial))
+                self._live.setdefault(_key(trial), (at, trial))
 
     def _recordings(self, folder):
         # Reuse projections for unchanged files. Keep no packet bodies or names.
@@ -174,7 +274,7 @@ class TrialHistory:
             with os.scandir(folder) as entries:
                 for entry in entries:
                     name = entry.name
-                    if not name.endswith("R.msgpack") or not name[:-9].isdigit():
+                    if not name.endswith("R.msgpack") or not name[:-9].isdigit() or len(name) > 29:
                         continue
                     try:
                         if not entry.is_file(follow_symlinks=False):

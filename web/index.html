@@ -423,7 +423,7 @@ tr.r1 .score { color: var(--gold); }
 #status .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status.err .msg { color: var(--bad); } #status.warn .msg { color: var(--warn); }
 /* page tabs (also on /reports) */
-#tabs { display: flex; align-items: center; gap: 4px; margin: -4px 0 10px; }
+#tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: -4px 0 10px; }
 #tabs a { color: var(--dim); text-decoration: none; font-size: 13px; font-weight: 600; padding: 4px 12px;
   border: 1px solid var(--line); border-radius: 7px; background: var(--panel); }
 #tabs a:hover { color: var(--text); border-color: var(--blue); }
@@ -771,7 +771,7 @@ html.overlay.chibi:not(.compact) #chibi {
 <div id="chibi" aria-hidden="true">
   <div class="runner"><canvas width="36" height="46"></canvas></div>
 </div>
-<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a href="/races" target="_blank" rel="noopener">Races</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
+<nav id="tabs"><strong>Rice Shower Advisor</strong><a href="/?live=1" id="liveTab" class="sel">Live</a><a href="/races" target="_blank" rel="noopener">Races</a><a href="/races?trials=1" target="_blank" rel="noopener" title="Team Trials standings and runner averages">TT tracker</a><a id="presetsTab" href="/presets">Presets</a><a href="/reports" title="Every recorded career, turn by turn">Reports</a></nav>
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>

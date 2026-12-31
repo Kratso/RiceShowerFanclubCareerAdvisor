@@ -300,8 +300,22 @@ finish summary leaves with the game clock so the advisor can return.
 
 ### Personal Team Trials
 
-Open **Races → Team Trials** to compare your runners over the latest 30 recorded races per
-category. Expand a runner for finish and activation averages, recent scores, the point
+Open **TT tracker** on Live or **Races → Team Trials**. Pick a recorded week or **All time**.
+The tracker shows your best score, average match score and recorded class cutoffs.
+The weekly chart follows each update in order. Open the history below it for exact scores
+and timestamps. A positive gap means your weekly best is above that line. **Keep** is
+the last safe rank and **Demotion** is the first rank below it. Compare ranks when points
+tie. Only published cutoffs appear. They can move after the last recorded update.
+
+Runner rankings highlight the highest and lowest averages in the last recorded lineup
+for that period. Sort by average or total points, switch between base points and points
+with bonuses, or include earlier builds. Each average uses the runner's recorded starts.
+Match scores use the game's final total including team bonuses. A match with a missing
+race sheet still counts toward team scores. Opening Team Trials with the advisor connected
+updates the standings. Race sheets use the Global Monday 15:00 UTC reset.
+
+**Recent form** compares runners over the latest 30 recorded races per category,
+independent of the tracker period. Expand a runner for finish and activation averages, recent scores, the point
 breakdown against both teammates and a replay link when that race is still loaded.
 The comparison uses points before bonuses. A retrained runner or a change of style
 starts a separate entry. Earlier recorded builds remain available for comparison.

@@ -74,6 +74,7 @@ class Hub:
         self.races = []
         self.race_revision = ""
         self.trials = TrialHistory()
+        self.trial_revision = 0
         self.config_path = Path(config_path) if config_path else ROOT / "config.yaml"
         self.store_path = Path(store_path) if store_path else None
         self.advisor_path = self.config_path.parent / "runs" / (self.config_path.name + ".advisor")
@@ -123,7 +124,10 @@ class Hub:
     def handle(self, ev: SourceEvent) -> list[dict]:
         """Turn one source event into the messages to broadcast."""
         if ev.trials:
-            self.trials.observe(ev.trials, int(ev.at * 1_000_000_000))
+            stamp = ev.origin.removesuffix("R.msgpack")
+            at = int(stamp) if stamp.isdigit() and len(stamp) <= 20 else int(ev.at * 1_000_000_000)
+            self.trials.observe(ev.trials, at)
+            self.trial_revision += 1
         if ev.races:
             self.races = ev.races
             self.race_revision = str(time.time_ns())
@@ -886,7 +890,7 @@ def create_app(source: StateSource, config_path: str | Path | None = None,
                 hub.races = candidates
                 hub.race_revision = str(time.time_ns())
             clock = match_clock(snapshot, hub.races)
-        return {"revision": hub.race_revision, "clock": clock,
+        return {"revision": hub.race_revision, "clock": clock, "trial_revision": hub.trial_revision,
                 "races": hub.races if revision != hub.race_revision else []}
 
     @app.get("/api/rank-icons")
