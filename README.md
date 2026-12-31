@@ -786,6 +786,10 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
 
 **Using it:**
 
+- After setup and at Windows sign-in, the advisor waits in the system tray for Umamusume.
+  Right-click its tray icon and uncheck **Start with Windows** to opt out. Updates keep
+  your choice. Click the icon to open the advisor early. Closing the game returns the
+  advisor to the tray. Choose **Quit** to stop it for this session.
 - It starts the panel's server inside the app (the CarrotBlender feed on UDP 17229, packets
   saved to the captures folder) and shows it in a frameless, always-on-top, see-through window
   pinned to the game window (`UmamusumePrettyDerby.exe`). The first time it sits at the game's
@@ -795,7 +799,7 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
   active window, and hides when the game is minimised or another program is in front.
 - Toolbar: opacity slider (30-100 %), **Fold / Unfold** (folded = the top bar with turn, energy,
   mood, SP and goddess cards, plus the suggestion or event pick, with the window sized to it), **Races**, **Presets** and **Reports** (each opens in your browser),
-  **–** hide, **×** quit.
+  **–** and **×** both hide the advisor in the system tray. To exit, right-click the tray icon and choose **Quit**.
 - Click **the portrait beside the opacity slider** to choose a chibi. Use the arrow keys
   to browse the portraits and Enter to select one. In short windows, scroll the portraits
   to see the rest of the roster. Picking a portrait shows that chibi.
@@ -835,6 +839,7 @@ Manual installation uses the standalone `RiceSetupProbe.dll` release asset.
 ```powershell
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1     # app + installer
 py -m gm.desktop                                                 # the overlay from a checkout (uses the repo's files)
+py -m gm.desktop --tray                                          # wait for the game without registering for sign-in
 ```
 
 `packaging\build.ps1` runs PyInstaller twice: the app (`packaging\gm_advisor.spec`, one

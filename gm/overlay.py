@@ -2,8 +2,8 @@
 
 * Frameless, always on top, see-through (opacity 30-100 %, `Api.set_opacity`).
 * Placed relative to the game window (UmamusumePrettyDerby.exe) and moved with it; dragging or
-  resizing the overlay changes its place relative to the game. Without the game it floats where
-  it was left.
+  resizing the overlay changes its place relative to the game. When the game closes it goes
+  back to the tray. Opening it manually without the game gives a floating window.
 * Shown while the game or the overlay is the active window, hidden when the game is minimised or
   another program is in front, so it never covers other programs.
 * A global hotkey (default Ctrl+Shift+G, `hotkey` in overlay.json) hides / shows it.
@@ -118,11 +118,13 @@ def parse_hotkey(text: str) -> tuple[int, int] | None:
     return (mods, vk) if vk else None
 
 
-def already_running() -> bool:
-    """True when another copy owns the overlay: it is told to show itself."""
+def already_running(show: bool = True) -> bool:
+    """Only explicit launches should bring an existing overlay to the front."""
     k32.CreateMutexW(None, False, MUTEX)                      # kept open for the life of the process
     if ctypes.get_last_error() != 183:                        # ERROR_ALREADY_EXISTS
         return False
+    if not show:
+        return True
     ev = k32.OpenEventW(0x0002, False, SHOW_EVENT)            # EVENT_MODIFY_STATE
     if ev:
         k32.SetEvent(ev)
@@ -133,7 +135,7 @@ def already_running() -> bool:
 class Overlay:
     """Keeps the overlay window over the game. `attach(hwnd)` once the window exists."""
 
-    def __init__(self, settings_path: Path):
+    def __init__(self, settings_path: Path, *, tray: bool = False):
         self.path = settings_path
         self.s = dict(DEFAULTS)
         try:
@@ -141,6 +143,8 @@ class Overlay:
         except (OSError, ValueError):
             pass
         self.hwnd = None
+        self.game = None
+        self.free_visible = not tray
         self.user_hidden = False
         self.shown = None                   # what we last told Windows
         self.last_set = None                # the overlay rect we last placed
@@ -162,13 +166,38 @@ class Overlay:
             print(f"overlay settings not saved: {e}")
 
     # ------------------------------------------------------------ window
-    def attach(self, hwnd: int) -> None:
+    def wait_for_game(self) -> bool:
+        """Allow a shortcut or hotkey to wake the app even before the first game."""
+        for target in (self._hotkey, self._show_requests):
+            threading.Thread(target=target, daemon=True).start()
+        while not self.stop.is_set():
+            if self.free_visible:
+                return True
+            self.game = find_game()
+            if self.game:
+                return True
+            self.stop.wait(1)
+        return False
+
+    def quit(self) -> None:
+        self.stop.set()
+        if self.hwnd:
+            import win32gui
+            win32gui.PostMessage(self.hwnd.value, 0x0010, 0, 0)  # WM_CLOSE
+
+    def set_handle(self, hwnd: int) -> None:
         self.hwnd = HWND(hwnd)
+        if self.stop.is_set():
+            self.quit()
+
+    def attach(self, hwnd: int) -> None:
+        self.set_handle(hwnd)
+        if self.stop.is_set():
+            return
         ex = u32.GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE)
         u32.SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED)
         self.set_opacity(self.s["opacity"])
-        for target in (self._follow, self._hotkey, self._show_requests):
-            threading.Thread(target=target, daemon=True).start()
+        threading.Thread(target=self._follow, daemon=True).start()
 
     def set_opacity(self, v: float) -> None:
         v = min(1.0, max(0.3, float(v)))
@@ -207,8 +236,13 @@ class Overlay:
     def toggle(self, show: bool | None = None, focus: bool = False) -> None:
         """Hotkey / hide button; `focus` (the app started again): also bring it to the front, so it
         shows even when the game is not the active window. The hotkey leaves the game focused."""
-        self.user_hidden = (not self.user_hidden) if show is None else not show
-        if not self.user_hidden and self.hwnd:
+        if self.game:
+            self.user_hidden = (not self.user_hidden) if show is None else not show
+            visible = not self.user_hidden
+        else:
+            self.free_visible = not self.free_visible if show is None else show
+            visible = self.free_visible
+        if visible and self.hwnd:
             self.shown = None                                 # re-assert on the next tick
             if focus:
                 u32.ShowWindowAsync(self.hwnd, SW_SHOWNOACTIVATE)
@@ -239,7 +273,7 @@ class Overlay:
         return g[0] + dx, g[1] + dy, w, h
 
     def _follow(self) -> None:
-        self.game, me, next_find = None, pid_of(self.hwnd), 0.0
+        me, next_find = pid_of(self.hwnd), 0.0
         while not self.stop.is_set():
             try:
                 self._tick(me, next_find)
@@ -260,7 +294,11 @@ class Overlay:
         return time.time() < self._mouse_until
 
     def _tick(self, me: int, next_find: float) -> None:
-        if not (self.game and u32.IsWindow(self.game)) and time.time() >= next_find:
+        if self.game and not u32.IsWindow(self.game):
+            self.game = None
+            self.free_visible = self.user_hidden = False
+            self.last_game = self.last_set = None
+        if not self.game and time.time() >= next_find:
             self.game = find_game()
             self.last_game = None
         g = rect(self.game) if self.game else None
@@ -286,7 +324,7 @@ class Overlay:
         if self.user_hidden:
             want = False
         elif not self.game:
-            want = True
+            want = self.free_visible
         elif u32.IsIconic(self.game):
             want = False
         else:

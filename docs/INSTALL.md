@@ -31,7 +31,17 @@ includes the standalone DLL and manual instructions.
    - adds `"CarrotBlender.dll"` to `load_libraries` in `hachimi\config.json`, keeping every
      plugin already listed (horseACT, ...), after saving a backup as
      `hachimi\config.json.gm-advisor.bak`.
-4. Start the game, then Rice Shower Advisor. The overlay picks up the next career screen.
+4. Start Umamusume. The advisor waits in the Windows system tray after setup and opens
+   over the game automatically. When the game closes, it returns to the tray.
+
+**Start with Windows** is on by default for your Windows account. To opt out, right-click
+the Rice Shower Advisor icon near the clock (check the hidden icons under **^**) and
+uncheck **Start with Windows**. Updates keep your choice. You can still open the advisor
+from the Start menu or desktop shortcut.
+
+Click **×** to hide the advisor in the tray. Click the tray icon or press **Ctrl+Shift+G**
+to bring it back, even before starting the game.
+Choose **Quit** from the tray menu to stop it for this session.
 
 If you said No, or installed Hachimi later, run **Rice Shower Advisor - set up CarrotBlender** from the
 Start menu at any time. It offers both plugins. If the game isn't found through Steam, set it up by hand (below).

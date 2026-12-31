@@ -773,7 +773,7 @@ html.overlay.chibi:not(.compact) #chibi {
   <button id="ovtrials" aria-pressed="false" title="Show Team Trials in the advisor">TT</button>
   <button id="ovpresets" title="Open spark presets">Presets</button>
   <button id="ovrep" title="Open the run reports in your browser">Reports</button>
-  <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Quit Rice Shower Advisor">×</button></div>
+  <button id="ovhide" title="Hide">–</button><button id="ovclose" title="Minimize to tray">×</button></div>
 <div id="ovgrip" title="Drag to resize"></div>
 <iframe id="raceFrame" title="Live race"></iframe>
 <iframe id="trialFrame" title="Team Trials"></iframe>
@@ -4501,7 +4501,7 @@ if (document.documentElement.classList.contains("overlay")) {
   $("ovpresets").onclick = () => api() ? api().open_external("/presets") : window.open("/presets");
   $("ovrep").onclick = () => api() ? api().open_external("/reports") : window.open("/reports");
   $("ovhide").onclick = () => api() && api().hide();
-  $("ovclose").onclick = () => api() && api().quit();
+  $("ovclose").onclick = preview ? () => preview.quit() : $("ovhide").onclick;
   const grip = $("ovgrip");
   grip.onpointerdown = e => {
     e.preventDefault(); grip.setPointerCapture(e.pointerId);

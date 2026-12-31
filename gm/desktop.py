@@ -7,7 +7,8 @@ It starts the panel's server inside the program (CarrotBlender feed, saving to t
 folder, like `py -m gm.serve --source carrotblender --save captures`) and shows it in a native
 overlay window on top of the game (gm/overlay.py: follows the game window, opacity, fold,
 hide/show hotkey; its place and settings are remembered in overlay.json).
-Closing the window stops everything.
+With --tray, sign-in and setup wait for the game before starting the server and window.
+Closing the game hides the window. Quitting the advisor stops everything.
 
 Installed, the program folder is replaced on every update, so the files that change live in
 %LOCALAPPDATA%\\GM Advisor (GM_HOME): config.yaml, data\\events.sqlite, captures\\, runs\\
@@ -203,7 +204,7 @@ class Api:
             webbrowser.open(url)
 
 
-def show_window(url: str | None, home: Path, html: str | None = None) -> bool:
+def show_window(url: str | None, home: Path, html: str | None = None, *, ov=None) -> bool:
     """The overlay window (WebView2) on top of the game; False when it cannot open.
     With `html` (an error page): a plain window instead."""
     try:
@@ -212,11 +213,12 @@ def show_window(url: str | None, home: Path, html: str | None = None) -> bool:
         print(f"no native window ({e}): opening the browser")
         return False
     if html is not None:
-        webview.create_window(TITLE, html=html, width=SIZE[0], height=360, background_color="#0e1117")
-        ov = None
+        win = webview.create_window(TITLE, html=html, width=SIZE[0], height=360, background_color="#0e1117")
+        if ov:
+            def on_shown():
+                ov.set_handle(win.native.Handle.ToInt64())
+            win.events.shown += on_shown
     else:
-        from gm.overlay import Overlay
-        ov = Overlay(home / "overlay.json")
         api = Api(ov, url)
         page = url + "?overlay=1" + ("&compact=1" if ov.s["compact"] else "")
         webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
@@ -244,9 +246,6 @@ def show_window(url: str | None, home: Path, html: str | None = None) -> bool:
     except Exception as e:      # noqa: BLE001  (no WebView2 runtime, ...)
         print(f"native window failed ({type(e).__name__}: {e}): opening the browser")
         return False
-    finally:
-        if ov is not None:
-            ov.close()
     return True
 
 
@@ -269,6 +268,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--captures", type=Path, help="where packets are saved and reports rebuilt from")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--browser", action="store_true", help="open the default browser instead of a window")
+    ap.add_argument("--tray", action="store_true", help="wait in the Windows tray until the game opens")
     ap.add_argument("--relay-port", type=int, default=17229, help="CarrotBlender's UDP port (default 17229)")
     a = ap.parse_args(argv)
 
@@ -278,14 +278,32 @@ def main(argv: list[str] | None = None) -> None:
         os.environ["GM_HOME"] = str(home)               # before any gm.* import (gm.paths)
         home.mkdir(parents=True, exist_ok=True)
     std_streams(home)                                   # first, so seed()'s lines reach gm-advisor.log
+    root = home or APP
+    if a.browser or os.name != "nt":
+        a.browser = True
+        return run_panel(a, root, home)
+
+    from gm.overlay import Overlay, already_running
+    from gm.tray import Tray
+    if already_running(show=not a.tray):
+        print("Rice Shower Advisor already runs")
+        return
+    ov = Overlay(root / "overlay.json", tray=a.tray)
+    tray = Tray(ov)
+    try:
+        tray.start()
+        if ov.wait_for_game():
+            run_panel(a, root, home, ov)
+    finally:
+        ov.close()
+        tray.close()
+
+
+def run_panel(a, root: Path, home: Path | None, ov=None) -> None:
     if home is not None:
         seed(home)
-    root = home or APP
-    if not a.browser and os.name == "nt":
-        from gm.overlay import already_running
-        if already_running():
-            print("Rice Shower Advisor already runs: showing its overlay")
-            return
+    if ov and ov.stop.is_set():
+        return
     captures = (a.captures or root / "captures").resolve()
 
     port, server = a.port, None
@@ -308,17 +326,21 @@ def main(argv: list[str] | None = None) -> None:
                 raise
             msg = BUSY.format(udp=a.relay_port, reason=reason)
             print(reason)
-            if a.browser or not show_window(None, root, html=msg):
+            if a.browser or not show_window(None, root, html=msg, ov=ov):
                 sys.exit(reason + " Close UmaLauncher or other Advisor panels and restart the advisor.")
             return
     url = f"http://127.0.0.1:{port}/"
 
-    if a.browser or not show_window(url, root):
+    if ov and ov.stop.is_set():
+        if server is not None:
+            server.should_exit = True
+        return
+    if a.browser or not show_window(url, root, ov=ov):
         import webbrowser
         webbrowser.open(url)
         if server is not None:
             try:
-                while not server.should_exit:
+                while not server.should_exit and not (ov and ov.stop.is_set()):
                     time.sleep(1)
             except KeyboardInterrupt:
                 pass

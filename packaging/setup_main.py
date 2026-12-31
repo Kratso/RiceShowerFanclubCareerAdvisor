@@ -31,8 +31,9 @@ def main() -> None:
     except Exception as e:
         probe = f"Rice Setup Probe could not be installed. {e}"
     launch(exe)
-    message(f"{NAME} {version} is installed and starting.\n\n{cb}\n{probe}\n\nIt opens on top of the game. Ctrl+Shift+G hides "
-            "and shows it. Start it again from the Start menu or the desktop shortcut.")
+    message(f"{NAME} {version} is installed and starting.\n\n{cb}\n{probe}\n\n"
+            "The advisor waits in the system tray until Umamusume opens. Ctrl+Shift+G shows or hides it.\n\n"
+            "To turn automatic startup on or off, right-click the tray icon and select Start with Windows.")
 
 
 if __name__ == "__main__":

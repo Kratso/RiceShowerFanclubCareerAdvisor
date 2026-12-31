@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from gm import desktop
 
@@ -124,6 +125,38 @@ class HotkeyTest(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "the installer is Windows only")
 class InstallTest(unittest.TestCase):
+    def test_startup_is_default_once_and_tray_opt_out_survives_updates(self):
+        import winreg
+        from gm import install, tray
+
+        # Model only our two registry values. Never touch the real sign-in list.
+        values = {}
+
+        def read(key, name):
+            if name not in values:
+                raise FileNotFoundError
+            return values[name]
+
+        def write(key, name, reserved, kind, value):
+            values[name] = (value, kind)
+
+        with mock.patch.object(winreg, "OpenKey"), mock.patch.object(winreg, "CreateKey"), \
+                mock.patch.object(winreg, "QueryValueEx", read), mock.patch.object(winreg, "SetValueEx", write), \
+                mock.patch.object(winreg, "DeleteValue", lambda key, name: values.pop(name)):
+            exe = install.DEST / install.EXE
+            install.configure_startup("uninstall", exe)
+            self.assertEqual(values[install.NAME], (f'"{exe}" --tray', winreg.REG_SZ))
+            icon = tray.Tray(mock.Mock())
+            icon.installed = True
+            icon._command(None, None, tray.STARTUP, 0)
+            install.configure_startup("uninstall", exe)
+            self.assertFalse(install.startup_enabled())
+            icon._command(None, None, tray.STARTUP, 0)
+            self.assertTrue(install.startup_enabled())
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(winreg, "DeleteKey"):
+                install.uninstall(Path(d), ask=False, shortcuts=False)
+            self.assertFalse(install.startup_enabled())
+
     def test_install_then_uninstall_in_a_scratch_folder(self):
         import zipfile
         from gm.install import EXE, install, uninstall
@@ -141,6 +174,53 @@ class InstallTest(unittest.TestCase):
             self.assertFalse((dest / "old.txt").exists())                # an update replaces the folder
             self.assertTrue(uninstall(dest, ask=False, shortcuts=False, register=False))
             self.assertFalse(dest.exists())
+
+
+@unittest.skipUnless(os.name == "nt", "the tray is Windows only")
+class TrayTest(unittest.TestCase):
+    def test_wait_for_game_or_manual_open_and_quit_while_waiting(self):
+        from gm import overlay
+        with mock.patch.object(overlay.threading, "Thread"), mock.patch.object(overlay, "find_game") as find:
+            ov = overlay.Overlay(Path("unused"), tray=True)
+            find.return_value = None
+            with mock.patch.object(ov.stop, "wait", side_effect=lambda delay: ov.toggle()):
+                self.assertTrue(ov.wait_for_game())
+            self.assertTrue(ov.free_visible)
+            ov.toggle(show=False)
+            find.return_value = 42
+            self.assertTrue(ov.wait_for_game())
+            self.assertEqual(ov.game, 42)
+            ov.quit()
+            self.assertFalse(ov.wait_for_game())
+
+    def test_game_exit_hides_and_next_session_can_show_again(self):
+        from gm import overlay
+        ov = overlay.Overlay(Path("unused"), tray=True)
+        ov.hwnd = 1
+        with mock.patch.object(overlay, "u32") as win, mock.patch.object(overlay, "rect", return_value=None), \
+                mock.patch.object(overlay, "find_game", side_effect=[None, 42, None, 43]):
+            win.GetForegroundWindow.return_value = None
+            win.IsIconic.return_value = False
+            ov._tick(1, 0)
+            self.assertFalse(ov.shown)
+            ov._tick(1, 0)
+            self.assertTrue(ov.shown)
+            ov.toggle(show=False)
+            win.IsWindow.return_value = False
+            ov._tick(1, 0)
+            self.assertFalse(ov.shown)
+            self.assertFalse(ov.user_hidden)
+            ov._tick(1, 0)
+            self.assertTrue(ov.shown)
+
+    def test_quit_from_tray_before_game_skips_server_and_window(self):
+        from gm import overlay, tray
+        with mock.patch.object(overlay, "already_running", return_value=False) as running, \
+                mock.patch.object(tray.Tray, "start", lambda icon: icon.overlay.quit()), \
+                mock.patch.object(overlay.threading, "Thread"), mock.patch.object(desktop, "run_panel") as panel:
+            desktop.main(["--tray"])
+            running.assert_called_once_with(show=False)
+            panel.assert_not_called()
 
 
 if __name__ == "__main__":

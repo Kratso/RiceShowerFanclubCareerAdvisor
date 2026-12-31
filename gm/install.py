@@ -22,11 +22,45 @@ from pathlib import Path
 from gm.version import APP_NAME as NAME, LEGACY_NAME
 EXE = f"{NAME}.exe"
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GMAdvisor"
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 LOCAL = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
 DEST = LOCAL / "Programs" / LEGACY_NAME
 DATA = LOCAL / LEGACY_NAME
 SETUP_LNK = f"{NAME} - set up CarrotBlender.lnk"
+
+
+def startup_enabled() -> bool:
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+            winreg.QueryValueEx(key, NAME)
+        return True
+    except FileNotFoundError:
+        return False
+
+
+def set_startup(enabled: bool, exe: Path = DEST / EXE) -> None:
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+        if enabled:
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, f'"{exe}" --tray')
+        else:
+            try:
+                winreg.DeleteValue(key, NAME)
+            except FileNotFoundError:
+                pass
+
+
+def configure_startup(key, exe: Path) -> None:
+    """Default on once, including upgrades from versions without a tray.
+    Once configured, a missing Run value means the user opted out."""
+    import winreg
+    try:
+        winreg.QueryValueEx(key, "StartupConfigured")
+    except FileNotFoundError:
+        set_startup(True, exe)
+        winreg.SetValueEx(key, "StartupConfigured", 0, winreg.REG_DWORD, 1)
 
 
 def message(text: str, flags: int = 0x40) -> int:
@@ -83,20 +117,21 @@ def install(app_zip: Path, version: str, dest: Path = DEST, shortcuts: bool = Tr
     if register:
         import winreg
         size = sum(p.stat().st_size for p in dest.rglob("*") if p.is_file()) // 1024
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, KEY) as k:
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, KEY, 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
             for name, value in {"DisplayName": NAME, "DisplayVersion": version, "Publisher": NAME,
                                 "DisplayIcon": f"{exe},0", "InstallLocation": str(dest),
                                 "UninstallString": f'"{exe}" --uninstall'}.items():
                 winreg.SetValueEx(k, name, 0, winreg.REG_SZ, value)
             for name, value in {"EstimatedSize": size, "NoModify": 1, "NoRepair": 1}.items():
                 winreg.SetValueEx(k, name, 0, winreg.REG_DWORD, value)
+            configure_startup(k, exe)
     if start:
         launch(exe)
     return exe
 
 
 def launch(exe: Path) -> None:
-    subprocess.Popen([str(exe)], cwd=str(exe.parent), close_fds=True,
+    subprocess.Popen([str(exe), "--tray"], cwd=str(exe.parent), close_fds=True,
                      creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP)
 
 
@@ -113,6 +148,7 @@ def uninstall(dest: Path = DEST, ask: bool = True, shortcuts: bool = True, regis
             (folder / SETUP_LNK).unlink(missing_ok=True)
     if register:
         import winreg
+        set_startup(False)
         try:
             winreg.DeleteKey(winreg.HKEY_CURRENT_USER, KEY)
         except OSError:
