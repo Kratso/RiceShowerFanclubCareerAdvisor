@@ -28,6 +28,7 @@ import msgpack
 
 import gm.evaluate as _ev
 from .evaluate import advise
+from .bursts import BurstHistory
 from .events import choice_position
 from .mechanics import Color
 from .parse import COMMAND_IDS, OUTING_IDS, default_master, parse_response
@@ -217,6 +218,7 @@ def turn_decisions(packets, master=None) -> list[Decision]:
     pending_q: dict | None = None
     career, last_turn, done_turn = 0, 0, None
     races = RaceLog()
+    bursts = BurstHistory()
     for pk in _packets(packets):
         data = pk.data
         if pk.kind == "Q":
@@ -240,6 +242,7 @@ def turn_decisions(packets, master=None) -> list[Decision]:
         if state is None:
             continue
         races.apply(state)
+        bursts.observe(state)
         if state.turn < last_turn:
             career += 1
             done_turn = None

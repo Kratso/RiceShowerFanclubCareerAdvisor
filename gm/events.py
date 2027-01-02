@@ -45,6 +45,7 @@ from pathlib import Path
 
 from .master import GODDESS_COLOR, Master
 from .mechanics import Color, FragType
+from .bursts import BurstHistory
 from .state import Command, EventChoice, EventEffect, FragmentIcon, PendingEvent, RunState
 
 from gm.paths import ROOT  # noqa: E402  (GM_HOME in the desktop app)
@@ -358,6 +359,7 @@ class EventTracker:
     on screen in the last parsed state. `observe` returns that state with exact outcomes."""
 
     def __init__(self):
+        self.bursts = BurstHistory()
         self.last: RunState | None = None
         self.choice = None
         self.training_turn = None
@@ -369,6 +371,7 @@ class EventTracker:
             self.choice = choice_position(ev, data["choice_number"])
 
     def state(self, st: RunState) -> None:
+        self.bursts.observe(st)
         # Answering a choice clears last in the report walkers. Keep the training
         # result separately for a second event triggered by that same command.
         key = (st.run_id, st.start_time, st.turn)

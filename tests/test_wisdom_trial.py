@@ -10,7 +10,7 @@ from gm.wisdom_trial import rerank
 
 
 class TrialTests(unittest.TestCase):
-    def test_switch_preserves_stable_recovery_and_completion(self):
+    def test_promoted_recovery_and_completion_and_rollback(self):
         root = Path(__file__).resolve().parents[1]
         cfg = load_config(root / "config.yaml")
         state = load_state(root / "examples/turn_classic_june.json")
@@ -19,10 +19,13 @@ class TrialTests(unittest.TestCase):
         state.energy = state.max_energy - 6  # recovery is clipped to the available space
         for turn, done in ((36, 4), (77, 3), (77, 4)):
             state.turn, state.goddess_outings_done = turn, done
+            original = advise(state, dict(cfg, advisor="stable", stable_wisdom=False)).ranked
             stable = advise(state, dict(cfg, advisor="stable")).ranked
-            trial = {r.command.id: r for r in advise(state, dict(cfg, advisor="experimental")).ranked}
+            prior = dict(cfg, advisor="experimental", pacing=dict(cfg["pacing"], rae=False))
+            self.assertEqual(stable, advise(state, prior).ranked)
             self.assertEqual(stable, advise(state, cfg).ranked)
-            for old in stable:
+            trial = {r.command.id: r for r in stable}
+            for old in original:
                 new = trial[old.command.id]
                 if turn == 36 and old.command.kind in ("rest", "outing"):
                     delta = old.breakdown["energy"] / 2

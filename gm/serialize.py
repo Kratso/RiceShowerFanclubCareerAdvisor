@@ -210,6 +210,8 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
         "skill_pts": state.skill_pts,
         "fans": state.fans,
         "bursts_done": state.total_bursts,
+        "bursts_lower_bound": state.bursts_lower_bound,
+        "year_start_bursts": state.year_start_bursts,
         "goddess": goddess_dict(state, cfg) if cfg else
                    [{"color": c.value, "name": GODDESS_NAME[c], "level": state.goddess_levels.get(c, 0)} for c in COLORS],
         "goddess_outings": None if state.goddess_outings_done is None else {
@@ -228,6 +230,7 @@ def advice_to_dict(state: RunState, advice: Advice, cfg: dict | None = None) -> 
             "red_tree": p.red_tree,
             "slack": p.slack,
             "min_doubles": p.min_doubles,
+            "extra_needed": p.extra_needed,
             "doubles_possible": p.deadline is None or p.min_doubles is not None,
             "bursts_vs_target": p.bursts_vs_target,
             "burst_deficit": p.burst_deficit,

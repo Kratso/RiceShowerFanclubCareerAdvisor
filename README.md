@@ -7,11 +7,23 @@ Choose **Stable** (default) or **Experimental** in the Advisor bar on the Live p
 desktop overlay. Below 50 energy, both give 25% more weight to energy gained or spent
 before turn 77, except on objective races or when absorbing Red. Training bond gains,
 including Blue's extra bond, are weighted by the chance of success.
-Experimental also adjusts Wisdom timing around races.
+Both now use the previous Experimental recovery, Blue and Wisdom timing rules.
+For Blue, the advisor prices the extra skill discounts at 70% of their predicted
+value, separates first access from raw rewards, and accounts for Change of Pace
+and Pure Passion. It also reranks training after activation ([Blue replay](tools/blue_replay.py)).
 Before turn 77, at 50 energy or more, it adds 50% of the usable energy value for rest
 and outings, except on objective races or when absorbing Red. On turn 77 it caps the
 fifth Goddess outing's completion bonus at 75 points.
 In a Red push it also prices energy by what the tree still needs ([plan report](docs/planner_report.md)).
+
+**Experimental** adds [Rae's pacing](docs/promotion_benchmark.md). It aims for four uses per
+year, keeps the first two Junior timings flexible and saves Junior Red for the fourth use
+when possible. It uses recorded year starts, keeps counting through finals and flags
+deadlines that need extra fragments from Guides. Both modes count confirmed activations
+above level five. A trailing + means missing history may hide additional activations.
+For the original Stable ranking set `stable_wisdom: false`. To replay the prior Experimental
+ranking in the Experimental slot set `pacing.rae` to false.
+
 Switching immediately reranks the current turn for all connected panels. The app remembers
 the choice across restarts in `runs/config.yaml.advisor`. Reports rescore the whole career
 using the advisor selected when the rebuild starts.
@@ -66,8 +78,8 @@ Plan and research: see the "Grand Masters Run Advisor — Research & Implementat
 | `gm/activation.py` + `gm/ttlog.py` – Team Trials: how often each skill fires, and what rating is worth in TT | **built**: the TT skill list and session log ([notes](docs/sp_optimizer_exploration.md), `tools/compare_tt.py`, `tools/tt_stats.py`) |
 | `gm/overlay.py` + `gm/desktop.py` + `packaging/` – desktop app, overlay and installer | **Milestone 10** |
 | `gm/finish.py` + `gm/update.py` – end-of-career screen, feedback export, update notice | **Milestone 11** |
-| `gm/planner.py` – multi-turn plan: the "Next turns" card and the Experimental `push` term | built, tested ([report](docs/planner_report.md)) |
-| `gm/wisdom_trial.py` – the Experimental advisor's adjustments | built, tested |
+| `gm/planner.py` – multi-turn plan and Red push | built, tested ([report](docs/planner_report.md)) |
+| `gm/wisdom_trial.py` – shared recovery and Wisdom timing | built, tested |
 | `gm/sparks.py`, `gm/spark_rating.py`, `gm/spark_catalog.py` – veteran roster, spark presets and roll ranking | built, tested |
 | `gm/career.py`, `gm/live_setup.py`, `gm/skill_forecast.py` – career setup planner, live setup and skill forecasts | built, tested; estimates are approximate |
 | `gm/chain_value.py` – value of keeping or ending a support card's event chain | built, tested |
@@ -481,7 +493,7 @@ the chain is finished either way. The panel names the goddess to pick.
 **Victoria Frontier's stream rules.** Blue and Yellow bursts are worth it at 2 heads / 2 new
 rainbows; no Blue / Yellow Wisdom is held in Junior (`pacing.junior_holds`); Junior goes Blue,
 Red, then Yellow. Stat bands aim Power at 1200 and Wit at 1300, with Guts as the dump stat. On
-turns 24-25 the panel checks his restart benchmark (3 bursts + 4 shards). With Ramonu Wit in the
+turns 24-25 Stable checks his restart benchmark (3 bursts + 4 shards). With Ramonu Wit in the
 deck and fewer than 5 speed skills learned, a training where she has 4+ heads (or a rainbow on 3+)
 lists the speed skills worth buying first: hint 4-5, or corner / straight skills at hint 3, for
 the run's style and distance (`ramonu`).

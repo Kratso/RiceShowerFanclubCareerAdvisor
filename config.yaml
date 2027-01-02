@@ -351,14 +351,16 @@ lookahead:
 # Multi-turn plan (gm/planner.py, docs/planner_report.md): the next turns played on recorded boards,
 # with the insight tree in the model. The panel's "Next turns" card, and a `push` term that
 # prices energy by what the Red anchor tree still needs.
+stable_wisdom: true           # false restores the pre-promotion Stable ranking
 planner:
   enabled: true                # the "Next turns" card
-  score: experimental          # the push term: true, false, or only for the Experimental advisor
+  score: wisdom                # follow the Wisdom scorer, or use true, false or experimental
   weight: 1.0
   horizon: 4                   # turns shown when no Red anchor is near (a push shows up to its anchor)
   boards: 16                   # boards sampled per future turn; more is steadier and slower
 
 pacing:
+  rae: true          # Experimental only. Set false to replay the prior Experimental policy.
   junior_red: false  # VF: Junior December Red is optional; don't sacrifice pace for it
   buffer: 1           # spare turns kept before a Red anchor tree must start
   junior_holds: false # VF: "Year one is whatever": never hold a Blue / Yellow Wisdom in Junior
@@ -398,6 +400,8 @@ absorb:
   # red_race_share x (1 + Race Bonus) x the year-end race's rewards (the flat value above is the fallback).
   red_race_share: 0.35
   blue_hint_value: 0.5         # share of `weights.hint` per extra hint from Blue
+  blue_trial: true            # Blue rewards for both advisors with the Wisdom scorer
+  blue_discount_share: 0.70   # fraction of incremental skill discounts, excluding unlocks and stat rewards
   # Yellow: each new rainbow adds a share of the facility's stat gains plus some SP.
   # Capture previews after Yellow absorbs: 3 new on guts +60% stats +23 SP (t38),
   # 2 new on power +100% stats +10 SP (t67), 1 new +25..60% (t15).

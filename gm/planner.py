@@ -32,7 +32,7 @@ from functools import lru_cache
 from math import comb
 
 from . import calendar as cal
-from . import lookahead
+from . import lookahead, wisdom_trial
 from .mechanics import TREE_SIZE, Color, fragments_awarded, wisdom_color_from_full
 from .paths import ROOT
 
@@ -67,6 +67,8 @@ def settings(cfg: dict) -> ChainMap:
 def scoring(cfg: dict) -> bool:
     """Does the ranking use the `push` term for the chosen advisor?"""
     on = settings(cfg)["score"]
+    if on == "wisdom":
+        return wisdom_trial.enabled(cfg)
     return cfg.get("advisor") == "experimental" if on == "experimental" else bool(on)
 
 

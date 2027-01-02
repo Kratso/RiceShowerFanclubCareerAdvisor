@@ -34,7 +34,9 @@ class JuniorHolds(Base):
         self.assertIsNone(advise(s, self.cfg).ranked[0].hold or None)
         self.cfg["pacing"]["junior_holds"] = True
         s.turn = 15
-        self.assertTrue(advise(s, self.cfg).ranked[0].hold)
+        self.assertTrue(advise(s, dict(self.cfg, stable_wisdom=False)).ranked[0].hold)
+        # Allowing waits gives them value, even when the new Blue rewards outweigh it.
+        self.assertTrue(any(r.hold and r.breakdown["wait"] > 0 for r in advise(s, self.cfg).ranked))
 
 
 class JuniorCheck(Base):

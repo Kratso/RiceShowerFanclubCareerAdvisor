@@ -100,7 +100,8 @@ class BlueYellowRed(Base):
         self.assertEqual(blue_sp(cmd.supports, 3), 48)
         v, why = active_value(B, cmd, self.state, self.cfg)
         self.assertGreater(v, 45 * self.cfg["weights"]["skill_pts"] - 1e-9)
-        self.assertIn("2 head(s)", why[0])
+        self.assertIn("2 support(s)", why[0])
+        self.assertIn("2 head(s)", active_value(B, cmd, self.state, dict(self.cfg, stable_wisdom=False))[1][0])
 
     def test_blue_and_yellow_do_nothing_off_training(self):
         rest = next(c for c in self.state.commands if c.id == "rest")
@@ -138,7 +139,7 @@ class BlueYellowRed(Base):
             if r.absorb:
                 self.assertTrue(any("+35%" in x for x in r.reasons))
 
-    def test_blue_three_heads_absorbs_one_head_waits(self):
+    def test_blue_one_head_can_pay_for_activation_after_promotion(self):
         s = self.ready(B, turn=30)
         for c in s.commands:
             c.supports = []
@@ -147,8 +148,10 @@ class BlueYellowRed(Base):
         def score(adv, label):
             return next(r.score for r in adv.ranked if r.label == label)
         wit.supports = [S(1, card_type="speed")]
-        adv = advise(s, self.cfg)
+        adv = advise(s, dict(self.cfg, stable_wisdom=False))
         self.assertGreater(score(adv, "hold + wit"), score(adv, "absorb blue + wit"))
+        adv = advise(s, self.cfg)
+        self.assertGreater(score(adv, "absorb blue + wit"), score(adv, "hold + wit"))
         wit.supports = [S(1, card_type="speed"), S(2, card_type="power"), S(3, card_type="wit")]
         adv = advise(s, self.cfg)
         self.assertGreater(score(adv, "absorb blue + wit"), score(adv, "hold + wit"))
@@ -591,13 +594,13 @@ class CardHints(Base):
         self.assertAlmostEqual(ev.click_hint_value([a, quiet], self.state, self.cfg), va)
         self.assertEqual(ev.click_hint_value([quiet], self.state, self.cfg), 0.0)
 
-    def test_blue_adds_the_hints_the_click_would_not_give(self):
+    def test_original_blue_adds_the_hints_the_click_would_not_give(self):
         from gm.state import Command
         a = self.card(levels=1, pool=(1,))
         b = self.card(levels=5, pool=(2,))
         va, vb = (ev.hint_value(x, self.state, self.cfg)[0] for x in (a, b))
         cmd = Command("speed", "train", supports=[a, b])
-        v, why = ev.active_value(ev.Color.BLUE, cmd, self.state, self.cfg)
+        v, why = ev.active_value(ev.Color.BLUE, cmd, self.state, dict(self.cfg, stable_wisdom=False))
         sp = ev.blue_sp(cmd.supports, self.state.sp_bonus_on_board) * ev.sp_weight(self.state, self.cfg)
         extra = va + vb - (va + vb) / 2
         bond = ev.supports_bond_value(cmd.supports, self.state, self.cfg, blue=True) \

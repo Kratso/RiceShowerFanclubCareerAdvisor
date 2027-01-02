@@ -41,7 +41,9 @@ HABITS = {
 
 def milestone(state) -> dict:
     """A few totals from a state (gm.report.careers_in keeps one per checkpoint)."""
-    return {"stats": sum(state.stats.values()), "wisdoms": state.total_bursts, "fans": state.fans,
+    count = state.year_start_bursts if state.year_start_bursts is not None else state.total_bursts
+    return {"stats": sum(state.stats.values()), "wisdoms": None if state.bursts_lower_bound else count,
+            "fans": state.fans,
             "sp": state.skill_pts}
 
 

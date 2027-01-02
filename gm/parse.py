@@ -22,7 +22,7 @@ from typing import Any
 from . import calendar as cal
 from .events import deck_chains, parse_event
 from .master import GODDESS_COLOR, Master, get_master, published, RAMONU_WIT
-from .mechanics import Color, Crystal, Fragment, FragType
+from .mechanics import MAX_LEVEL, Color, Crystal, Fragment, FragType, tree_flat_bonus
 from .state import DISTANCES, GROUNDS, STYLES, Command, FragmentIcon, RunState, SupportOnFacility
 
 # Training command_id -> facility. 60x are the summer-camp versions (603/604/605 checked
@@ -272,11 +272,15 @@ def parse_response(resp: dict, master: Master | None = None) -> RunState | None:
                   for v in venus.get("venus_chara_info_array") or () if v.get("chara_id") in GODDESS_COLOR}
         state.goddess_levels = {c: levels.get(c, 0) for c in Color}
         state.bursts_done = sum(state.goddess_levels.values())
+        # A standalone snapshot cannot distinguish five from six or more uses.
+        state.bursts_lower_bound = MAX_LEVEL in state.goddess_levels.values()
         tree, crystals, wisdom = _parse_tree(venus, master)
         activation = next((e for e in venus.get("venus_spirit_active_effect_info_array") or ()
                            if e.get("begin_turn") == turn), None)
         if activation:
             state.activated_wisdom = GODDESS_COLOR.get(activation.get("chara_id")) or wisdom
+            if state.activated_wisdom == Color.BLUE:
+                state.blue_bonus = {t.value: n for t, n in tree_flat_bonus(tree, crystals).items()}
             # The packet still lists the spent tree until the turn ends; nothing more drops this turn.
             tree, crystals, wisdom = [], [], None
         state.absorbed_this_turn = activation is not None

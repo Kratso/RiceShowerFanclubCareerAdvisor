@@ -9,7 +9,7 @@ From Victoria Frontier's min-max guide (transcripts in the plan doc, section 3.3
 
 Deadlines are POP turns. A Wisdom is absorbed at the start of a turn, so the tree must be
 full by the end of the turn before: popping on A means the tree is full by A-1, and the
-pop turn's own action (on 24/48/72/78 the race, the only action) never counts as a
+pop turn's own action (a race only when forced or chosen) never counts as a
 collection turn. Collection turns for a pop on A, from the current turn t: t .. A-1
 (A - t turns). After a pop on P the fresh tree collects from P+1 (the parser sees no
 drops on the absorb turn).
@@ -37,6 +37,24 @@ class Pace:
     min_doubles: int | None       # doubles still required to make the deadline (None if impossible)
     bursts_vs_target: str
     burst_deficit: float = 0.0    # expected - have (positive = behind pace)
+    extra_needed: int = 0         # fragments beyond ordinary doubles
+
+
+def rae_enabled(cfg: dict) -> bool:
+    return cfg.get("advisor") == "experimental" and (cfg.get("pacing") or {}).get("rae", False)
+
+
+def guides_capacity(state, anchor: int) -> int:
+    """Possible extras, not expected drops. Today's command and forced races constrain them."""
+    if state.turn >= anchor or state.absorbed_this_turn:
+        return 0
+    has_card = state.goddess_outings_done is not None or any(
+        s.is_ancestors for c in state.commands for s in c.supports)
+    if not has_card:
+        return 0
+    today = any(c.enabled and c.kind == "train" and c.fragment and c.fragment.count == 2
+                and c.fail_rate < 1 and any(s.is_ancestors for s in c.supports) for c in state.commands)
+    return int(today) + sum(t not in state.objective_turns for t in range(state.turn + 1, anchor))
 
 
 def min_collect_turns(filled: int) -> int:
@@ -80,7 +98,8 @@ def next_red_anchor(turn: int, include_junior: bool) -> int | None:
     return None
 
 
-def reachable_anchor(turn: int, filled: int, wisdom_ready: bool, include_junior: bool) -> tuple[int | None, str]:
+def reachable_anchor(turn: int, filled: int, wisdom_ready: bool, include_junior: bool,
+                     extra_capacity: int = 0) -> tuple[int | None, str]:
     """Next Red anchor this tree (or a later one) can still be popped on.
 
     A tree that can't fill before the anchor's turn, even with doubles every turn, has
@@ -90,14 +109,20 @@ def reachable_anchor(turn: int, filled: int, wisdom_ready: bool, include_junior:
     anchor = next_red_anchor(turn, include_junior)
     note = ""
     while anchor is not None and not wisdom_ready and required_doubles(anchor - turn + 1, filled) is None:
+        if TREE_SIZE - filled <= 2 * (anchor - turn) + extra_capacity:
+            break
+        extra_capacity = 0
         note = f"turn {anchor} out of reach for this tree; "
         anchor = next_red_anchor(anchor + 1, include_junior)
     return anchor, note
 
 
 def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
-         include_junior_red: bool = False, buffer: int = 1) -> Pace:
-    anchor, missed = reachable_anchor(turn, filled, wisdom_ready, include_junior_red)
+         include_junior_red: bool = False, buffer: int = 1, *, rae: bool = False,
+         year_start: int | None = None, extra_capacity: int = 0) -> Pace:
+    if rae:
+        include_junior_red = total_levels >= 3 or turn == cal.GROWTH_RACE_TURN
+    anchor, missed = reachable_anchor(turn, filled, wisdom_ready, include_junior_red, extra_capacity)
     red_tree = False
     deadline, reason = None, "no deadline"
     if anchor is not None:
@@ -120,7 +145,7 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
         y = cal.year(turn)
         if not red_tree and y in (2, 3):
             ya = cal.year_anchors(y)
-            done_this_year = total_levels - YEAR_START_BURSTS[y]
+            done_this_year = total_levels - (year_start if year_start is not None else YEAR_START_BURSTS[y])
             for key, nth, label in (("latest_second", 2, "latest 2nd burst (Early Jul)"),
                                     ("latest_third", 3, "latest 3rd burst (Late Sep)")):
                 if done_this_year >= nth:
@@ -129,7 +154,12 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
                     deadline, reason = ya[key], f"{label}: tree full by turn {full_by(ya[key])}, pop by {ya[key]}"
                     break
 
+    if rae and turn <= cal.GROWTH_RACE_TURN and total_levels < 3:
+        red_tree = False
+        deadline = latest_pop_before(cal.GROWTH_RACE_TURN, buffer)
+        reason = "Aim for three uses by late September. Keep collecting if behind."
     slack = min_doubles = None
+    extra_needed = 0
     if deadline is not None:
         if wisdom_ready:
             slack = deadline - turn
@@ -138,14 +168,19 @@ def pace(turn: int, filled: int, wisdom_ready: bool, total_levels: int,
             collect_left = deadline - turn          # turns before the pop turn
             slack = collect_left - min_collect_turns(filled)
             min_doubles = required_doubles(deadline - turn + 1, filled)
+            if red_tree and min_doubles is None and extra_capacity:
+                extra_needed = TREE_SIZE - filled - 2 * collect_left
+                reason += f". Needs {extra_needed} extra fragment(s) from Guides beyond doubles."
 
     y = min(cal.year(turn), 3)
     done_target = sum(BURST_TARGETS[k] for k in range(1, y))
     year_frac = ((turn - 1) % cal.TURNS_PER_YEAR + 1) / cal.TURNS_PER_YEAR
     expected = done_target + BURST_TARGETS[y] * year_frac
+    if rae:
+        expected = turn / 6  # 4, 8, 12 and 13 at T24, T48, T72 and T78
     have = total_levels + filled / TREE_SIZE
     return Pace(deadline, reason, red_tree, slack, min_doubles,
-                f"{have:.1f} bursts vs ~{expected:.1f} on pace", round(expected - have, 2))
+                f"{have:.1f} bursts vs ~{expected:.1f} on pace", round(expected - have, 2), extra_needed)
 
 
 def pressure(p: Pace) -> float:

@@ -53,6 +53,7 @@ from collections import ChainMap
 from dataclasses import dataclass, field
 
 from . import calendar as cal
+from . import blue
 from . import lookahead
 from . import pacing
 from . import planner
@@ -492,7 +493,8 @@ def colour_values(state: RunState, cfg: dict, target: Color | None, p: pacing.Pa
     if target is not None and state.goddess_levels.get(target, 0) < MAX_LEVEL:
         vals[target] += fc["colour_premium"]
     if p.red_tree:
-        vals[Color.RED] += red_race_bonus(cfg, state, next_anchor(state.turn, cfg))
+        vals[Color.RED] += red_race_bonus(cfg, state, p.deadline if pacing.rae_enabled(cfg)
+                                          else next_anchor(state.turn, cfg))
     return vals
 
 
@@ -832,7 +834,7 @@ def outing_chain_value(cmd: Command, state: RunState, cfg: dict) -> tuple[float,
 
 def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None,
                   press: float, wisdom_v: float | None = None,
-                  cvals: dict[Color, float] | None = None) -> Recommendation:
+                  cvals: dict[Color, float] | None = None, *, absorb_blue: bool = False) -> Recommendation:
     w = _sec(cfg, "weights")
     bd: dict[str, float] = {}
     reasons: list[str] = []
@@ -859,8 +861,14 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     if chain:
         bd["outings"] = chain
         reasons += chain_r
+    blue_training = (cmd.kind == "train" and blue.enabled(cfg)
+                     and (absorb_blue or state.activated_wisdom == Color.BLUE))
     hinting = [s for s in cmd.supports if s.has_hint]
-    if hinting:
+    if blue_training:
+        parts, notes = blue.rewards(cmd, state, cfg)
+        bd.update(parts)
+        reasons += notes
+    elif hinting:
         rel = [hint_value(s, state, cfg)[1] for s in hinting]
         bd["hints"] = ok * click_hint_value(cmd.supports, state, cfg)
         if any(r < 0.5 for r in rel):
@@ -868,7 +876,8 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
     else:
         bd["hints"] = 0.0
 
-    bd["bond"] = ok * supports_bond_value(cmd.supports, state, cfg) if cmd.kind == "train" else 0.0
+    if not blue_training:
+        bd["bond"] = ok * supports_bond_value(cmd.supports, state, cfg) if cmd.kind == "train" else 0.0
     friends = sum(1 for s in cmd.supports if s.is_friendship)
     if friends:
         reasons.append(f"{friends} rainbow")
@@ -939,7 +948,7 @@ def score_command(cmd: Command, state: RunState, cfg: dict, target: Color | None
                 condition = "on success: " if cmd.fail_rate else ""
                 reasons.append(f"{condition}Progenitors {'sure' if passion else f'{p_extra:.0%}'} extra shard"
                                f"{' (Pure Passion)' if passion else ''}: pick {c.value}")
-    if anc and cmd.kind == "train" and PURE_PASSION not in state.conditions:
+    if anc and cmd.kind == "train" and not blue_training and PURE_PASSION not in state.conditions:
         p, v = pure_passion_chance(anc.bond, cfg), pure_passion_value(state, cfg)
         if ok * p * v:
             bd["pure_passion"] = ok * p * v
@@ -1044,6 +1053,13 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
     if color == Color.BLUE:
         if cmd.kind != "train" or not cmd.supports:
             return 0.0, []
+        if blue.enabled(cfg):
+            parts, notes = blue.rewards(cmd, state, cfg)
+            normal = click_hint_value(cmd.supports, state, cfg) + supports_bond_value(cmd.supports, state, cfg)
+            anc = next((s for s in cmd.supports if s.is_ancestors), None)
+            if anc and PURE_PASSION not in state.conditions:
+                normal += pure_passion_chance(anc.bond, cfg) * pure_passion_value(state, cfg)
+            return sum(parts.values()) - ok * normal, notes
         heads = len(cmd.supports)
         sp = blue_sp(cmd.supports, state.sp_bonus_on_board)
         # Blue hints every card; the click alone would have given one of the icon cards' hints.
@@ -1071,7 +1087,7 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
     if state.mood < 5:
         v += mood_change_value(5 - state.mood, state, cfg)
         reasons.append("max mood")
-    if state.turn in cal.RED_ANCHORS:
+    if state.turn in cal.RED_ANCHORS or (state.turn == cal.GROWTH_RACE_TURN and pacing.rae_enabled(cfg)):
         v += red_race_bonus(cfg, state)
         rb = f", Race Bonus {state.race_bonus}%" if state.race_bonus is not None else ""
         reasons.append(f"+35% scenario race rewards (turn {state.turn}{rb})")
@@ -1080,7 +1096,13 @@ def active_value(color: Color, cmd: Command, state: RunState, cfg: dict,
 
 def next_tree_pace(state: RunState, cfg: dict, wait: int) -> pacing.Pace:
     """Pace of the tree started after holding the current Wisdom for `wait` turns."""
-    return pacing.pace(state.turn + wait + 1, 0, False, state.total_bursts + 1,
+    turn = state.turn + wait + 1
+    rae = pacing.rae_enabled(cfg)
+    start = state.year_start_bursts if rae else None
+    if rae and cal.year(turn) != cal.year(state.turn):
+        # A T48 activation belongs to Classic. A T49 activation belongs to Senior.
+        start = state.total_bursts + int(cal.year(turn - 1) != cal.year(turn))
+    return pacing.pace(turn, 0, False, state.total_bursts + 1, rae=rae, year_start=start,
                        include_junior_red=_c(cfg, "pacing", "junior_red"), buffer=_c(cfg, "pacing", "buffer"))
 
 
@@ -1131,6 +1153,8 @@ def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: 
         # Red ready 4 turns before 72, absorbed, the new tree filled on 73). The far hold
         # is capped at red_hold_far_max turns; hold_cost weighs the lost shards.
         anchor = next_anchor(state.turn, cfg, after=True)
+        if pacing.rae_enabled(cfg) and state.turn < cal.GROWTH_RACE_TURN and state.total_bursts >= 3:
+            anchor = cal.GROWTH_RACE_TURN
         if anchor is not None:
             wait = anchor - state.turn
             if wait <= a["red_hold_max"]:
@@ -1147,7 +1171,10 @@ def hold_value(color: Color, state: RunState, cfg: dict, p: pacing.Pace, press: 
         return 0.0, ["no slack: waiting costs pace"], 1
     if color == Color.BLUE:
         heads = a["blue_min_cards"] - 0.5
-        v = heads * 20 * sp_weight(state, cfg) + heads * w["hint"] * a.get("blue_hint_value", 0.5)
+        if blue.use_observed_wait(cfg):
+            v = heads * blue.wait_per_card(state, cfg)
+        else:
+            v = heads * 20 * sp_weight(state, cfg) + heads * w["hint"] * a.get("blue_hint_value", 0.5)
         v += heads * bond_value(40, _sec(cfg, "bond")["hint"], state, cfg)     # Blue's hint bond on each head
         return v, [f"wait for {a['blue_min_cards']}+ heads"], 1
     # VF: 2 new rainbows = neutral, 3+ = good. Waiting is worth a (min - 1)-rainbow absorb on
@@ -1191,8 +1218,13 @@ def composites(state: RunState, cfg: dict, target: Color | None, p: pacing.Pace,
             settings = lookahead.settings(cfg)
             zero = settings["wit_fail_zero" if cmd.id == "wit" else "fail_zero"]
             cmd.fail_rate = min(cmd.fail_rate, max(0.0, settings["fail_slope"] * (zero - red_state.energy)))
-        ab = score_command(cmd, red_state or state, cfg, target, press)
-        act, act_r = active_value(color, cmd, state, cfg, with_energy=False)
+        trial_blue = color == Color.BLUE and blue.enabled(cfg) and cmd.kind == "train"
+        ab = score_command(cmd, red_state or state, cfg, target, press, absorb_blue=trial_blue)
+        if trial_blue:
+            # The refreshed board uses the same component calculation as this composite.
+            act, act_r = ab.breakdown["active"], []
+        else:
+            act, act_r = active_value(color, cmd, state, cfg, with_energy=False)
         if color == Color.RED:
             rv, rr = red_energy_value(state, cfg)
             act_r = rr + act_r
@@ -1234,6 +1266,12 @@ def junior_check(state: RunState, cfg: dict) -> str | None:
     if not jc or state.turn not in (turn, turn + 1):
         return None
     bursts, shards = state.total_bursts, len(state.tree)
+    if pacing.rae_enabled(cfg):
+        if state.turn == turn + 1:
+            bursts = (state.year_start_bursts if state.year_start_bursts is not None
+                      else bursts - int(state.absorbed_this_turn))
+        progress = "on pace" if bursts >= 4 else "aim for four uses, with room to catch up in Classic"
+        return f"Junior: {bursts} Wisdoms used, {progress}."
     want = jc.get("bursts", 3) + jc.get("shards", 4) / TREE_SIZE
     have = bursts + shards / TREE_SIZE
     lv = state.goddess_levels
@@ -1561,7 +1599,11 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
             state.races_on_offer = eligible
             if not eligible:
                 state.commands = [c for c in state.commands if c.kind != "race" or c.objective]
+    rae = pacing.rae_enabled(cfg)
+    anchor = pacing.next_red_anchor(state.turn, state.total_bursts >= 3) if rae else None
     p = pacing.pace(state.turn, len(state.tree), state.wisdom_ready, state.total_bursts,
+                    rae=rae, year_start=state.year_start_bursts if rae else None,
+                    extra_capacity=pacing.guides_capacity(state, anchor) if anchor and not state.wisdom_ready else 0,
                     include_junior_red=_c(cfg, "pacing", "junior_red"), buffer=_c(cfg, "pacing", "buffer"))
     press = pacing.pressure(p)
     target, why = choose_target(state, cfg, p)
@@ -1588,10 +1630,10 @@ def advise(state: RunState, cfg: dict, store: TargetStore | None = None,
     apply_classic_pace(state, cfg, recs, races)
     ranked = sorted(recs, key=lambda r: r.score, reverse=True)
     if ranked:
-        from .wisdom_trial import adjust_low_energy, rerank
-        if cfg.get("advisor") == "experimental":
-            rerank(state, ranked)
-        elif adjust_low_energy(state, ranked, _sec(cfg, "weights")["energy_low"]):
+        from . import wisdom_trial
+        if wisdom_trial.enabled(cfg):
+            wisdom_trial.rerank(state, ranked, cfg)
+        elif wisdom_trial.adjust_low_energy(state, ranked, _sec(cfg, "weights")["energy_low"]):
             ranked.sort(key=lambda r: r.score, reverse=True)
     prefer_late_wit(state, cfg, ranked)
     apply_power_limit(state, cfg, ranked)

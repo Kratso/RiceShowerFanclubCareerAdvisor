@@ -47,6 +47,7 @@ def state_from_dict(d: dict) -> RunState:
         wisdom_ready=d.get("wisdom_ready", False), commands=cmds,
         objective_race_next_turn=d.get("objective_race_next_turn", False),
         bursts_done=d.get("bursts_done"), sp_bonus_on_board=d.get("sp_bonus_on_board", 0),
+        year_start_bursts=d.get("year_start_bursts"), bursts_lower_bound=d.get("bursts_lower_bound", False),
         wisdom_color=Color(d["wisdom_color"]) if d.get("wisdom_color") else None,
         stat_caps=dict(d.get("stat_caps", {})), aptitudes=dict(d.get("aptitudes", {})),
         card_id=d.get("card_id", 0), chara_name=d.get("chara_name", ""), run_id=str(d.get("run_id", "")),

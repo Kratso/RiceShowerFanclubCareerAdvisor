@@ -785,8 +785,8 @@ html.overlay.chibi:not(.compact) #chibi {
 <div id="advisorBar">
   <div class="label" id="advisorLabel">Advisor</div>
   <fieldset id="advisors" aria-labelledby="advisorLabel" disabled>
-    <label title="Standard action ranking"><input type="radio" name="advisor" value="stable"><span>Stable</span></label>
-    <label title="Adjusts recovery at 50+ energy and Wisdom timing around races"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
+    <label title="Recovery, Blue rewards and Wisdom timing around races"><input type="radio" name="advisor" value="stable"><span>Stable</span></label>
+    <label title="Trials flexible Junior pacing, year-end Red timing and extra fragments from Guides"><input type="radio" name="advisor" value="experimental"><span>Experimental</span></label>
   </fieldset>
   <div id="advisorError" role="alert"></div>
   <fieldset id="viewMode" aria-label="View">
@@ -948,7 +948,7 @@ const sign = v => (v > 0 ? "+" : "") + v;
 const lowEnergy = d => d.max_energy > 0 && d.energy / d.max_energy < .3;
 function renderTop(d) {
   $("turn").textContent = d.turn_label;
-  $("turnsub").textContent = `Turn ${d.turn} / ${d.last_turn}` + (d.summer ? " · summer camp" : "") + ` · ${d.bursts_done} Wisdoms`;
+  $("turnsub").textContent = `Turn ${d.turn} / ${d.last_turn}` + (d.summer ? " · summer camp" : "") + ` · ${d.bursts_done}${d.bursts_lower_bound ? "+" : ""} Wisdoms`;
   $("turnprog").style.width = (100 * d.turn / d.last_turn) + "%";
   const e = d.energy / d.max_energy;
   const ef = $("energyfill");
@@ -985,15 +985,18 @@ function renderTop(d) {
 
 function renderPace(d) {
   const p = d.pace, t = d.target;
+  const deadline = !p.deadline ? "none" : p.deadline < d.turn ? `missed T${p.deadline}` :
+                   `full by T${p.full_by} · pop T${p.deadline}`;
   const slackCls = p.slack == null ? "" : p.slack < 0 ? "st-overdue" : p.slack <= 1 ? "st-due" : "";
-  const dbl = !p.doubles_possible ? `<b class="st-overdue">impossible w/o burst</b>` :
+  const dbl = p.extra_needed ? `<b class="st-due">All + ${p.extra_needed} from Guides</b>` :
+              !p.doubles_possible ? `<b class="st-overdue">Behind schedule</b>` :
               p.min_doubles == null ? "–" : `<b class="${p.min_doubles > 0 ? "st-due" : ""}">${p.min_doubles}</b>`;
   $("pace").innerHTML = [
     t.color ? `<div class="kv"><span class="label">Target</span><b><span class="dot bg-${t.color}"></span><span class="c-${t.color}">${t.color.toUpperCase()}</span></b><span style="color:var(--dim);font-size:13px">${esc(t.reason)}</span></div>` : "",
-    `<div class="kv"><span class="label">Deadline</span><b>${p.deadline ? `full by T${p.full_by} · pop T${p.deadline}` : "none"}</b><span style="color:var(--dim);font-size:13px">${esc(p.deadline_reason)}</span>${p.red_tree ? ' <span class="pill red">RED ANCHOR TREE</span>' : ""}</div>`,
+    `<div class="kv"><span class="label">Deadline</span><b>${deadline}</b><span style="color:var(--dim);font-size:13px">${esc(p.deadline_reason)}</span>${p.red_tree ? ' <span class="pill red">RED ANCHOR TREE</span>' : ""}</div>`,
     `<div class="kv"><span class="label">Slack</span><b class="num ${slackCls}">${p.slack ?? "–"}</b></div>`,
     `<div class="kv"><span class="label">Doubles needed</span>${dbl}</div>`,
-    `<div class="kv"><span class="label">Pace</span><span style="font-size:13px">${esc(p.bursts_vs_target)}</span></div>`,
+    `<div class="kv"><span class="label">Pace</span><span style="font-size:13px">${d.bursts_lower_bound ? "At least " : ""}${esc(p.bursts_vs_target)}</span></div>`,
     `<div class="kv"><span class="label">Pressure</span><b class="num">×${p.pressure}</b></div>`,
   ].join("");
 }

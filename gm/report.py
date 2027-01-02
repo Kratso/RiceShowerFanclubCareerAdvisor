@@ -251,6 +251,8 @@ def careers_in(packets, *, starts: dict[int, str] | None = None, archived: dict 
     from .finish import parse_finish
     from .parse import default_master, parse_response
     from .results import CHECKPOINTS, milestone
+    from .bursts import BurstHistory
+    bursts = BurstHistory()
     master = default_master()
     seen: dict[str, Career] = {}
     finals: dict[str, dict] = {}
@@ -283,6 +285,7 @@ def careers_in(packets, *, starts: dict[int, str] | None = None, archived: dict 
             st = None
         if st is None or st.run_id in archived:
             continue
+        bursts.observe(st)
         while boundary and boundary[0] <= pk.ns:
             current = boundary[1]
             boundary = next(remaining, None)
@@ -299,6 +302,8 @@ def careers_in(packets, *, starts: dict[int, str] | None = None, archived: dict 
         for t in CHECKPOINTS:
             if t <= st.turn < t + 3 and t not in c.milestones:
                 c.milestones[t] = milestone(st)
+                if st.turn != t:
+                    c.milestones[t]["wisdoms"] = None
         ci = body.get("chara_info")
         if isinstance(ci, dict) and ci.get("skill_array") is not None and st.turn >= c.turns[1]:
             c.last_chara = {**ci, "turn": st.turn}

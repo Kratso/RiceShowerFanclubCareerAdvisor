@@ -152,6 +152,9 @@ class RunState:
     failed_training: str | None = None
     event_training: str | None = None  # last facility for chained event rewards, separate from UI result signals
     activated_wisdom: Color | None = None  # active effect, separate from a ready Wisdom on the tree
+    blue_bonus: dict[str, int] = field(default_factory=dict)  # spent tree, for Blue's reward only
+    year_start_bursts: Optional[int] = None  # actual total before the first action of this year
+    bursts_lower_bound: bool = False         # missing history may conceal uses above level 5
 
     @property
     def chara_id(self) -> int:

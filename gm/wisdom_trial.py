@@ -1,10 +1,14 @@
-"""Shared low-energy adjustment and Experimental outing and Wisdom timing rules."""
+"""Shared recovery and Wisdom scoring, with rollback for the original Stable."""
 from .state import Color
 
 
-def rerank(state, ranked):
+def enabled(cfg):
+    return cfg.get("advisor") == "experimental" or cfg.get("stable_wisdom", False)
+
+
+def rerank(state, ranked, cfg=None):
     """Apply deltas after lookahead, retaining baseline order on ties."""
-    adjust_energy_and_wisdom(state, ranked)
+    adjust_energy_and_wisdom(state, ranked, cfg)
     if state.turn == 77 and state.goddess_outings_done == 4:
         for r in ranked:
             if r.command.id != "outing:goddess":
@@ -42,7 +46,7 @@ def adjust_low_energy(state, ranked, threshold=50):
     return True
 
 
-def adjust_energy_and_wisdom(state, ranked):
+def adjust_energy_and_wisdom(state, ranked, cfg=None):
     """Apply the original Experimental adjustments without changing tie order."""
     t = state.turn
     if t >= 77:
@@ -55,6 +59,9 @@ def adjust_energy_and_wisdom(state, ranked):
     best = max(ranked, key=lambda r: r.score)
     recovery = low and best.hold and best.command.kind in ("rest", "outing")
     if state.wisdom_ready and color in typical and (goal or before) and not recovery:
+        from . import blue
+        if color == Color.BLUE and cfg and blue.use_observed_wait(cfg):
+            typical[color] = blue.race_wait_value(state, cfg)
         use = t + 1
         while use in state.objective_turns:
             use += 1
